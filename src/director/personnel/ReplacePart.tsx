@@ -2,6 +2,7 @@ import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { useEffect, useRef, useState } from 'react';
 import { auth } from '../firebaseAuth';
+import { orLost } from '../../shared/orLost';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice, writesOrchestraLayer } from '../scopedRoles';
 import { heavyLine, measurePart } from './partBudget';
@@ -22,7 +23,8 @@ const MAX_BYTES = 9 * 1024 * 1024;
 export function ReplacePart({ path, label }: { path: string; label: string }) {
   const office = runsTheOffice(useCurrentDirector());
   const input = useRef<HTMLInputElement>(null);
-  const [state, setState] = useState<{ busy?: true; note?: string }>({});
+  /** `again`: the file that did not reach the Hub, kept so Try again needs no second pick. */
+  const [state, setState] = useState<{ busy?: true; note?: string; again?: File }>({});
   if (!office) return null;
 
   async function send(file: File) {
@@ -35,15 +37,15 @@ export function ReplacePart({ path, label }: { path: string; label: string }) {
     let heavy = '';
     try { heavy = heavyLine(label, await measurePart(new Uint8Array(await file.arrayBuffer()))); } catch { /* not a PDF this browser can read: the Hub's own check answers */ }
     try {
-      const res = await fetch(`https://us-central1-${projectId}.cloudfunctions.net/replacePart`, {
+      const res = await orLost(fetch(`https://us-central1-${projectId}.cloudfunctions.net/replacePart`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/pdf', 'X-Part-Path': path },
         body: file,
-      });
+      }));
       const answer = await res.json().catch(() => null) as { ok?: boolean; message?: string } | null;
       setState({ note: res.ok ? `${label} replaced. Players with a saved copy will see "Updated".${heavy && ` ${heavy}`}` : answer?.message ?? 'That did not work. Try again in a moment.' });
     } catch {
-      setState({ note: 'That did not reach the Hub. Check your connection and try again.' });
+      setState({ note: 'That did not reach the Hub. Check your connection and try again.', again: file });
     }
   }
 
@@ -55,6 +57,7 @@ export function ReplacePart({ path, label }: { path: string; label: string }) {
       <input ref={input} type="file" accept="application/pdf,.pdf" hidden
         onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void send(f); }} />
       {state.note && <span className="dir-field-hint" role="status"> {state.note}</span>}
+      {state.again && <button type="button" className="dir-btn dir-posted-part-replace" onClick={() => void send(state.again!)}>Try again</button>}
     </>
   );
 }
@@ -149,14 +152,14 @@ export function AddPart({ pieceId }: { pieceId: string }) {
     let heavy = '';
     try { heavy = heavyLine(label.trim(), await measurePart(new Uint8Array(await file.arrayBuffer()))); } catch { /* the Hub's own check answers */ }
     try {
-      const res = await fetch(`https://us-central1-${projectId}.cloudfunctions.net/replacePart`, {
+      const res = await orLost(fetch(`https://us-central1-${projectId}.cloudfunctions.net/replacePart`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/pdf',
           'X-Part-Add': encodeURIComponent(JSON.stringify({ pieceId, label: label.trim(), rights })),
         },
         body: file,
-      });
+      }));
       const answer = await res.json().catch(() => null) as { ok?: boolean; message?: string } | null;
       if (res.ok) {
         setState({ note: `${label.trim()} posted.${heavy && ` ${heavy}`}` });
