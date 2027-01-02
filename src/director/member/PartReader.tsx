@@ -2183,7 +2183,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     redo.current = [];
     setCanUndo(true);
     setCanRedo(false);
-    if (back[0]) sayElsewhere(back[0].path); // every change to a mark comes by here
+    if (back[0]) sayElsewhere(back[0].path); // every change to a mark comes by here, but Undo and Redo
   };
   /** Undo takes the last step back (a stroke, an erase, a cleared page); Redo does it again. */
   const stepBack = (from: UndoStep[], to: UndoStep[]) => {
@@ -2989,7 +2989,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const part = marks?.parts.find(p => space === p.path || space.startsWith(`${p.path}#`))?.path;
     if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;
     const own = ownOn(part).find(l => ownPath(part, l.id) === space), name = own?.name ?? `${LAYER_NAME[space.endsWith('#o') ? 'o' : 's']} layer`;
-    if (name !== nameOn(onPart)) setOtherPart(`That page is another part: the pen is on “${name}” there. ${own ? 'Only you see it.' : 'Everyone with that part sees it once you send it.'}`);
+    if (name !== nameOn(onPart)) setOtherPart(`That page is another part: what you changed there is on “${name}”. ${own ? 'Only you see it.' : 'Everyone with that part sees it once you send it.'}`);
   };
   /** A new mark (a stroke or a stamp) is kept: stored in the page's doc with room, and one Undo. */
   const keepMark = (on: Under, s: Stroke, now: number): { id: string; spill: Spill } | null => {

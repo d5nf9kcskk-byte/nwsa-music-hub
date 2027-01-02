@@ -148,9 +148,9 @@ const layers = async (w, h, shot) => {
   await g.pen(g.on(0.3, 0.6), g.on(0.6, 0.6)); await g.until(`document.querySelector('.dir-part-reader-out button')?.offsetWidth`); await sleep(1200); says = await g.ev(NAME); if (shot) await g.shot(`bar-draft-${w}x${h}`);
   check(says.name === 'Section layer' && says.whole && says.top === 0, `${name}: and with Send beside it (${JSON.stringify(says)})`); await g.tap('Undo'); await sleep(300);
   await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300);
-  // The page count is whole beside it, never a piece of it (Grant: no cut-off words).
-  const count = await g.ev(`(() => { const a = document.querySelector('.dir-part-reader-at').getBoundingClientRect(), n = document.querySelector('.dir-part-reader-nav').getBoundingClientRect(), l = document.querySelector('.dir-part-reader-layerbtn').getBoundingClientRect(); return [a.width > 0, a.right <= n.right + 1, a.left >= l.right - 1, Math.round(n.right - a.right)]; })()`);
-  check(count.slice(0, 3).every(Boolean), `${name}: the page count is whole on the bar (${count})`);
+  // Beside it the page arrows or the page count, each whole or not there, never a piece of one (Grant: no cut-off words).
+  const beside = await g.ev(`(() => { const n = document.querySelector('.dir-part-reader-nav').getBoundingClientRect(), l = document.querySelector('.dir-part-reader-layerbtn').getBoundingClientRect(), all = [...document.querySelectorAll('.dir-part-reader-nav > :not(.dir-part-reader-layerbtn)')].filter(e => e.offsetWidth), r = all.map(e => e.getBoundingClientRect()); return [all.length, r.every(b => b.left >= n.left - 1 && b.right <= n.right + 1 && (b.right <= l.left + 1 || b.left >= l.right - 1))]; })()`);
+  check(beside[1] && beside[0] === (w < 331 ? 1 : w < 500 ? 2 : 3), `${name}: what stands beside the name is whole (${beside})`);
   says = await g.ev(NAME); check(says.name === 'My marks' && says.fill !== `rgb(${rgb(LAYER_INK.s).join(', ')})`, `${name}: marking opens on their own marks again (${JSON.stringify(says)})`);
   await again(); await g.tap('My marks: write on it'); n = await g.ev(INKS); check(n.own > 50, `${name}: and come back with it (${JSON.stringify(n)})`);
 
@@ -196,7 +196,7 @@ const join2 = async () => {
     if (!found) await g.tap('Undo');
   }
   check(found && (await label()).startsWith('Section layer'), `${name}: a line on the other part says it is on their own marks there (${await said()})`);
-  await g.pen(g.on(0.2, 0.2), g.on(0.5, 0.2)); await sleep(200); check((await said()).includes('on “My marks” there. Only you see it.'), `${name}: and says so for the next line too (${await said()})`);
+  await g.pen(g.on(0.2, 0.2), g.on(0.5, 0.2)); await sleep(200); check((await said()).includes('on “My marks”. Only you see it.'), `${name}: and says so for the next line too (${await said()})`);
   await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300); await seat();
   await g.pen(g.on(0.2, 0.25), g.on(0.5, 0.25)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and after Done and Mark again (${await said()})`); if (shots) await g.shot('two-parts');
   await g.tap('Eraser'); await g.pen(g.on(0.3, 0.17), g.on(0.3, 0.23)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and for what the eraser takes there (${await said()})`);

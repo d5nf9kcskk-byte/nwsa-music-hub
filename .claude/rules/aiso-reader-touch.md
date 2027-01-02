@@ -41,7 +41,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   The page number is on the bar.
 - **The bar is two rows, the whole width, as in Newzik** (#reader-two-rows), and while marking there is NO top bar: `barOn`
   draws one or the other. All the top bar held then is on the marking bar: the page arrows, the layer (its panel lives in the
-  kit), Send, Hide the score, Done. Row one: arrows, layer, page number, grip, Send, Done. Row two: the bin, Undo, Redo, the
+  kit), Send, Hide the score, Done. Row one: arrows, layer, page number, grip, Send, Done. Under 500px the page number goes, and at 330px or less the arrows go and the number stays: nothing there is cut. Row two: the bin, Undo, Redo, the
   pens, the tools. The rows follow the BAR's width (`@container`), never the screen's: beside a score it is as narrow as a
   phone's. Under 700px the pens and tools are one strip that scrolls; at 500px of screen height or less all is one row, so a phone
   on its side loses no more music (two again beside a score, where one would cut Done off). The grip, the bin, Undo, Redo and Done never scroll
