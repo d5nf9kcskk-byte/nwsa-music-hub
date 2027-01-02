@@ -639,8 +639,8 @@ const SAVED_THERE = 'Saved. It is with the recordings of the piece you began it 
 /** A bookmark the store would not take (#reader-bookmarks). */
 const BOOKMARK_LOST = 'Your bookmark was not saved. Check your internet and try again.';
 /** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST and those beside it,
- *  OWN_AGAIN, a page beside this one that takes no marks, and what is said of one of the player's own layers. */
-const liesOver = (n: string) => [STOP_FIRST, SAVE_FIRST, CLOSE_FIRST, SAVED_THERE, OWN_AGAIN, TACET_NOTE].includes(n) || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
+ *  and what is said of one of the player's own layers. What is said of the page or the pen has a place of its own (`otherPart`). */
+const liesOver = (n: string) => [STOP_FIRST, SAVE_FIRST, CLOSE_FIRST, SAVED_THERE].includes(n) || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
 /** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
  *  nothing is drawn again. Hidden, it keeps the last height. */
 const measureFoot = (foot: HTMLDivElement | null) => {
@@ -956,7 +956,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [penStat, setPenStat] = useState<ReturnType<typeof penRate>>(null);
   const tally = useRef<PenTally>({ n: 0, events: 0, t0: 0, t1: 0, paint: 0, draws: 0, ahead: 0, wait: 0, late: 0 });
   const [inkNote, setInkNote] = useState('');
-  /** What `sayElsewhere` says: apart from `inkNote`, so neither hides the other. Gone with the next touch or a turn (`stopFirstOff`), or a layer chosen. */
+  /** What `sayElsewhere` says, OWN_AGAIN, and that the page beside this one takes no marks: apart from `inkNote`, so none of them wipes a warning that marks were not saved or sent. Gone with the next touch or a turn (`stopFirstOff`), or a layer chosen. */
   const [otherPart, setOtherPart] = useState('');
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -1580,7 +1580,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** "You are recording" lies over what is under it, so what they do next puts it away: a turn, a half turn, a scroll by the
    *  pedal, or a touch that began with it up (`offAtLift`), as it lifts. Never a click or any lift: a tap, or two fingers, that ask
    *  for the next piece say it as the first finger lifts, and the rest of that touch would take it away. */
-  const stopFirstOff = () => { setOtherPart(''); setInkNote(n => (liesOver(n) ? '' : n)); };
+  const stopFirstOff = () => { setOtherPart(''); setTacetTry(0); setInkNote(n => (liesOver(n) ? '' : n)); };
   const offAtLift = useRef(false);
   const noteLift = () => { if (offAtLift.current) { offAtLift.current = false; stopFirstOff(); } };
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
@@ -1598,7 +1598,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setHint(false); // how to turn a page: they know now
     // A book (#reader-layers): the pen does not carry a shared layer into a part this person does not write it on.
     // It goes back to their own marks, and stays there until they choose again. Said only if the pen was on it (the tools open).
-    if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setInkNote(OWN_AGAIN); }
+    if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setOtherPart(OWN_AGAIN); }
     landAt.current = land;
     turning.current = true;
     letSettle();
@@ -1958,7 +1958,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   });
   // The seat on the part in view went while they were writing on its layer: the bar says their own marks, so the pen is on them on
   // every part, and does not go back by itself if the seat does.
-  const onSeat = useEffectEvent(() => { aim('mine'); setInkNote(OWN_AGAIN); });
+  const onSeat = useEffectEvent(() => { aim('mine'); setOtherPart(OWN_AGAIN); });
   const seatLost = draw && !!onPart && target !== 'mine' && pen === 'mine';
   // eslint-disable-next-line react-hooks/set-state-in-effect -- once, as the seat goes: word of it comes from the Hub
   useEffect(() => { if (seatLost) onSeat(); }, [seatLost]);
@@ -2275,7 +2275,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Marking ends (a page turn or a pedal in finger mode): Select is put down, so a Pencil writes again rather than lassoing. */
   // Always the pen or the highlighter, on one's own copy: with the tools shut the Pencil writes, and must not erase, stamp or
   // reach a shared layer then, nor lose its first line's Undo as the tools open (#reader-pencil).
-  const stopDraw = () => { letSettle(); aim('mine'); setInkNote(n => (n === OWN_AGAIN ? '' : n)); setDraw(false); setTool(wrote.current); setHeld(null); };
+  const stopDraw = () => { letSettle(); aim('mine'); setDraw(false); setTool(wrote.current); setHeld(null); };
   const toggleDraw = () => {
     // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen
     // (`penOn` holds it to one's own marks while they are shut). Opening them starts on one's own marks too, every time:
@@ -2942,7 +2942,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const startInk = (e: ReactPointerEvent): boolean => {
     const p = onPage(e);
     // On a TACET page (a page, but no part's): nothing is written, and the reader says why.
-    if (!p?.g.ref) { if (p && draw && onPart) { setInkNote(TACET_NOTE); offAtLift.current = false; } /* the page beside this one */ else if (p) setTacetTry(page); return false; }
+    if (!p?.g.ref) { if (p) { if (draw && onPart) setOtherPart(TACET_NOTE); /* the page beside this one */ else setTacetTry(page); offAtLift.current = false; /* this touch says it, the next takes it away */ } return false; }
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
@@ -3448,7 +3448,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.target instanceof Element && e.target.closest('select, input:not([type="color"]), textarea')) return;
     // Up and Down too: some pedals send those (the stage check counts them).
     // A pedal press also ends finger drawing: the player has moved on.
-    // Out of marking first, in full: the row that says who sees the marks goes, and the page lies elsewhere.
+    // Out of marking first, in full: the marking tools go, and the page may lie elsewhere.
     if (e.key !== 'Enter' && pedalBy(rs.pedal, e.key) === 1) { e.preventDefault(); if (fingerMode) flushSync(stopDraw); step(1); }
     else if (pedalBy(rs.pedal, e.key) === -1) { e.preventDefault(); if (fingerMode) flushSync(stopDraw); step(-1); }
     else if (e.key === 'Home') { e.preventDefault(); turnTo(1); }
@@ -4508,7 +4508,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
         if (e.isPrimary) hushed.current = false;
-        if (e.isPrimary) offAtLift.current = liesOver(inkNote) || !!otherPart;
+        if (e.isPrimary) offAtLift.current = liesOver(inkNote) || !!otherPart || !!nowhere;
         pressing.current = true; // here too: a touch that shuts a panel goes no further than the stage
         // A tap of two fingers with one of them off the page (on the tools, the bars, an arrow): the page hears only the
         // other, and would keep a dot for it.

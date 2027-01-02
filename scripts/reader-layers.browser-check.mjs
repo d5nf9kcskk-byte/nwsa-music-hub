@@ -150,10 +150,14 @@ const layers = async (w, h, shot) => {
   await g.pen(g.on(0.3, 0.6), g.on(0.6, 0.6)); await g.until(`document.querySelector('.dir-part-reader-out button')?.offsetWidth`); await sleep(1200); says = await g.ev(NAME); if (shot) await g.shot(`bar-draft-${w}x${h}`);
   check(says.name === 'Section layer' && says.whole && says.top === 0, `${name}: and with Send beside it (${JSON.stringify(says)})`);
   // Beside it the page arrows or the page count, each whole or not there, never a piece of one (Grant: no cut-off words), at the largest text too.
-  for (const size of ['', 'largest']) {
-    await g.ev(`void (document.documentElement.dataset.mSize = '${size}')`); await sleep(400);
-    const beside = await g.ev(BESIDE);
-    says = await g.ev(NAME); check(beside[1] && says.whole && beside[0] === (w < 331 ? 0 : w < 500 ? 2 : 3), `${name}: what stands beside the name is whole, and so is the name${size && ', at the largest text'} (${beside})`); if (shot && size) await g.shot(`bar-largest-${w}x${h}`);
+  // And with the button that hides an open score, and the longest shared name: no part here has both a score and a seat, so these stand in.
+  for (const size of ['', 'largest']) for (const more of [false, true]) {
+    await g.ev(`void (document.documentElement.dataset.mSize = '${size}')`);
+    if (more) await g.ev(`(() => { const b = document.createElement('button'); b.className = 'dir-part-reader-scorebtn'; b.dataset.stand = ''; b.innerHTML = '<svg width="20" height="20"></svg>'; document.querySelector('.dir-part-reader-out').prepend(b); document.querySelector('.dir-part-reader-layerbtn > b').firstChild.data = 'Orchestra layer'; })()`);
+    await sleep(400);
+    const beside = await g.ev(BESIDE), bare = w < 346 || (w < 430 && (more || !!size)), as = `${size && ', at the largest text'}${more ? ', with a score open' : ''}`;
+    says = await g.ev(NAME); check(beside[1] && says.whole && beside[0] === (bare ? 0 : w < 500 ? 2 : 3), `${name}: what stands beside the name is whole, and so is the name${as} (${says.name}: ${beside})`); if (shot && size && !more) await g.shot(`bar-largest-${w}x${h}`);
+    if (more) await g.ev(`(() => { document.querySelector('[data-stand]').remove(); document.querySelector('.dir-part-reader-layerbtn > b').firstChild.data = 'Section layer'; })()`);
   }
   await g.ev(`void (document.documentElement.dataset.mSize = '')`); await sleep(300); await g.tap('Undo'); await sleep(300);
   await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300);
@@ -223,6 +227,18 @@ const join2 = async () => {
   const typed = await g.ev(`[...document.querySelectorAll('.dir-part-reader input, .dir-part-reader textarea')].some(b => b.value === 'solo')`);
   await g.ev(`${g.FIND('Back, previous page')}.click()`); await sleep(900);
   check(typed && (await said()).startsWith('The pen is back on your own copy'), `${name}: typed words kept after a turn back say nothing of the page they left (${await said()})`);
+  // A warning that marks are not saving outlives both the note that the pen is back and the touch that takes that note away.
+  const warned = () => g.ev(`document.querySelector('.dir-part-reader > .dir-part-reader-note, .dir-part-reader-room .dir-part-reader-note, .dir-part-reader-note[role="alert"]:not(.dir-part-reader-over *)')?.innerText ?? ''`);
+  await g.ev(`{ const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (window.full && k === 'hub.fixture.marks') throw new Error('full'); return put.call(this, k, v); }; }`);
+  await g.tap('Next page'); await sleep(900); const on = await seat(); await g.ev(`${g.FIND('Pen')}.click()`); await sleep(200); await g.ev('window.full = true'); await g.pen(g.on(0.2, 0.6), g.on(0.5, 0.6)); await sleep(300); await g.ev('window.full = false');
+  const first = await warned(); await g.ev(`${g.FIND('Back, previous page')}.click()`); await sleep(900); const back = await said(), stays = await warned();
+  await g.pen(g.on(0.2, 0.7), g.on(0.5, 0.7)); await sleep(300);
+  check(on && first.startsWith('Your marks are not saving') && back.startsWith('The pen is back on your own copy') && stays === first && !(await said()) && await warned() === first, `${name}: a warning stays through the note that the pen is back, and the touch after it (${JSON.stringify([on, first, back, stays, await said(), await warned()])})`);
+  // The front page takes no marks: said at the touch, still there after it, gone when they have been elsewhere.
+  await g.ev(`document.querySelector('.dir-part-reader').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))`); await sleep(900);
+  await g.pen(g.on(0.3, 0.5), g.on(0.5, 0.5)); await sleep(300); const told = await said(); await g.pen(g.on(0.3, 0.5), g.on(0.5, 0.5)); await sleep(300); const again = await said();
+  await g.tap('Next page'); await sleep(900); const next = await said(); await g.ev(`${g.FIND('Back, previous page')}.click()`); await sleep(900);
+  check(told.startsWith('This is the concert’s information page') && again === told && !next && !(await said()), `${name}: a page that takes no marks says so at each try, and not once they have moved on (${JSON.stringify([told, again, next, await said()])})`);
   await g.done();
 };
 
@@ -407,7 +423,7 @@ const own = async (w, h, shot) => {
 
 // One size alone with --size 834x1194, so two can run side by side.
 if (!arg('--size') || arg('--size') === 'join') await join2();
-if (arg('--size') !== 'join') for (const [w, h] of [[834, 1194], [440, 956], [390, 844], [375, 812], [320, 568], [844, 390]]) if (!arg('--size') || arg('--size') === `${w}x${h}`) { await layers(w, h, true); await own(w, h, true); }
+if (arg('--size') !== 'join') for (const [w, h] of [[834, 1194], [440, 956], [390, 844], [375, 812], [360, 780], [320, 568], [844, 390]]) if (!arg('--size') || arg('--size') === `${w}x${h}`) { await layers(w, h, true); await own(w, h, true); }
 } catch (e) { check(false, String(e?.stack ?? e)); }
 check(!errors.length, `no errors ${errors.slice(0, 2).join(' ')}`);
 await new Promise(r => { p.once('exit', r); p.kill(); });

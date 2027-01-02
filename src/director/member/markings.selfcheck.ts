@@ -727,7 +727,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
 
   // ── Marks in a concert book (#book-marks) ──
   // A TACET page takes no marks and SAYS so: in startInk, the one place every writing pointer goes, never a silent pen.
-  check(/if \(!p\?\.g\.ref\) \{ if \(p && draw && onPart\) \{ setInkNote\(TACET_NOTE\); offAtLift\.current = false; \}[^\n]*else if \(p\) setTacetTry\(page\); return false; \}/.test(reader), 'a pen or finger on a TACET page is refused in startInk, and the reader is told which page');
+  check(/if \(!p\?\.g\.ref\) \{ if \(p\) \{ if \(draw && onPart\) setOtherPart\(TACET_NOTE\);[^\n]*else setTacetTry\(page\); offAtLift\.current = false;[^\n]*\} return false; \}/.test(reader), 'a pen or finger on a TACET page is refused in startInk, and the reader is told which page');
   check(/const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on\.';/.test(reader)
     && /\{!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">\{onFront \? FRONT_NOTE : TACET_NOTE\}<\/p>\}/.test(reader)
     && /const nowhere = draw && !onPart && tacetTry === page \? \(onFront \? FRONT_NOTE : TACET_NOTE\) : '';/.test(reader) && /\{liesOver\(inkNote\) \? inkNote : nowhere\}/.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');

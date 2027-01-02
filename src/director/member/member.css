@@ -1113,9 +1113,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    and the tools. The grip, the bin, Undo, Redo, Send and Done never scroll away. The order below is only for one row. */
 .dir-part-reader-bar { display: flex; flex-wrap: wrap; align-items: center; }
 .dir-part-reader-bar span { display: flex; align-items: center; flex: none; }
-.dir-part-reader-bar > .dir-part-reader-nav { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-/* With Done alone at the other end there is room to spare there: the arrows and a long name take what they need of it. */
-.dir-part-reader-bar > .dir-part-reader-nav:has(~ .dir-part-reader-out > button:only-child) { min-width: min-content; }
+/* `min-content`: the arrows and the layer's name always have what they need, so the name never lies over an arrow. */
+.dir-part-reader-bar > .dir-part-reader-nav { flex: 1 1 0; min-width: min-content; overflow-x: auto; scrollbar-width: none; }
 .dir-part-reader-bar > .dir-part-reader-out { flex: 1 0 0; min-width: max-content; justify-content: flex-end; gap: 2px; }
 .dir-part-reader-bar > .dir-part-reader-break { flex: 0 0 100%; }
 .dir-part-reader-bar > .dir-part-reader-strip { flex: 1 1 0; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -1139,6 +1138,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    a bar let go half way up lies over the page's own. Only the narrowest has no room for the arrows either. */
 @container (max-width: 499.99px) { .dir-part-reader-tools .dir-part-reader-at { display: none; } }
 @container (max-width: 330px) { .dir-part-reader-nav > button:not(.dir-part-reader-layerbtn) { display: none !important; } }
+/* The same on any phone where Send and Hide the score both stand beside Done, or one of them at the largest text: no room for the arrows there. */
+@container (max-width: 415px) { .dir-part-reader-nav:has(~ .dir-part-reader-out > button:nth-child(3)) > button:not(.dir-part-reader-layerbtn), :root[data-m-size="largest"] .dir-part-reader-nav:has(~ .dir-part-reader-out > button:nth-child(2)) > button:not(.dir-part-reader-layerbtn) { display: none !important; } }
 .dir-part-reader-layerbtn > b { font-size: var(--m-11); font-weight: 700; line-height: 1.1; max-width: min(8.5em, 27cqi); overflow-wrap: break-word; text-align: center; }
 .dir-part-reader-tools .dir-part-reader-at { padding: 0 6px; }
 /* The way out: filled in the marking colour, at the bar's right end, always. */
