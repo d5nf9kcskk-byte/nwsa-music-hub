@@ -209,6 +209,55 @@ const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ..
   h.open(a).stop();
   assert.deepEqual(readItems(h.docs.get(ANA.uid)).pens[1], [RED]);
 }
+{ // The metronome, the tuner and the A follow the account too (#reader-tool-settings), one setting at a time.
+  const h = hub(), a = store(), b = store({ metro: { bpm: 200, beats: 3 }, a4: 415 }), old = store({ metro: { bpm: 99 }, a4: 432 });
+  for (const d of [a, b, old]) h.open(d, ANA, { online: false }).stop(); // each has a record, as a device has had since the pens
+  a.put('metro', { bpm: 72, beats: 4 }); a.put('tuner', { shift: 2 }); a.put('a4', 442);
+  h.open(a).stop();
+  const s = h.open(b);
+  assert.deepEqual([b.get('metro'), b.get('tuner'), b.get('a4')], [{ bpm: 72, beats: 4 }, { shift: 2 }, 442]);
+  b.put('metro', { bpm: 60, beats: 4 }); s.settle(); s.stop();
+  h.open(a).stop();
+  assert.deepEqual(a.get('metro'), { bpm: 60, beats: 4 }, 'a later change reaches the other device');
+  h.open(old).stop();
+  assert.deepEqual([old.get('metro').bpm, old.get('a4')], [60, 442], 'what an old device had covers nothing');
+  assert.equal(readItems(h.docs.get(ANA.uid))['metro.bpm'][1], 60);
+}
+{ // One kept on a device before these followed the account, with a record already: it does not cover what another chose since.
+  const h = hub(), a = store(), b = store();
+  h.open(a).stop(); h.open(b).stop();
+  a.put('a4', 442); h.open(a).stop();
+  b.put('a4', 415); b.put('metro', { bpm: 200 }); // as an app without the sync left them: on the device, not in its record
+  const rec = b.get('account'); delete rec.v; b.put('account', rec);
+  h.open(b).stop();
+  assert.equal(b.get('a4'), 442);
+  assert.equal(b.get('metro').bpm, 200, 'and what only it has goes up');
+  assert.equal(readItems(h.docs.get(ANA.uid))['metro.bpm'][1], 200);
+}
+{ // Two devices from before, each with a whole card kept though one thing was touched: neither's untouched settings cover the other's.
+  const whole = { bpm: 60, beats: 4, sub: 1, vol: 7 }, pipe = { shift: 0, ref: 69, acc: 5, tone: 'sine' };
+  for (const phoneFirst of [true, false]) {
+    const h = hub(), phone = store(), ipad = store();
+    for (const d of [phone, ipad]) { h.open(d, ANA, { online: false }).stop(); const rec = d.get('account'); delete rec.v; d.put('account', rec); }
+    phone.put('metro', { ...whole, vol: 4 }); phone.put('tuner', { ...pipe, tone: 'square' });
+    ipad.put('metro', { ...whole, bpm: 132, beats: 3 }); ipad.put('tuner', { ...pipe, shift: 2 });
+    for (const d of phoneFirst ? [phone, ipad, phone] : [ipad, phone, ipad]) h.open(d).stop();
+    for (const d of [phone, ipad]) assert.deepEqual([d.get('metro'), d.get('tuner')], [{ bpm: 132, beats: 3, sub: 1, vol: 4 }, { shift: 2, ref: 69, acc: 5, tone: 'square' }], `phone first: ${phoneFirst}`);
+  }
+}
+{ // A record from before: an old app had noted another device's tempo without putting it here. That copy covers nothing.
+  const h = hub(), a = store(), b = store();
+  h.open(a).stop(); h.open(b).stop();
+  a.put('metro', { bpm: 72, sub: 2 }); h.open(a).stop();
+  const rec = b.get('account');
+  delete rec.v;
+  rec.at['metro.bpm'] = readItems(h.docs.get(ANA.uid))['metro.bpm'];
+  b.put('account', rec); b.put('metro', { bpm: 120 });
+  h.open(b).stop();
+  assert.deepEqual([b.get('metro'), b.get('account').v], [{ bpm: 72, sub: 2 }, 2], 'the account\'s choice stands');
+  h.open(a).stop();
+  assert.equal(a.get('metro').bpm, 72);
+}
 { // Another person on the same device sees none of it, and hands none of it on. The first one's comes back with them.
   const h = hub(), ls = store({ pens: [...FIRST_PENS, RED] });
   h.open(ls).stop();
@@ -240,9 +289,15 @@ assert.match(R, /<button key=\{i\} ref=\{on \? inRow : undefined\}/, 'the row sc
 assert.match(R, /setupBusy = useEffectEvent\(\(\) => concert \|\| !!gesture\.current \|\| !!penRowRef\.current\?\.hasAttribute\('data-moving'\)\)/);
 for (const door of ['../repertoire/RepertoireManager.tsx', './MemberApp.tsx', './Library.tsx']) assert.match(read(door), /import\('(\.\.\/member|\.)\/PartReader'\)/, `${door} opens the one reader`);
 /** This device's alone, on purpose. A new key goes here or in SETUP_KEYS. */
-const DEVICE = ['bar', 'half', 'pace', 'hinted', 'markTip', 'open', 'metro', 'tuner', 'a4', 'piano', 'size', 'tube', 'account'];
+const DEVICE = ['bar', 'half', 'pace', 'hinted', 'markTip', 'open', 'piano', 'size', 'tube', 'account'];
 const src = ['PartReader.tsx', 'ReaderTools.tsx', 'ReaderYouTube.tsx', 'readerSettings.ts'].map(f => read(`./${f}`)).join('\n');
 for (const [, k] of src.matchAll(/'hub\.partReader\.(\w+)'/g)) assert.ok([...DEVICE, ...SETUP_KEYS.whole, ...SETUP_KEYS.split].includes(k as never), `hub.partReader.${k}: say whether it follows the account (SETUP_KEYS) or stays on the device`);
+const T = read('./ReaderTools.tsx'), Pn = read('./ReaderPiano.tsx');
+assert.doesNotMatch(T, /keepNumber\((METRO|TUNER)_KEY/, 'a card keeps only what was chosen, so an untouched setting never covers the account\'s');
+assert.match(T, /keepChosen\(METRO_KEY,[\s\S]*keepChosen\(TUNER_KEY, p\)/);
+for (const src of [T, Pn]) assert.match(src, /keptWritten\(\); \};/, 'a card says when it kept something, so it is sent');
+assert.match(R, /window\.addEventListener\(KEPT_EVENT, wrote\);/);
+assert.equal(T.split('useKeptAgain(() =>').length + Pn.split('useKeptAgain(() =>').length, 5, 'the metronome, the tuner and the piano read again what another device sent');
 assert.match(read('../components/AuthGate.tsx'), /if \(u\) claimSetupHere\(u\);/, 'the last person\'s setup goes as another signs in');
 
 console.log('readerSetup: all checks pass');
