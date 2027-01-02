@@ -348,6 +348,13 @@ const around = async () => {
     check(await p.ev(`${now} !== ${JSON.stringify(was)} && ${says('Saved. It is with the recordings of the piece you began it on.')} && !document.querySelector('[data-tool=sounds]')`), 'turned to the next piece: Save says where the recording is, and opens no list without it');
     await begin(); await stop(); await p.click('Play'); await p.ev(`document.querySelector('.dir-part-reader').focus(); 1`); await key('Escape'); await sleep(500);
     check(await p.ev(`!${CARD} && !!document.querySelector('.dir-part-reader')`), 'Escape shuts a finished take, also with the keys outside its card');
+    // A note still up on the page about the concert, which takes no marks: the Pencil's try there is answered, and not by the old note again.
+    const pen = () => p.ev(`(() => { const c = document.querySelector('.dir-part-reader-page canvas'), r = c.getBoundingClientRect(); for (const [t, d] of [['pointerdown', 0], ['pointermove', 30], ['pointerup', 30]]) c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 77, isPrimary: true, pointerType: 'pen', pressure: 0.5, buttons: t === 'pointerup' ? 0 : 1, clientX: r.x + r.width / 2 + d, clientY: r.y + r.height / 2 }));})()`);
+    await begin(); await pen(); await sleep(300); if (!await p.ev(`!!${btn('Done marking')}`)) await tap('Mark'); await p.until(btn('Done marking')); const label = `document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? ''`; for (let n = 0; n < 12 && !await p.ev(`/ page 1 of 1$/.test(${label})`); n++) { await key('PageUp'); await sleep(700); }
+    await stop(); await p.click('Save'); await sleep(600); const OLD = 'Saved. It is with', before = await p.ev(says(OLD));
+    await pen(); await sleep(300);
+    const after = await p.ev(`[...document.querySelectorAll('.dir-part-reader-note')].map(n => n.textContent.trim()).join(' | ')`);
+    check(before && await p.ev(`document.querySelector('.dir-part-reader').hasAttribute('data-draw')`) && /Marks go on the music/.test(after) && !after.includes(OLD), `a try to write on the concert's page says why not, in place of the note that was up (${before}, ${after})`);
     check(!p.errors.length, `no errors ${p.errors}`);
   } finally { await c.gone(); }
 };

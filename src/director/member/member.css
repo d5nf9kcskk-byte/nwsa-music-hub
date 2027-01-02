@@ -1194,9 +1194,14 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-tools .dir-part-reader-out > .dir-tool-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px !important; min-height: 40px !important; padding: 0 2px !important; border: 0 !important; box-shadow: none !important; line-height: 1.05; }
 .dir-part-reader-tools .dir-part-reader-out > .dir-tool-btn > svg { flex: none; width: 14px; height: 14px; color: inherit !important; }
 .dir-part-reader-tools .dir-part-reader-out .dir-part-reader-word { max-width: 76px; font-size: var(--m-11); text-align: center; white-space: normal; }
-/* The grip, a handle in the middle of the bar's top row: a press on it moves the bar and nothing else (no scroll, no zoom). */
-.dir-part-reader-tools .dir-part-reader-grip { min-width: 44px; touch-action: none; cursor: grab; }
-.dir-part-reader-tools .dir-part-reader-grip:active { cursor: grabbing; }
+/* The whole bar is the handle (#reader-bar-grab), and the grip in the middle of its top row says so: a press on it moves the bar and
+   nothing else (no scroll, no zoom). Dots fill what is empty beside it, from the page number to the way out: whole dots, in the
+   room that is left over and no more, so no button moves for them. */
+.dir-part-reader-tools { cursor: grab; }
+.dir-part-reader-kit[data-bar-moving] > .dir-part-reader-tools { cursor: grabbing; }
+.dir-part-reader-tools .dir-part-reader-grip { min-width: 44px; touch-action: none; cursor: inherit; }
+.dir-part-reader-bar > .dir-part-reader-nav::after, .dir-part-reader-bar > .dir-part-reader-out::before { content: ''; flex: 1 1 0; height: 24px; background: radial-gradient(circle, var(--rd-muted) 1.3px, transparent 1.6px) 0 0 / 9px 8px round; opacity: 0.5; }
+.dir-part-reader-bar > .dir-part-reader-out::before { margin-right: -2px; }
 .dir-part-reader-grip > i { width: 36px; height: 5px; border-radius: 999px; background: var(--rd-muted); }
 .dir-part-reader-tools .dir-part-reader-grip[aria-expanded="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 /* An iPad: the pens take what the tools leave and scroll in it, and every tool is in view. */
