@@ -76,7 +76,8 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   of and goes when that does (an automatic turn, another player's). A Send or a Clear answers for the words and the layer
   asked of: anything changed since, and it is asked again. Nothing on a timer runs under a question (`idleMs`). No
   `defaultValue` on the page number, or iOS types after it. The box sits in `--vv-top`/`--vv-h` (an iPhone keyboard); an
-  Android one shrinks the page, which is not measured again while a question takes typing.
+  Android one shrinks the page, which is not measured again while a question takes typing and the room is only shorter
+  (a turn still fits). Over a sideways iPhone keyboard the field and its two buttons stand in one row (`readerAsk.css`).
   `reader-layout.browser-check.mjs --only ask`.
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.

@@ -14,4 +14,10 @@
   .rd-ask { --rd-gap: 4px; padding: 8px 12px; }
   .rd-ask h2, .rd-ask p { margin: 0 0 4px; }
   .rd-ask form > div { margin-top: 6px; }
+  /* Over an iPhone's keyboard there are some sixty points: the field and its two buttons in one row. */
+  html[data-keyboard="up"] .rd-ask:has(input) { --rd-gap: 0px; width: min(520px, calc(100vw - 24px)); padding-block: 4px; }
+  html[data-keyboard="up"] .rd-ask:has(input) :is(h2, p) { display: none; }
+  html[data-keyboard="up"] .rd-ask:has(input) form { display: flex; align-items: center; gap: 8px; }
+  html[data-keyboard="up"] .rd-ask:has(input) label { flex: 1; min-width: 0; font-size: 0; }
+  html[data-keyboard="up"] .rd-ask:has(input) form > div { flex-wrap: nowrap; margin: 0; }
 }

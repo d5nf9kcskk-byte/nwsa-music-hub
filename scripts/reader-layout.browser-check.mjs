@@ -341,6 +341,23 @@ const ask = async (w, h) => {
   check(await sheet() === full, `${name}: a keyboard under the box leaves the page as it was (${full}, ${await sheet()})`);
   await size(h); await g.tap('Cancel'); await sleep(300);
   check(await sheet() === full, `${name}: and as it was after it (${full}, ${await sheet()})`);
+  // Turned with the box up, then the keyboard put away: the page is fitted to the room there is now.
+  await counter(); await g.until(UP); await g.send('Emulation.setDeviceMetricsOverride', { width: h, height: Math.round(w * 0.5), deviceScaleFactor: 1, mobile: false }); await sleep(900);
+  await g.send('Emulation.setDeviceMetricsOverride', { width: h, height: w, deviceScaleFactor: 1, mobile: false }); await sleep(900);
+  await g.tap('Cancel'); await sleep(900); const turned = await sheet();
+  await g.send('Emulation.setDeviceMetricsOverride', { width: h, height: w - 1, deviceScaleFactor: 1, mobile: false }); await sleep(900);
+  await g.send('Emulation.setDeviceMetricsOverride', { width: h, height: w, deviceScaleFactor: 1, mobile: false }); await sleep(900);
+  check(await sheet() === turned, `${name}: turned with the box up, the page is not left small (${turned}, ${await sheet()})`);
+  await size(h); await sleep(300);
+  if (await g.ev(`!!document.querySelector('.dir-part-reader[data-bars="off"]')`)) { await g.key('Tab'); await sleep(400); }
+  if (h < 500) {
+    await counter(); await g.until(UP);
+    await g.ev(`{ const r = document.documentElement; r.dataset.keyboard = 'up'; r.style.setProperty('--vv-top', '0px'); r.style.setProperty('--vv-h', '63px'); }`); await sleep(100); // what an iPhone on its side leaves
+    const low = await g.ev(`[...document.querySelectorAll('.rd-ask input, .rd-ask button')].map(e => Math.round(e.getBoundingClientRect().bottom))`);
+    check(low.length === 3 && low.every(b => b <= 63), `${name}: over a sideways keyboard the field and both buttons are seen (${low})`);
+    await g.ev(`{ const r = document.documentElement; delete r.dataset.keyboard; r.style.removeProperty('--vv-top'); r.style.removeProperty('--vv-h'); }`);
+    await g.tap('Cancel'); await sleep(300);
+  }
   await counter(); await g.until(UP); await sleep(600); await typed('3'); await g.tap('Go'); await sleep(600);
   check(await g.ev(`!(${UP})`) && (await page()).startsWith('3 '), `${name}: Go to page goes there (${was} to ${await page()})`);
   await g.tap('Mark'); await g.until(HAS('Done marking')); await sleep(500);
@@ -716,7 +733,7 @@ try {
     ...two('first', first, [[375, 812, 'largest'], [834, 1194, '']], [[568, 320, 'largest'], [667, 375, '']], [[320, 568, ''], [375, 667, 'larger']], [[402, 714, ''], [874, 402, '']], [[600, 560, ''], [640, 520, '']]),
     ['bars', [() => slides(375, 812), () => slides(834, 1194)]], ['bars', [() => waits(834, 1194), () => noFlash(375, 812)]],
     ...two('pills', pills, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
-    ...two('ask', ask, [[320, 568], [834, 1194]]),
+    ...two('ask', ask, [[320, 568], [834, 1194]], [[667, 375]]),
     ...two('cards', cards, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
     ...two('late', late, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
     ...two('take', take, [[375, 812], [834, 1194]]),
