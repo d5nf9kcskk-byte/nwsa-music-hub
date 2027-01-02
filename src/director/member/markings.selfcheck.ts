@@ -765,7 +765,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   // While marking in a book, a screen reader is told which part the pen is on: marks are the part's. The page itself prints it.
   check(/`Writing on \$\{penName\}\$\{book \? `, \$\{partSaid\}` : ''\}\. /.test(reader)
     && /const partSaid = book && partName \? partName : 'this part';/.test(reader), 'marking in a book says the part the pen is on to a screen reader');
-  check(/on \$\{every \? `every page of \$\{partSaid\}` : 'this page'\}\?/.test(reader) && /made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader),
+  check(/on \$\{every \? `every page \$\{order \? 'shown ' : ''\}of \$\{partSaid\}` : 'this page'\}\?/.test(reader) && /made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader),
     'Clear part and the older-copy notice name the part in a book');
   // The pen is found: "you can write on this", and Mark in the accent, until the player writes once, opens the tools or says Got it.
   check(/const MARK_TIP_KEY = 'hub\.partReader\.markTip';/.test(reader) && /const \[markTip, setMarkTip\] = useState\(markTipDue\);/.test(reader), 'the write-on-it tip is kept per device');
