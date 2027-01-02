@@ -356,7 +356,7 @@ export const FIXTURE_CONTRACTS: Contract[] = __ORG_PERSONNEL__ && import.meta.en
     };
   }),
   // Podium and staff: one agreed sum each.
-  { ...engagement('fx-p29'), category: 'podium', position: 'Conductor', baseRateCents: 250000, baseRateBasis: 'flat' },
+  { ...engagement('fx-p29'), category: 'podium', position: 'Conductor', ensembleIds: ['orchestra'], baseRateCents: 250000, baseRateBasis: 'flat' },
   { ...engagement('fx-p30'), category: 'staff', position: 'Librarian', baseRateCents: 40000, baseRateBasis: 'flat' },
   { ...engagement('fx-p31'), category: 'staff', position: 'Personnel Manager', baseRateCents: 60000, baseRateBasis: 'flat' },
   // Void is terminal and kept: the concertmaster's first offer, replaced

@@ -10,7 +10,7 @@ import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { todayStr, addDays, formatDate, formatTime, formatTimeRange, keepTimes } from '../utils';
-import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp, stillToCome, seatedAt } from './personnelOrder';
+import { sectionIsInstrument, calledIds, peopleAt, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp, stillToCome } from './personnelOrder';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import type { Contract, Ensemble, Personnel, ServiceAttendanceStatus } from '../types';
@@ -127,14 +127,8 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
   const called = useMemo(() => (service ? calledIds(contracts, service, concerts) : new Set<string>()), [contracts, service, concerts]);
   const byContract = !everyone && called.size > 0;
   const { concertDocs: seating } = useConcertPersonnel();
-  const roster = useMemo(() => {
-    if (!service) return [];
-    return seatedAt(personnel, service, concerts, seating)
-      .filter(p => p.status !== 'Inactive' && (byContract
-        ? called.has(p.id)
-        : p.ensembleIds?.some(id => service.ensembleIds.includes(id))))
-      .sort(byScoreSectionSeat);
-  }, [personnel, service, concerts, seating, called, byContract]);
+  const roster = useMemo(() => (service ? peopleAt(service, concerts, personnel, contracts, seating, everyone) : []),
+    [personnel, contracts, service, concerts, seating, everyone]);
 
   const n = (st: ServiceAttendanceStatus) => roster.filter(p => recordMap[p.id]?.status === st).length;
   const here = roster.filter(p => !recordMap[p.id] || recordMap[p.id].status === 'Late').length;

@@ -38,7 +38,9 @@ import { LIBRARY, MARK_IMAGES, notePartOpened, partsOpened, clearParts, deletePa
 import { isDithered, isSha256, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { bookSpans, markKey, pageRef, partWords, pieceStarts, wholePart, type PartSpan, type BookPiece, type LayerSeat, type ReaderMarks } from './partPages';
 import type { ScoreDoor } from './StudyView';
-import { calledIds, withPodium } from '../personnel/personnelOrder';
+import { calledIds, isRehearsal, rehearsalNow, withPodium } from '../personnel/personnelOrder';
+import { askPlayers } from '../personnel/rehearsalPeople';
+import type { RowOf } from '../personnel/RehearsalPanel';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { formatCents } from '../personnel/contractMoney';
@@ -136,6 +138,9 @@ const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFi
 /** The metronome and the tuner with no part open (#reader-home-tools). */
 const HomeTools = lazy(() => (READS ? import('./HomeTools') : Promise.reject(new Error('no reader'))).catch(() => ({ default: (): null => null })));
 /** Rename a part (#part-rename): asked for only in Player view, by those who may; a player's page never loads it. */
+/** This rehearsal's order and players, in the reader (#rehearsal-panel): the conductor's, and the office's in Player view. */
+const OfficeRehearsal = lazy(() => import('../personnel/RehearsalPanel'));
+const RehearsalPanel = lazy(() => import('../personnel/RehearsalPanel').then(m => ({ default: m.RehearsalPanel })));
 const RenamePart = lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.RenamePart })));
 /** My library (#reader-library): its code loads when the page shows it, never with the page. A failed load shows nothing. It is the reader's: no reader, no library. */
 const Library = lazy(() => (READS ? import('./Library') : Promise.reject(new Error('no reader'))).catch(() => ({ default: () => null })));
@@ -1069,6 +1074,15 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
       },
     };
   };
+  /** The rehearsals this person conducts (#rehearsal-panel): theirs are the order and the players, one tap away in the
+   *  reader. From every call, not `calls`: a rehearsal that runs over its end is still the one they are in. */
+  const podium = useMemo(() => allCalls.filter(e => e.podium && isRehearsal(e)), [allCalls]);
+  // Asked for as a score opens, so the players are there when the hall has no signal.
+  const askAt = reading && !preview ? rehearsalNow(podium, today, nowAt)?.id : undefined;
+  useEffect(() => { if (askAt) void askPlayers('memberPart', askAt).catch(() => {}); }, [askAt]);
+  const rehearsalPanel = preview ? (rowOf: RowOf) => <Suspense fallback={null}><OfficeRehearsal rowOf={rowOf} /></Suspense>
+    : podium.length ? (rowOf: RowOf) => <Suspense fallback={null}><RehearsalPanel services={podium} concerts={allCalls.filter(e => e.type === 'Concert' && !isCancelled(e))} pieces={pieces} rowOf={rowOf} fetchPeople={id => askPlayers('memberPart', id)} /></Suspense>
+    : undefined;
   // The player's requests (#member-requests): the Requests section lists them.
   const mine = useMyRequests(personnelId, person?.name ?? name);
   /** On a call: "Excused" when the roll marks them Excused from it (memberHome's
@@ -1935,7 +1949,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
           <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} saveAll={reading.saveAll}
             setlist={reading.set?.rows.map(({ mine, ...row }) => ({ ...row, here: isHere({ mine, ...row }), open: isOpen(mine) ? undefined : openOf(mine[0], row.title) }))}
             parts={reading.set?.rows.filter(isHere).flatMap(r => r.mine.map(p => ({ title: p.label, here: isOpen([p]), open: isOpen([p]) ? undefined : openOf(p, r.title) })))}
-            {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
+            {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })} rehearsal={rehearsalPanel}
             sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle, composer: reading.composer } : undefined}
             {...(uid && !reading.viewOnly ? { pageImages: (path: string, sha256: string, size: PageSize) => partPages(uid, path, sha256, size) } : {})}
             startPage={reading.startPage} startPlace={reading.startPlace} onTurned={(page, seen) => {

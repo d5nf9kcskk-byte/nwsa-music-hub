@@ -97,7 +97,7 @@ import {
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller, officeName,
 } from './memberLibrary.ts';
 import { recShare, recUnshare, sharedSound, sharedWithMe } from './recordingShare.ts';
-import { officeCalls } from './officeCalls.ts';
+import { officeCalls, rehearsalPlayers } from './officeCalls.ts';
 import { youtube } from './youtubeSearch.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
 import { sectionPrint } from './sectionPrint.ts';
@@ -571,6 +571,14 @@ export const memberPart = capped.onRequest(async (req, res) => {
       res.status(200).json({ ok: true });
       return;
     }
+    // { op: 'rehearsal', eventId }: no bytes. A conductor asks who is at a rehearsal of theirs (#rehearsal-panel): names
+    // and chairs, only where their own podium contract covers it (rehearsalPlayers).
+    if (req.body?.op === 'rehearsal') {
+      const at = await rehearsalPlayers(getFirestore(), req.body?.eventId, orgClock(ORG.timezone), personnelId);
+      if (at.status !== 200) { refuse(at.status, at.message); return; }
+      res.status(200).set('Cache-Control', 'private, no-store').json({ ok: true, players: at.players });
+      return;
+    }
     // { path, handed: true }: no bytes. The reader's shared layers were refused on a copy this device kept:
     // check the part is theirs and note that it is, so the rules let them read its layers (noteHanded).
     if (req.body?.handed === true) {
@@ -643,6 +651,8 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   picture { id }                                   a picture on my marks is uploaded: take its download link off (#reader-pictures)
  *   calls   { eventId }                              the office only: who that concert calls, for the reader's Assign panel
  *                                                    (#office-assign, officeCalls.ts): names and seats, never a fee or a contact
+ *   rehearsal { eventId }                            the office only: who is at that rehearsal, for the reader's Rehearsal panel
+ *                                                    (#rehearsal-panel, officeCalls.ts): names and chairs, in score order
  *   print   { pieceId, paths }                       the office only: those parts of one piece as one PDF, with the marks sent on
  *                                                    their shared layers (sectionPrint.ts). Answers the PDF's bytes, not JSON.
  *
@@ -701,6 +711,8 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'picture' ? await pictureCommit(bucket, caller, body.id)
       // Who a concert calls, for the reader's Assign panel (#office-assign): the office only, never a fee or a contact.
       : body.op === 'calls' ? (caller.owner.startsWith('staff:') ? await officeCalls(db, body.eventId) : { status: 403 as const, message: 'Only the office assigns parts here.' })
+      // Who is at a rehearsal, for the reader's Rehearsal panel (#rehearsal-panel): the office here, its conductor through memberPart.
+      : body.op === 'rehearsal' ? (caller.owner.startsWith('staff:') ? await rehearsalPlayers(db, body.eventId, orgClock(ORG.timezone)) : { status: 403 as const, message: 'Only the office asks this here.' })
       : { status: 400 as const, message: 'That did not reach the Hub correctly.' };
     // A send answers no sooner than SEND_FLOOR_MS, whoever the address is: how long it took says nothing about the roster.
     if (body.op === 'send') await new Promise(done => setTimeout(done, Math.max(0, SEND_FLOOR_MS - (Date.now() - began))));

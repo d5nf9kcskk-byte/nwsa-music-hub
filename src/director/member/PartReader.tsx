@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Component, Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
   CopyPlus, X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
@@ -58,7 +58,7 @@ import { useBarsLeave } from './barsLeave';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import { anew, copyOf, fitting, keepLayer, keptLayer } from './layerCopy';
 import { normalizeText } from '../../shared/fuzzy';
-import { Search } from 'lucide-react';
+import { ClipboardList, Search } from 'lucide-react';
 import './readerMotion.css';
 import './pageCurl.css';
 import { FIRST_PENS, OFF_BAR, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
@@ -734,6 +734,12 @@ const RearrangeMode = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
 
+/** What a door hands the reader to show (#rehearsal-panel) never takes the page down: its file may not load with no signal. */
+class PanelGuard extends Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? <p role="alert">This did not load. Check your internet, then close the app and open it again.</p> : this.props.children; }
+}
 function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose: () => void }) {
   return (
     <div className="dir-part-reader-changes-at" hidden={!tool}>
@@ -750,7 +756,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
  * one tap below the page. A group button is its icon and one word; its full name is read out and is its tooltip.
  * `on`: something in the group is running (the metronome, automatic or shared turns), shown as a dot.
  */
-type Sheet = 'title' | 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'principal' | 'assign';
+type Sheet = 'title' | 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'principal' | 'assign' | 'rehearsal';
 /** One choice in a group's panel: an icon and a word or two. What it does is its tooltip (and read out after its name).
  *  A switch that is on is ringed and ticked, never colour alone. */
 function Opt({ Icon, icon, word, tip, on, off, here, onClick }: { Icon?: typeof Pencil; icon?: React.ReactNode; word: string; tip: string; on?: boolean; off?: boolean; here?: boolean; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
@@ -843,7 +849,7 @@ const toSight = (li: HTMLLIElement | null) => {
   list.scrollTop = li.offsetTop - list.offsetTop - (list.clientHeight - li.offsetHeight) / 2;
 };
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks: postedMarks, pieces: postedPieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, startPlace = 0, onTurned, onClose, viewOnly = false, saveAll = false, sounds, scoreFor, principal, assign, pageImages }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks: postedMarks, pieces: postedPieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, startPlace = 0, onTurned, onClose, viewOnly = false, saveAll = false, sounds, scoreFor, principal, assign, rehearsal, pageImages }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -887,6 +893,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The office (#office-assign: Owner and Admin, the levels that may write a concert's part changes): every chair of
    *  the piece on the page, for any concert it is on. Absent: no Assign button (players, everyone else). */
   assign?: (path: string | undefined) => React.ReactNode;
+  /** The conductor and the office (#rehearsal-panel): this rehearsal's order and its players, one tap away while reading.
+   *  It is handed the program's row for a piece by its title (two of one title: by composer), so a tap on the order opens that piece. Absent: no button. */
+  rehearsal?: (rowOf: (piece: { title: string; composer?: string }) => { here: boolean; go?: () => void } | undefined) => React.ReactNode;
 }) {
   /** Whose setup this is. The device's copy is made theirs before anything below reads it (#reader-setup). */
   const [account] = useState(() => { const who = setupAccount(); try { if (who) openSetup(localStorage, who); } catch { /* no storage */ } return who; });
@@ -4474,6 +4483,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     ? pieces.map((p, i) => ({ no: p.no, title: p.title, composer: p.composer, mark: postedMarks && !pageRef(postedMarks.parts, postedPieces[i].at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
     : setlist.length > 1 ? setlist.map(s => ({ no: s.no, title: s.title, by: s.by, composer: s.composer, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
+  // The Rehearsal panel's own file, fetched as the music opens: the hall may have no signal by the time it is wanted.
+  const rehearses = !!rehearsal;
+  useEffect(() => { if (!__ORG_STANDALONE__ && rehearses) void import('../personnel/RehearsalPanel').catch(() => {}); }, [rehearses]);
   const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
   /** The title is a button (#reader-title) once there is another part or piece to go to. */
   const titled = setlistOn || partRows.length > 0;
@@ -5086,6 +5098,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           aria-label={printWord === 'Share' ? 'Share this part' : 'Print this part'} title={printWord === 'Share' ? 'Share this part, to print it or send it' : 'Print this part'}>
           {printWord === 'Share' ? <Share size={22} aria-hidden /> : <Printer size={22} aria-hidden />}
         </button>}
+        {/* The rehearsal's order and its players (#rehearsal-panel), for the conductor and the office. */}
+        {!concert && !draw && rehearsal && <button type="button" className="dir-part-reader-icon" aria-expanded={sheet === 'rehearsal'} onClick={e => openSheet('rehearsal', e.currentTarget)}
+          aria-label="Rehearsal order and personnel" title="Rehearsal order and personnel">
+          <ClipboardList size={22} aria-hidden />
+        </button>}
         {/* "…" (#reader-newzik): Newzik's menu, in its order. */}
         {!concert && !draw && <button className="dir-part-reader-icon" ref={changesBtn} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
           aria-label={`More${news ? `: ${news} new changes` : ''}`} title="More">
@@ -5206,6 +5223,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <div className="dir-part-reader-sheet" data-at="title" role="group" aria-label="Parts and pieces">
             {partRows.length > 0 && <><h3>Parts of this piece</h3>{rowList(partRows, false)}</>}
             {setlistOn && <><h3>Program</h3>{rowList(setRows)}</>}
+          </div>
+        </div>
+      )}
+      {/* The rehearsal (#rehearsal-panel): its order and who is there, both at once. A piece of it opens as the Setlist opens one. */}
+      {!concert && !draw && sheet === 'rehearsal' && rehearsal && (
+        <div ref={shrinkBack} className="dir-part-reader-changes-at">
+          <div className="dir-part-reader-sheet dir-part-reader-rehearsal" role="group" aria-label="Rehearsal order and personnel">
+            <PanelGuard>{rehearsal(p => {
+              // Two of one title are told apart by composer (a part opened from Repertoire has it in `by`); one typed shorter still counts.
+              const by = (x: (typeof setRows)[number]) => x.composer ?? x.by ?? '', who = p.composer ?? '', same = setRows.filter(x => x.title === p.title);
+              const r = same.find(x => by(x) === who) ?? same.find(x => by(x).includes(who) || who.includes(by(x)));
+              return r && { here: r.here, go: r.go && (() => go(r)) };
+            })}</PanelGuard>
           </div>
         </div>
       )}

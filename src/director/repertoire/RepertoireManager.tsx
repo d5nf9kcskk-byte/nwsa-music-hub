@@ -29,6 +29,7 @@ import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { assignsParts, looksOnly, writesOrchestraLayer } from '../scopedRoles';
 import { useSetAndScore } from './postedPartsReader';
+import type { RowOf } from '../personnel/RehearsalPanel';
 import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -47,6 +48,7 @@ const loadReader = __ORG_PERSONNEL__
 const PartReader = loadReader ? lazy(loadReader) : null;
 // The office's Assign panel in the reader (#office-assign): who plays each chair, as on Personnel → Parts.
 const OfficeParts = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/OfficeParts')) : null;
+const OfficeRehearsal = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/RehearsalPanel')) : null;
 
 interface Props {
   onClose: () => void;
@@ -1106,6 +1108,7 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
                   void open(path, label, at).then(() => setReading(r => (r ? { ...r, title: pieceTitle } : r)));
                 }),
               } : {})}
+              {...(__ORG_PERSONNEL__ && OfficeRehearsal ? { rehearsal: (rowOf: RowOf) => <Suspense fallback={null}><OfficeRehearsal rowOf={rowOf} /></Suspense> } : {})}
               {...(__ORG_PERSONNEL__ && OfficeParts && assignsParts(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />
           </Suspense>
         </div>,
