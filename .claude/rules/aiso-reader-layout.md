@@ -69,7 +69,9 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
 - **The tuner is there at every width.**
 - **The reader asks in its own box** (#reader-ask, `ReaderAsk.tsx`), never `window.prompt` or `window.confirm`: go to page, the
   note on Send, the clear questions, removing a recording. A native modal: no key or touch in it reaches the reader, so a
-  pedal turns nothing behind it; the second tap of a double tap (500 ms) answers nothing; a box that asks for typing is shown
+  pedal turns nothing behind it; the second tap of a double tap (500 ms, from the
+  box or its words) answers nothing; on a phone held sideways the optional note raises no keyboard (Cancel has the keys),
+  and a keyboard under a box leaves the page as it is (measured by the reader's width); a box that asks for typing is shown
   with `flushSync` in the tap that asked, or an iPhone raises no keyboard. A question belongs to the page or part it was asked
   of and goes when that does (an automatic turn, another player's). A Send or a Clear answers for the words and the layer
   asked of: anything changed since, and it is asked again. Nothing on a timer runs under a question (`idleMs`). No

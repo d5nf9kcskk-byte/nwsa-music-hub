@@ -1656,11 +1656,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // stay drawn for the size it no longer has.
     let asked: Box = { w: 0, h: 0 };
     const ask = (b: Box) => { asked = b; setBox(b); };
-    let wide = el.clientWidth;
+    // The reader's width, not the page area's: that one wraps the page, and shrinks with it.
+    let wide = panel.current?.clientWidth;
     const ro = new ResizeObserver(() => {
       // A keyboard raised for the reader's question (#reader-ask) takes height only, on Android: the music stays as it is.
-      if (el.clientWidth === wide && panel.current?.querySelector('.rd-ask[open] input')) return;
-      wide = el.clientWidth;
+      if (panel.current?.clientWidth === wide && panel.current?.querySelector('.rd-ask[open] input')) return;
+      wide = panel.current?.clientWidth;
       fitNow();
       const next = drawBoxNow();
       clearTimeout(wait);

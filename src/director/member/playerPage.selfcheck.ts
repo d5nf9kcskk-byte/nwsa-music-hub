@@ -2859,6 +2859,11 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 }
 
 for (const file of ['PartReader.tsx', 'ReaderAudio.tsx']) check(!/window\.(confirm|prompt|alert)\(/.test(readFileSync(new URL(file, import.meta.url), 'utf8')), `${file} asks in the reader's own box, never the browser's (#reader-ask)`);
+{
+  const ask = readFileSync(new URL('ReaderAsk.tsx', import.meta.url), 'utf8');
+  check(/useLayoutEffect\(\(\) => \{ at\.current = performance\.now\(\); \}, \[say\]\);/.test(ask), 'a question asked anew starts its 500 ms again, so a double tap never answers words unread (#reader-ask)');
+  check(/if \(say && field && window\.innerHeight < 500\) d\.querySelector<HTMLButtonElement>\('button\[type=button\]'\)!\.focus\(\);/.test(ask), 'a phone held sideways raises no keyboard for the optional note, and Cancel has the keys');
+}
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');
 

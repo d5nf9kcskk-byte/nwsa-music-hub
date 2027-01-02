@@ -11,7 +11,16 @@ export function ReaderAsk({ title, say, field, yes, onYes, onNo }: {
 }) {
   const box = useRef<HTMLDialogElement>(null), at = useRef(0);
   // Shown while still in the tap that asked (the caller flushes), or an iPhone raises no keyboard.
-  useLayoutEffect(() => { const d = box.current!; at.current = performance.now(); d.showModal(); return () => d.close(); }, []);
+  useLayoutEffect(() => {
+    const d = box.current!;
+    d.showModal();
+    // A phone held sideways has no room above its keyboard for the box: an optional note does not raise it. Cancel has the
+    // keys, so that a pedal's Enter sends nothing.
+    if (say && field && window.innerHeight < 500) d.querySelector<HTMLButtonElement>('button[type=button]')!.focus();
+    return () => d.close();
+  }, []);
+  // The 500 ms starts again when the question is asked anew with other words (what would be cleared or sent has changed).
+  useLayoutEffect(() => { at.current = performance.now(); }, [say]);
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
   const { label, ...input } = field ?? { label: '' };
   return (

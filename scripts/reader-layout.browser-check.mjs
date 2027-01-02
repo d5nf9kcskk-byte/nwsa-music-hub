@@ -333,6 +333,14 @@ const ask = async (w, h) => {
   for (const type of ['rawKeyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await sleep(200);
   check(await g.ev(`!(${UP}) && !!document.querySelector('.dir-part-reader-page canvas')`), `${name}: Escape shuts the question and not the reader`);
+  const sheet = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page canvas').getBoundingClientRect(); return Math.round(r.width) + ' by ' + Math.round(r.height); })()`);
+  const size = async tall => { await g.send('Emulation.setDeviceMetricsOverride', { width: w, height: tall, deviceScaleFactor: 1, mobile: false }); await sleep(900); };
+  await counter(); await g.until(UP);
+  const full = await sheet();
+  await size(Math.round(h * 0.55)); // as an Android keyboard does
+  check(await sheet() === full, `${name}: a keyboard under the box leaves the page as it was (${full}, ${await sheet()})`);
+  await size(h); await g.tap('Cancel'); await sleep(300);
+  check(await sheet() === full, `${name}: and as it was after it (${full}, ${await sheet()})`);
   await counter(); await g.until(UP); await sleep(600); await typed('3'); await g.tap('Go'); await sleep(600);
   check(await g.ev(`!(${UP})`) && (await page()).startsWith('3 '), `${name}: Go to page goes there (${was} to ${await page()})`);
   await g.tap('Mark'); await g.until(HAS('Done marking')); await sleep(500);
