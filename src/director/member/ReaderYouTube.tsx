@@ -475,7 +475,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     }
     if (turned) { reader.dataset.bars = 'off'; void reader.offsetHeight; for (const b of bars) if (b) b.style.transition = ''; }
     // The camera's side of a phone held sideways (#reader-notch), from the reader itself: marking, there is no bar to ask.
-    const edge = getComputedStyle(reader), left = parseFloat(edge.getPropertyValue('--rd-l')) || 0, right = parseFloat(edge.getPropertyValue('--rd-r')) || 0;
+    const look = getComputedStyle(reader), left = parseFloat(look.getPropertyValue('--rd-l')) || 0, right = parseFloat(look.getPropertyValue('--rd-r')) || 0;
     const cropping = !!own('crop-mode');
     const most = mostWide(wide - 24 - left - right, page, start), want = heldTo(size, most);
     // Above the video: the strip, what went wrong, and a line at the top and the foot. What went wrong takes more lines in a narrower
