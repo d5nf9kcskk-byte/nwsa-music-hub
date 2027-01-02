@@ -73,21 +73,41 @@ const OFF = `document.querySelector('.dir-part-reader').dataset.bars === 'off'`;
 
 /** The metronome and the tuner from the home page (#reader-home-tools): no part open. */
 const home = async (w, h) => {
-  const g = await open(w, h), name = `${w} by ${h}, home`;
-  const CARD = `document.querySelector('.dir-home-tools .dir-part-reader-changes')`;
+  const g = await open(w, h, { motion: true }), name = `${w} by ${h}, home`;
+  const CARD = `document.querySelector('.dir-home-tools:not(.hub2-ghost) .dir-part-reader-changes')`, SHUT = `!document.querySelector('.dir-home-tools:not(.hub2-ghost)')`;
+  // The dissolve takes no tap elsewhere while a card forms, as with every drawer, so the check waits it out.
+  const FORMED = 2500;
   await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
   for (const tool of ['Metronome', 'Tuner']) {
     await g.ev(`{ const b = [...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === '${tool}'); b.scrollIntoView({ block: 'center' }); b.focus(); b.click(); }`);
-    await g.until(CARD); await sleep(300); await g.shot(`${w}x${h}-home-${tool}`);
+    await g.until(CARD); await sleep(FORMED); await g.shot(`${w}x${h}-home-${tool}`);
+    check(await g.ev(`!!document.activeElement.closest('.dir-home-tools')`), `${name}: the ${tool} card has the keys, the first time too`);
     const r = await g.ev(`(() => { const r = ${CARD}.getBoundingClientRect(); const holder = document.querySelector('.dir-home-tools').getBoundingClientRect(); const under = document.elementFromPoint(5, innerHeight - 5); return [r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, r.height > 100, !under.closest('.dir-home-tools'), getComputedStyle(${CARD}).pointerEvents]; })()`);
     check(r[0] && r[1] && r[2] && r[3] === 'auto', `${name}: the ${tool} card is whole on the screen and covers nothing else (${r})`);
-    await g.key('Escape'); await sleep(200);
-    check(await g.ev(`!document.querySelector('.dir-home-tools') && document.activeElement.textContent.trim() === '${tool}'`), `${name}: Escape shuts the ${tool} and its button has the keys`);
+    await g.key('Escape'); await sleep(FORMED);
+    check(await g.ev(`!document.querySelector('.dir-home-tools:not(.hub2-ghost)') && document.activeElement.textContent.trim() === '${tool}'`), `${name}: Escape shuts the ${tool} and its button has the keys`);
   }
-  await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === 'Metronome').click()`); await g.until(CARD);
+  await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === 'Metronome').click()`); await g.until(CARD); await sleep(FORMED);
   await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music')).click()`);
   await g.until(HAS('Metronome, '), 30_000);
-  check(await g.ev(`!document.querySelector('.dir-home-tools')`), `${name}: a part shuts it`);
+  check(await g.ev(SHUT), `${name}: a part shuts it`);
+  await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
+  // Back shuts the card and stays on the page.
+  await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === 'Metronome').click()`); await g.until(CARD); await sleep(FORMED);
+  await g.ev(`history.back()`); await sleep(FORMED);
+  check(await g.ev(`!document.querySelector('.dir-home-tools:not(.hub2-ghost)') && location.pathname === '/director' && !!document.querySelector('.dir-member')`), `${name}: Back shuts the card and stays on the page`);
+  // Another tab's change is taken, not written over.
+  await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === 'Metronome').click()`); await g.until(CARD); await sleep(FORMED);
+  await g.ev(`{ const k = 'hub.partReader.metro'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k) ?? '{}'), bpm: 132 })); window.dispatchEvent(new StorageEvent('storage', { key: k })); }`); await sleep(FORMED);
+  check(await g.ev(`[...${CARD}.querySelectorAll('input')].some(i => i.value === '132') || ${CARD}.textContent.includes('132')`), `${name}: a tempo set in another tab is taken`);
+  await g.key('Escape'); await sleep(FORMED);
+  // Player view: the office's bar stays over the card, and Escape shuts the card alone.
+  await g.send('Page.navigate', { url: `${base}/director/personnel` });
+  const VIEW = `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Player view')`, METRO = `[...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === 'Metronome')`;
+  await g.until(VIEW, 40_000); await g.ev(`${VIEW}.click()`); await g.until(METRO, 30_000); await g.ev(`${METRO}.click()`); await g.until(CARD); await sleep(FORMED);
+  check(await g.ev(`getComputedStyle(document.querySelector('.dir-musician-bar')).visibility === 'visible'`), `${name}: in Player view the bar above stays`);
+  await g.key('Escape'); await sleep(FORMED);
+  check(await g.ev(`!document.querySelector('.dir-home-tools:not(.hub2-ghost)') && !!document.querySelector('.dir-musician-bar')`), `${name}: in Player view Escape shuts the card alone`);
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
   await g.done();
 };

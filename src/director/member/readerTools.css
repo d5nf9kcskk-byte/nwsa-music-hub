@@ -36,6 +36,8 @@
 .dir-home-tools > * { pointer-events: auto; }
 /* Its point aims at a button of the reader's foot, and there is none. */
 .dir-home-tools .dir-part-reader-changes::after { display: none; }
+/* Shut, it is gone and the click with it: the reader's line about going on does not hold here. */
+.dir-home-tools .dir-reader-metro > p:not([role]) { display: none; }
 /* ── The metronome and tuner cards (Newzik's): a head, rounded groups, big read-outs. ── */
 .dir-reader-head { display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); align-items: center; gap: 8px; flex: none; font-size: var(--m-16); container-type: inline-size; }
 /* Large text on a small phone: Close and Settings were on top of the title. It takes the line under them. */

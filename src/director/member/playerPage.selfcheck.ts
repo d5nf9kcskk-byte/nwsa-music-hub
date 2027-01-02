@@ -965,7 +965,7 @@ check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reade
   && /\.dir-part-reader-arrow \{ position: absolute;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
   && !/data-bars="off"\][^{]*dir-part-reader-arrow/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
   'a visible previous and next arrow on every reader view but concert mode, one turn a tap, still there when the bars hide');
-check(/const by = e\.key === 'Enter' \? 0 : pedalBy\(rs\.pedal, e\.key\);\s*if \(by\) \{/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/const by = e\.key === 'Enter' \? 0 : pedalBy\(rs\.pedal, e\.key\);\s*if \(by\) \{/.test(reader) && /useAwake\(\);/.test(reader) && /useAwake\(\);/.test(readFileSync(new URL('./HomeTools.tsx', import.meta.url), 'utf8')) && /navigator\.wakeLock\.request\('screen'\)/.test(readFileSync(new URL('./useAwake.ts', import.meta.url), 'utf8')),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/=> box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\);/.test(reader) && /\(byWidth \? room\.w \/ pg\.width : Math\.min\(room\.w \/ pg\.width, room\.h \/ pg\.height\)\);/.test(reader) && /const SHORT_AREA = 450;/.test(reader),
@@ -2520,7 +2520,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(syncs === 2 && (app.match(/\{!preview && (after\.length === 0 && )?<p className="dir-member-more"><CalendarSync first="calls"/g) ?? []).length === syncs,
     'the player page syncs a calendar, on the player\'s own calls first, and never in Player view');
   const musician = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
-  check(/<div className="no-print dir-musician-bar" /.test(musician) && /:root:has\(\.dir-part-reader\) \.dir-musician-bar \{ visibility: hidden; \}/.test(sheet),
+  check(/<div className="no-print dir-musician-bar" /.test(musician) && /:root:has\(\.dir-part-reader:not\(\.dir-home-tools\)\) \.dir-musician-bar \{ visibility: hidden; \}/.test(sheet),
     'the Player view\'s bar leaves the tab order while a part is open');
 }
 

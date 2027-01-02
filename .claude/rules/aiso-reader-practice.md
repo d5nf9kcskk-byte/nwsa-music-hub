@@ -2,6 +2,7 @@
 paths:
   - "src/director/member/ReaderTools.tsx"
   - "src/director/member/HomeTools.tsx"
+  - "src/director/member/useAwake.ts"
   - "src/director/member/practice*.ts"
   - "src/director/member/readerTools.css"
   - "src/director/member/tunerKeys*.ts"
@@ -97,3 +98,5 @@ must not regress.
 - **From the home page** (#reader-home-tools, `HomeTools.tsx`): the same cards over the player's page, in a holder that
   takes no touch. It keeps the account's settings as the reader does (`keepSetup`), and it is unmounted when the card
   shuts or a part opens, so nothing clicks or listens unseen.
+  Escape and Back shut the card alone (`useModalA11y`), the screen stays awake (`useAwake`), and what the reader's own
+  class brings that covers a page (Player view's bar put away) must leave `.dir-home-tools` out.

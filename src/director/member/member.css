@@ -150,7 +150,7 @@
 .dir-musician-view.hub2-ghost { background: var(--dir-bg); }
 /* While a part is open, the view's own bar leaves the
    tab order. The reader covers it, and the page under the reader is inert. */
-:root:has(.dir-part-reader) .dir-musician-bar { visibility: hidden; }
+:root:has(.dir-part-reader:not(.dir-home-tools)) .dir-musician-bar { visibility: hidden; }
 /* Ground and words together: this bar is dark in both themes, and the stock
    button's --dir-surface goes dark with the theme under dark words. */
 .dir-musician-bar > .dir-tool-btn.dir-musician-exit { min-height: 44px; font-family: inherit; background: #fff; color: #0f172a; }
