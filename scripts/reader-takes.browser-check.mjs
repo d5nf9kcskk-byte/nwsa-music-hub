@@ -172,10 +172,13 @@ const listen = async webm => {
   await p.ev(`t.tune(2, 0, 0)`); await sleep(150); await p.ev(`t.press('Play')`);
   check(await p.until(`document.querySelector('[aria-label="Play"]')`), `${as}: it stops at the end`);
   const redo = async () => { await p.click('Redo'); await play(p, 1.5); await p.click('Stop recording'); await finished(p); };
-  await p.ev('window.confirm = () => true');
   await redo();
   check(await p.ev(here) === 2, `${as}: Redo deletes nothing by itself`);
-  await p.click('Delete');
+  await p.click('Delete'); await p.click('Cancel');
+  check(await p.ev(here) === 2, `${as}: Delete asks first, in the card, and Cancel keeps the take`);
+  await p.click('Delete'); await p.click('Delete'); await sleep(300);
+  check(await p.ev(here) === 2 && await p.ev(`!!document.querySelector('.dir-reader-rec-ask')`), `${as}: a second tap straight after the first deletes nothing`);
+  await sleep(300); await p.click('Delete');
   await sleep(500);
   check(await p.ev(`t.listTakes(t.uid).then(l => l.map(x => x.at).join())`) === String(k.at) && await finished(p), `${as}: the new one deleted: the old one is back on screen`);
   await redo();
@@ -221,6 +224,21 @@ const screen = async () => {
   check(await p.ev(`document.querySelector('[aria-label="${title}"]').value`) === '', 'Escape in the name takes back what was typed');
   await p.ev(`document.querySelector('[aria-label="${title}"]').focus(); t.set('${title}', '  Slow: 1/2 '); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); 1`); await sleep(200);
   check(await p.ev(`document.activeElement.className.includes('dir-reader-rec')`), 'Enter leaves the keys in the card, not on the page');
+  // By a real press, as a finger's: the card takes the keys back after one, but not from a box to type in, nor from Cancel.
+  const press = async what => {
+    await sleep(300);
+    const [x, y] = await p.ev(`(() => { const r = (${what}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+    await sleep(200);
+  };
+  await press(`document.querySelector('[aria-label="${title}"]')`); await p.cdp('Input.insertText', { text: 'z' }); await sleep(200);
+  check(await p.ev(`document.activeElement.getAttribute('aria-label')`) === title, 'a press on the take\'s title box leaves the keys in it');
+  await p.ev(`t.set('${title}', 'Slow: 1/2'); 1`);
+  await press(`document.querySelector('.dir-reader-rec-drop')`);
+  const asks = await p.ev(`!!document.querySelector('.dir-reader-rec-ask')`);
+  for (const type of ['rawKeyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(300);
+  check(asks && await p.ev(`!document.querySelector('.dir-reader-rec-ask') && !!document.querySelector('.dir-reader-rec-drop') && !${card}.hidden`), 'Escape after a press on Delete shuts the question, and the card stays');
   await p.click('Save');
   await sleep(500);
   const [k] = JSON.parse(await p.ev(`${all}.then(l => JSON.stringify(l))`));

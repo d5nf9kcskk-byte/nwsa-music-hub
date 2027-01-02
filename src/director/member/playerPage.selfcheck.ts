@@ -733,7 +733,13 @@ check(app.split('PART_NO_SIGNAL').length === 4, 'the connection wording is used 
 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and
 // the library, not only memberHome ──
-check(/const callsReady = !!view && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
+check(/const callsReady = !!view && !previewLoading && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
+{ // Player view: the office's contracts and concert records answer first, and what comes in after the page opened shows.
+  const office = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8'), concerts = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
+  check(/previewLoading=\{contractsLoading \|\| concertsLoading\}/.test(office) && /return \{ view: preview \?\? view, /.test(app)
+    && /gate !== 'blocked' && !settled/.test(concerts) && /\(\) => setSettled\(true\)\)/.test(concerts),
+  'Player view never says "none" while the contracts or concert records load, and a blocked or failed load ends the wait');
+}
 check(/\{!callsReady \? null : !rehearsal \?/.test(app) && /\{callsReady && ahead\.map/.test(app), 'the Next rehearsal says nothing until the calls are known');
 check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says nothing until the parts are known');
 check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(app) && app.indexOf('className="dir-member-skel"') > app.indexOf('aria-labelledby="m-next"'),
@@ -791,7 +797,7 @@ check(!/#b91c1c|#b45309/.test(app), 'the page\'s error and warning colours are t
 check(/<ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{rehearsal\.notes\} \/>/.test(app), 'the rehearsal\'s notes are written through NotesText (links, lists), two lines then More');
 check(/if \(!uid \|\| !window\.confirm\([^)]*\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
 check(/<h1 className="dir-header-title">/.test(app), 'the player\'s name is the page\'s h1');
-check(app.split('{!view ? null').length === 2 && /\{!view \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone');
+check(!app.includes('{!view ? null') && /\{!view \|\| previewLoading \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone (in Player view, on the contracts)');
 
 // ── Office messages: open at the newest message's start, links tappable
 // through the app's one linkifier ──

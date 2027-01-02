@@ -59,6 +59,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On a phone, the student\'s name stays in view while you swipe.',
     ],
   },
+  // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-sent-shows',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Messages: what you sent is easier to find',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'Conversations now also lists each message sent to a section, a call, one player or everyone. Tap it to see who got it.',
+      'Players who have only been sent such a message are listed below the conversations.',
+      'Sent says who each message is from and who it went to. "Sent" means it is on the player\'s page in the Hub, and "Emailed" means an email went too.',
+    ],
+  }] : []),
   // Long email addresses (#no-cut-words). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-long-emails',
@@ -113,6 +127,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Tuner, Settings, Transposition now lists instruments by key and name, such as A · clarinet or F · horn.',
     ],
+  }] : []),
+  // A recording and a take are renamed and deleted in their own card (#reader-no-popups). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-no-popups',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Recordings: rename and delete without pop-up boxes',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['Renaming or deleting a recording or a take now asks inside the reader, with Cancel beside it, and no longer in a browser pop-up box.'],
   }] : []),
   // Take Roll asks before it marks a call still to come (#roll-ahead). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
