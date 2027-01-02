@@ -1,12 +1,12 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { AttendanceView } from './AttendanceView';
-import { reloadOnce } from '../../shared/reloadOnce';
+import { screen } from '../screen';
 import { DirBack } from '../quiet/DirPageHead';
 
 declare const __ORG_PERSONNEL__: boolean;
 
 // Its charts are 300 kB, and Take Roll opens without them. An AISO build has neither.
-const TrackerView = __ORG_PERSONNEL__ ? null as never : lazy(() => reloadOnce('nwsa.screenReload', import('./TrackerView')).then(m => ({ default: m.TrackerView })));
+const TrackerView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./TrackerView').then(m => m.TrackerView));
 
 type Mode = 'roll' | 'tracker';
 

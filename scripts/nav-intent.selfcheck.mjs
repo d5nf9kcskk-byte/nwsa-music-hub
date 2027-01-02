@@ -76,7 +76,17 @@ assert(/else if \(mayLeave\(\)\) \{[\s\S]*leaveOverlays\(\);\s*navigate\(/.test(
 const plain = [...shell.matchAll(/^import \{([^}]*)\} from '\.\/[^']*';/gm)].flatMap(m => m[1].match(/\b\w+(View|Manager|App|Kit)\b/g) ?? []);
 assert(plain.sort().join() === 'ScheduleView,TodayView',
   `only Today, the calendar and Take Roll (AttendanceTab) load with the director's shell; these are plain imports: ${plain}`);
-assert(shell.includes("lazy(() => reloadOnce('nwsa.screenReload', get())") && read('../src/main.tsx').includes("reloadOnce('nwsa.chunkReload', import("),
+const own = read('../src/director/screen.ts');
+// One whose file is here opens at once. A bare lazy() shows "Loading…" for a third of a second however quick the file.
+assert(own.includes('useState(() => (here ?? Later) as ') && own.includes('if (ahead) AHEAD.push(fetched);') && shell.includes('AHEAD.forEach('),
+  'screen() draws a file that is already here directly, and every screen is fetched ahead');
+const bare = ['DirectorApp', 'attendance/AttendanceTab', 'today/TodayView'].flatMap(f => read(`../src/director/${f}.tsx`).match(/^const \w*(View|Manager|Page|Out) =[^;]*\blazy\(/gm) ?? []);
+assert(!bare.length, `a screen is made with screen(), not lazy(): ${bare}`);
+// A screen inside another has a loading line of its own: without one the outer screen is hidden while it comes, and a menu open on it came back.
+assert(shell.includes('form={<Suspense fallback={LOADING}><MessagesView /></Suspense>}')
+  && read('../src/director/personnel/PersonnelMenu.tsx').includes('setRoom(was => was && roomAt(b, up))'),
+  "the Website form waits inside Messages, and a menu's size watcher never opens a list that has closed");
+assert(own.includes("lazy(() => reloadOnce('nwsa.screenReload', fetched())") && read('../src/main.tsx').includes("reloadOnce('nwsa.chunkReload', import("),
   'a screen whose file is gone after a deploy loads the page again once, under a mark of its own: one mark for both would reload for ever');
 // What both sites share loads on both, and before AISO's own sheet.
 assert(/^import '\.\/shared\/bothSites\.css';$/m.test(read('../src/main.tsx')), 'main.tsx loads bothSites.css on every build');

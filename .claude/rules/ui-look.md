@@ -437,9 +437,12 @@ marked AISO:
 ## Staff screens load when they are opened (Jan 2027, #screens-apart)
 
 Only Today, Take Roll and the calendar come with the director's shell. Every
-other screen is `screen(() => import(...))` in `DirectorApp.tsx`, and all of them
-are fetched quietly two seconds after the first one is up, so a tap is instant
-and the service worker already holds them offline. A plain import of a screen
+other screen is `screen(() => import(...))` (`src/director/screen.ts`), and all
+of them are fetched quietly two seconds after the first one is up, so a tap is
+instant and the service worker already holds them offline. **Never a bare
+`lazy()` for a screen**: it says "Loading…" for about 300 ms the first time even
+when the file is here. A screen drawn inside another one has a `Suspense` of its
+own, or the outer screen hides while it waits. A plain import of a screen
 puts all of it back in everybody's first load. **A screen that uses another
 screen's styles imports that sheet itself** (the `dir-loc-` rows are in
 `locations/locations.css`): nothing else has loaded it. A file that is gone

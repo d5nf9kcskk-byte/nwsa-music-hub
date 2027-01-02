@@ -3,14 +3,14 @@ import { StaffDisplayMenu } from './StaffDisplayMenu';
 import './uiUpdates.css';
 import './dirShell.css';
 import './hub2Staff.css';
-import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense, type ComponentType } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router';
 import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, Music, CalendarClock, Menu, X, LogOut, Search, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, History as HistoryIcon } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
 import { currentDirectorRoles, useCurrentDirector } from './currentDirector';
 import { ScreenOpened } from './historyOut';
 import { DirectorSearch } from './components/DirectorSearch';
-import { reloadOnce } from '../shared/reloadOnce';
+import { AHEAD, apart, screen } from './screen';
 import { InstallAppButton } from './components/InstallAppButton';
 import { AppVersionRow } from './components/AppVersionRow';
 import { Hub2PreviewToggle } from './components/Hub2PreviewToggle';
@@ -73,34 +73,25 @@ const MemberApp = __ORG_PERSONNEL__ ? lazy(() => import('./member/MemberApp')) :
 const MusicianViewButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/MusicianView').then(m => ({ default: m.MusicianViewButton }))) : null;
 // My library is the reader's (#reader-library, #reader-addon): an org with no reader has no button and none of its code.
 const LibraryButton = __ORG_PERSONNEL__ && __ORG_READER__ !== 'off' ? lazy(() => import('./member/LibraryButton').then(m => ({ default: m.LibraryButton }))) : null;
-const PersonnelManager = __ORG_PERSONNEL__
-  ? lazy(() => import('./personnel/PersonnelManager'))
-  : null;
+const PersonnelManager = __ORG_PERSONNEL__ ? screen(() => import('./personnel/PersonnelManager').then(m => m.default)) : null;
 // Take Roll and Who's Out on the paid roster (#aiso-roll): same tabs, marks keyed by player.
-const TakeRollPage = __ORG_PERSONNEL__ ? lazy(() => import('./personnel/RollScreens').then(m => ({ default: m.TakeRollPage }))) : null;
-const ServiceWhosOut = __ORG_PERSONNEL__ ? lazy(() => import('./personnel/RollScreens').then(m => ({ default: m.ServiceWhosOut }))) : null;
+const TakeRollPage = __ORG_PERSONNEL__ ? screen(() => import('./personnel/RollScreens').then(m => m.TakeRollPage)) : null;
+const ServiceWhosOut = __ORG_PERSONNEL__ ? screen(() => import('./personnel/RollScreens').then(m => m.ServiceWhosOut)) : null;
 // Messages to players (#messages): in a personnel org the Messages screen IS
 // the Office (inbox, write, sent, chat links, and the public form as a pane),
 // so there is no new tab and no new nav row. Folded away in every other org.
-const OfficeView = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeView')) : null;
+const OfficeView = __ORG_PERSONNEL__ ? screen(() => import('./office/OfficeView').then(m => m.default)) : null;
 const OfficeNavBadge = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeNavBadge')) : null;
 // Players' requests (#member-requests): the personnel org's Requests screen and badge.
-const MemberRequestsView = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView')) : null;
+const MemberRequestsView = __ORG_PERSONNEL__ ? screen(() => import('./requests/MemberRequestsView').then(m => m.default)) : null;
 const MemberRequestsBadge = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView').then(m => ({ default: m.MemberRequestsBadge }))) : null;
 const OfficeAlertsButton = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeAlerts').then(m => ({ default: m.OfficeAlertsButton }))) : null;
-const HistoryView = __ORG_PERSONNEL__ ? lazy(() => import('./history/HistoryView')) : null;
+const HistoryView = __ORG_PERSONNEL__ ? screen(() => import('./history/HistoryView').then(m => m.default)) : null;
 const MenuDot = __ORG_PERSONNEL__ ? lazy(() => import('./member/MenuDot')) : null;
 // A page whose file is still on its way. The page melt holds for this class (hub2Dissolve.ts).
 const LOADING = <p className="dir-loading" role="status">Loading…</p>;
 const SHELL_LOADING = <div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>;
-// Every screen but the first three (Today, Take Roll, the calendar) is a file of its own (#screens-apart), so opening the
-// Hub does not wait for it. They are fetched once the first screen is up, so that line is rarely seen; the service
-// worker keeps them all, so they open with no signal too.
-const AHEAD: (() => Promise<unknown>)[] = __ORG_PERSONNEL__
-  ? [() => import('./personnel/PersonnelManager'), () => import('./personnel/RollScreens'), () => import('./office/OfficeView')] : [];
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- what React's own lazy() takes
-const apart = <C extends ComponentType<any>>(get: () => Promise<C>) => lazy(() => reloadOnce('nwsa.screenReload', get()).then(c => ({ default: c })));
-const screen: typeof apart = get => { AHEAD.push(get); return apart(get); };
+// Every screen but the first three (Today, Take Roll, the calendar): a plain import here puts one back in everybody's first load.
 const QrKitView = screen(() => import('./qr/QrKitView').then(m => m.QrKitView));
 const DirectorsManager = screen(() => import('./directors/DirectorsManager').then(m => m.DirectorsManager));
 const AnnouncementManager = screen(() => import('./announcements/AnnouncementManager').then(m => m.AnnouncementManager));
@@ -907,7 +898,7 @@ export default function DirectorApp() {
             {tab === 'assignments'     && !__ORG_PERSONNEL__ && <AssignmentsView key={intentKey} initialAssignmentId={intent.assignmentId} initialEnsembleId={intent.ensembleId} />}
             {tab === 'announcements'   && <AnnouncementManager key={intentKey} {...(__ORG_PERSONNEL__ ? { create: starting![0] === 'announcements' } : {})} asTab initialId={intent.announcementId} initialEnsembleId={intent.ensembleId} onClose={() => {}} />}
             {tab === 'messages'        && (__ORG_PERSONNEL__ && OfficeView
-              ? <Suspense fallback={LOADING}><OfficeView key={intentKey} eventId={intent.eventId} form={<MessagesView />} formNew={newMsgCount} /></Suspense>
+              ? <Suspense fallback={LOADING}><OfficeView key={intentKey} eventId={intent.eventId} form={<Suspense fallback={LOADING}><MessagesView /></Suspense>} formNew={newMsgCount} /></Suspense>
               : <MessagesView />)}
             {tab === 'approvals'       && !__ORG_PERSONNEL__ && <ApprovalsView />}
             {tab === 'readAloud'       && !__ORG_PERSONNEL__ && <ReadAloudView />}

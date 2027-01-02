@@ -32,6 +32,7 @@ import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import { ORG } from '../../org';
 import { forSections } from '../../shared/postAudience';
 import { backdropClose } from '../../shared/backdropClose';
+import { screen } from '../screen';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra's Today has no student roll, requests, lessons or
@@ -39,7 +40,7 @@ import { backdropClose } from '../../shared/backdropClose';
 declare const __ORG_PERSONNEL__: boolean;
 // Players' requests and unread messages (personnel orgs): its own chunk, so
 // the school's bundle never loads the office hooks.
-const QrKitView = lazy(() => import('../qr/QrKitView').then(m => ({ default: m.QrKitView })));
+const QrKitView = screen(() => import('../qr/QrKitView').then(m => m.QrKitView));
 const TodayWaiting = __ORG_PERSONNEL__ ? lazy(() => import('./TodayWaiting')) : null;
 
 const ENS_PREF_KEY = 'dir.today.ensemble';
