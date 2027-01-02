@@ -55,24 +55,24 @@ export function composerBirthdaysOn(d: Date): ComposerBirthday[] {
 export function birthdayLine(b: ComposerBirthday, lang: Lang, today: Date): string {
   const age = today.getFullYear() - b.born;
   return __ORG_PERSONNEL__ ? `${b.emoji} Happy birthday, ${b.name}! ${age} today.` : lang === 'es'
-    ? `${b.emoji} ¡Feliz cumpleaños, ${b.name} — ${age} años hoy! 🎂`
-    : `${b.emoji} Happy birthday, ${b.name} — ${age} today! 🎂`;
+    ? `${b.emoji} ¡Feliz cumpleaños, ${b.name}, ${age} años hoy! 🎂`
+    : `${b.emoji} Happy birthday, ${b.name}, ${age} today! 🎂`;
 }
 
 export interface Pun { en: string; es: string; }
 
 /** Rotating musician humor for empty states — one per day, per surface. */
 export const MUSIC_PUNS: Pun[] = [
-  { en: 'Rest measure — enjoy the silence. 𝄽',
-    es: 'Compás de silencio — disfruta la pausa. 𝄽' },
+  { en: 'Rest measure: enjoy the silence. 𝄽',
+    es: 'Compás de silencio: disfruta la pausa. 𝄽' },
   { en: 'Nothing on the program here… yet. Take five! 🎷',
     es: 'Nada en el programa por aquí… todavía. ¡Tómate un descanso! 🎷' },
-  { en: 'All quiet — even the triangle player gets a break. 🔺',
-    es: 'Todo tranquilo — hasta quien toca el triángulo descansa. 🔺' },
+  { en: 'All quiet: even the triangle player gets a break. 🔺',
+    es: 'Todo tranquilo: hasta quien toca el triángulo descansa. 🔺' },
   { en: 'Tacet. (That’s musician for “nothing to do here.”)',
     es: 'Tacet. (Así decimos los músicos “nada que hacer aquí”.)' },
-  { en: 'This page is marked ppp — very, very quiet.',
-    es: 'Esta página está marcada ppp — muy, muy silenciosa.' },
+  { en: 'This page is marked ppp: very, very quiet.',
+    es: 'Esta página está marcada ppp: muy, muy silenciosa.' },
   { en: 'Grand pause. The conductor will cue you back in. 🪄',
     es: 'Gran pausa. La batuta te dará la entrada. 🪄' },
   { en: 'The orchestra is tuning… check back after the A. 🎻',
@@ -103,8 +103,8 @@ export const LOGO_CHEERS: Pun[] = [
     es: '¡Bravo! ¡Encontraste el tiempo fuerte escondido! 🎉' },
   { en: 'Encore! Encore! 🎺',
     es: '¡Otra! ¡Otra! 🎺' },
-  { en: 'Standing ovation — you tapped in perfect time. 👏',
-    es: 'Ovación de pie — tocaste con ritmo perfecto. 👏' },
+  { en: 'Standing ovation: you tapped in perfect time. 👏',
+    es: 'Ovación de pie: tocaste con ritmo perfecto. 👏' },
   { en: 'Fortississimo! Now that’s enthusiasm. 🎶',
     es: '¡Fortississimo! Eso sí es entusiasmo. 🎶' },
 ];
@@ -129,29 +129,29 @@ export interface MusicHoliday {
  */
 export const MUSIC_HOLIDAYS: MusicHoliday[] = [
   { month: 2, day: 29, line: {
-    en: '🗓️ Leap day — an extra beat in the measure.',
-    es: '🗓️ Día bisiesto — un tiempo extra en el compás.' } },
+    en: '🗓️ Leap day: an extra beat in the measure.',
+    es: '🗓️ Día bisiesto: un tiempo extra en el compás.' } },
   { month: 3, day: 1, line: {
     en: '🎶 Music in Our Schools Month starts today.',
     es: '🎶 Hoy empieza el Mes de la Música en las Escuelas.' } },
   { month: 4, day: 30, line: {
-    en: '🎷 International Jazz Day — take the solo.',
-    es: '🎷 Día Internacional del Jazz — lánzate con el solo.' } },
+    en: '🎷 International Jazz Day: take the solo.',
+    es: '🎷 Día Internacional del Jazz: lánzate con el solo.' } },
   { month: 6, day: 21, line: {
-    en: '🌍 World Music Day — play something outside today.',
-    es: '🌍 Día Mundial de la Música — toca algo al aire libre hoy.' } },
+    en: '🌍 World Music Day: play something outside today.',
+    es: '🌍 Día Mundial de la Música: toca algo al aire libre hoy.' } },
   { month: 10, day: 1, line: {
     en: '🎼 International Music Day.',
     es: '🎼 Día Internacional de la Música.' } },
   { month: 10, day: 31, line: {
-    en: '🎃 Halloween — cue the Danse Macabre.',
-    es: '🎃 Halloween — que suene la Danza Macabra.' } },
+    en: '🎃 Halloween: cue the Danse Macabre.',
+    es: '🎃 Halloween: que suene la Danza Macabra.' } },
   { month: 11, day: 22, line: {
-    en: '🎻 St. Cecilia’s Day — patron saint of musicians.',
-    es: '🎻 Día de Santa Cecilia — patrona de los músicos.' } },
+    en: '🎻 St. Cecilia’s Day: patron saint of musicians.',
+    es: '🎻 Día de Santa Cecilia: patrona de los músicos.' } },
   { month: 12, day: 31, line: {
-    en: '🎆 New Year’s Eve — one last fermata on the year.',
-    es: '🎆 Fin de año — un último calderón sobre el año.' } },
+    en: '🎆 New Year’s Eve: one last fermata on the year.',
+    es: '🎆 Fin de año: un último calderón sobre el año.' } },
 ];
 
 /** The musical holiday line for a date, if there is one. */
@@ -186,8 +186,8 @@ export function tempoLine(bpm: number, lang: Lang): string {
   if (__ORG_PERSONNEL__) return ''; // a gesture's joke: NoteBurst shows nothing
   const head = `♩ = ${bpm} · ${tempoMarking(bpm)}`;
   return lang === 'es'
-    ? `${head} — ¡buen pulso! 🥁`
-    : `${head} — nice steady beat! 🥁`;
+    ? `${head}, ¡buen pulso! 🥁`
+    : `${head}, nice steady beat! 🥁`;
 }
 
 /* ── Search-box magic words (#easter-eggs) ──────────────────────────────── */
@@ -223,8 +223,8 @@ const SEARCH_EGGS: { match: RegExp; line: Pun }[] = [
   // School-mascot egg — NWSA-only (the panther); other orgs skip it. A
   // personnel build drops the school's name from its bundle as well.
   ...(__ORG_PERSONNEL__ ? [] : ORG.orgId === 'nwsa' ? [{ match: /^(nwsa|new world)$/i, line: {
-    en: '🐆 New World School of the Arts — you’re already home.',
-    es: '🐆 New World School of the Arts — ya estás en casa.' } }] : []),
+    en: '🐆 New World School of the Arts: you’re already home.',
+    es: '🐆 New World School of the Arts: ya estás en casa.' } }] : []),
 ];
 
 /** A hidden line for a "magic word" typed into search, or null. */
@@ -259,7 +259,7 @@ const INSTRUMENT_QUIPS: { match: RegExp; lines: Pun[] }[] = [
     { en: '🎹 Slow practice is fast practice.', es: '🎹 Practicar lento es avanzar rápido.' },
   ] },
   { match: /voice|vocal|soprano|alto|tenor|bass|choir/i, lines: [
-    { en: '🎤 Water, posture, breath — in that order.', es: '🎤 Agua, postura, respiración — en ese orden.' },
+    { en: '🎤 Water, posture, breath, in that order.', es: '🎤 Agua, postura, respiración, en ese orden.' },
     { en: '🎤 Warm up before you belt.', es: '🎤 Calienta la voz antes de soltarla.' },
   ] },
 ];
@@ -294,8 +294,8 @@ export function practiceCompleteLine(lang: Lang): string {
 /** The "you found nothing" line on an unknown URL. */
 export function notFoundLine(lang: Lang): string {
   return __ORG_PERSONNEL__ ? 'There is no page at this address.' : lang === 'es'
-    ? 'Esta página es un silencio — aquí no hay nada que tocar. 𝄽'
-    : 'This page is a rest — there’s nothing to play here. 𝄽';
+    ? 'Esta página es un silencio: aquí no hay nada que tocar. 𝄽'
+    : 'This page is a rest: there’s nothing to play here. 𝄽';
 }
 
 /* ── More hidden delights (batch 2) ─────────────────────────────────────── */
@@ -371,8 +371,8 @@ export function darkModeToastLine(lang: Lang): string {
 
 export function spanishToggleTip(lang: Lang): string {
   return say({
-    en: 'Traducción a la vista — same music, new words.',
-    es: 'Traducción a la vista — misma música, nuevas palabras.',
+    en: 'Traducción a la vista: same music, new words.',
+    es: 'Traducción a la vista: misma música, nuevas palabras.',
   }, lang);
 }
 

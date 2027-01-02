@@ -5,7 +5,7 @@ import { useLocation, useNavigationType } from 'react-router';
 const PLACES = new Map<string, number>();
 
 /**
- * AISO's office, and its public pages on a phone, scroll inside `#main`, and no browser puts that back. On Back or
+ * The staff side, and the public pages on a phone, scroll inside `#main`, and no browser puts that back. On Back or
  * Forward this returns to the place that was left; any other move starts at the top, or at its #place. `page` is what
  * makes it another page: a drawer, or ?event= in the address, never moves the one that is open.
  */

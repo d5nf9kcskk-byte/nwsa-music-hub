@@ -47,6 +47,7 @@
   border-top: 1px solid #fecaca;
 }
 .pub-alert-row:first-of-type { border-top: none; }
+.pub-alert-row > span { flex: 1 1 0; min-width: 0; }
 .pub-alert-row svg { margin-left: auto; color: #b91c1c; flex-shrink: 0; }
 .pub-alert-group-in-banner {
   margin: 8px 0 0;
@@ -88,7 +89,7 @@
 .pub-ens-btn:active { background: var(--pub-accent-soft); }
 
 /* ── Upcoming rows ── */
-.pub-upcoming-time { color: var(--pub-muted); font-weight: 500; font-size: 13px; }
+.pub-upcoming-time { display: block; color: var(--pub-muted); font-weight: 500; font-size: 13px; }
 .pub-upcoming-chev { margin-left: auto; color: var(--pub-muted); flex-shrink: 0; }
 .pub-upcoming-date { width: 88px; }
 

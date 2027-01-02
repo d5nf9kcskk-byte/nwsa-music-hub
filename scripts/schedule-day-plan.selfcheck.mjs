@@ -91,8 +91,8 @@ const labels = { 'evt-we': 'Wind Ensemble', 'evt-so': 'Symphony Orchestra' };
 {
   const p = planDayChange(day, { kind: 'swap', aId: 'evt-we', bId: 'evt-so' }, { labels });
   eqDeep(p.writes, [
-    { op: 'update', id: 'evt-we', data: { startTime: '14:30', endTime: '15:45', location: 'Orchestra Room', changeNote: 'Block swap — now 2:30 PM – 3:45 PM in Orchestra Room', changeFrom: { status: 'Scheduled', startTime: '13:10', endTime: '14:25', location: 'Band Room' } } },
-    { op: 'update', id: 'evt-so', data: { startTime: '13:10', endTime: '14:25', location: 'Band Room', changeNote: 'Block swap — now 1:10 PM – 2:25 PM in Band Room', changeFrom: { status: 'Scheduled', startTime: '14:30', endTime: '15:45', location: 'Orchestra Room' } } },
+    { op: 'update', id: 'evt-we', data: { startTime: '14:30', endTime: '15:45', location: 'Orchestra Room', changeNote: 'Block swap: now 2:30 PM – 3:45 PM in Orchestra Room', changeFrom: { status: 'Scheduled', startTime: '13:10', endTime: '14:25', location: 'Band Room' } } },
+    { op: 'update', id: 'evt-so', data: { startTime: '13:10', endTime: '14:25', location: 'Band Room', changeNote: 'Block swap: now 1:10 PM – 2:25 PM in Band Room', changeFrom: { status: 'Scheduled', startTime: '14:30', endTime: '15:45', location: 'Orchestra Room' } } },
   ], 'swap plan writes both sides with the original schedule snapshotted');
   assert(p.bannerText === 'Block swap Fri, Sep 4: Wind Ensemble now 2:30 PM, Symphony Orchestra now 1:10 PM',
     `swap banner text is exact (got "${p.bannerText}")`);

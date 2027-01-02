@@ -20,6 +20,7 @@ import { primaryStudent, onIdentityChange } from '../shared/identity';
 import { useModalA11y } from '../shared/useModalA11y';
 import { backdropClose } from '../shared/backdropClose';
 import { useKeepPlace } from '../shared/keepPlace';
+import { useAskBeforeLeaving } from './askBeforeLeaving';
 import { WhatsNewBanner } from '../shared/WhatsNewBanner';
 import '../shared/whatsNew.css';
 import '../shared/concertDayBanner.css';
@@ -230,8 +231,8 @@ export function PublicLayout() {
   const location = useLocation();
   const pathname = location.pathname;
   // On a phone the page opened part-way down, where the last one was left, and Back lost the place.
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
-  if (__ORG_PERSONNEL__) useKeepPlace(pathname);
+  useKeepPlace(pathname);
+  useAskBeforeLeaving();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
@@ -310,7 +311,8 @@ export function PublicLayout() {
           <span>{__ORG_PERSONNEL__ ? t('nav.searchPlaceholder') : ASK_PLACEHOLDER[getLang()]}</span>
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ShareButton compact className="pub-hamburger pub-header-share" />
+          {/* An event's page has its own Share, under its name. */}
+          {pathname.startsWith('/event/') ? null : <ShareButton compact className="pub-hamburger pub-header-share" />}
           <DisplayMenu onCustomize={ORG.personalize ? () => setLookOpen(true) : undefined} />
           <button className="pub-hamburger" onClick={() => setSearchOpen(true)} aria-label={t('nav.search')}>
             <Search size={20} />

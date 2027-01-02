@@ -78,8 +78,8 @@ export function SchedulePublishField({ publishAt, onChange, label = 'Post later'
             {isScheduling && preview
               ? (__ORG_PERSONNEL__
                 ? `Stays hidden from players until ${new Date(preview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}, then posts itself.`
-                : `Stays hidden from families until ${new Date(preview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} — it posts itself then.`)
-              : __ORG_PERSONNEL__ ? 'Pick a future date and time. It stays hidden until then.' : 'Pick a future date and time — this stays hidden until then.'}
+                : `Stays hidden from families until ${new Date(preview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}: it posts itself then.`)
+              : 'Pick a future date and time. It stays hidden until then.'}
           </div>
         </>
       ) : (

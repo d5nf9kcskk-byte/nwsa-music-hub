@@ -65,7 +65,7 @@ export function useConcertExcusals() {
     }
     await batch.commit();
     const { id, ...data } = x;
-    offerUndo('concertExcusals', id, data, 'Excusal removed — restore?', owned.flatMap(({ id: oid, ...o }) => [
+    offerUndo('concertExcusals', id, data, 'Excusal removed. Restore?', owned.flatMap(({ id: oid, ...o }) => [
       { collection: 'rosterOverrides', docId: oid, data: o },
       { collection: 'rosterOverridesPublic', docId: oid, data: publicOverrideFields(o) },
     ]));

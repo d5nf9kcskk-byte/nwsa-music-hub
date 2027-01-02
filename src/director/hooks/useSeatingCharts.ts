@@ -50,7 +50,7 @@ export function useSeatingCharts(ensembleId?: string) {
     await deleteDoc(doc(db, 'seatingCharts', id));
     if (gone) {
       const { id: _id, ...data } = gone;
-      offerUndo('seatingCharts', id, data, `Deleted seating chart — restore?`);
+      offerUndo('seatingCharts', id, data, `Deleted seating chart. Restore?`);
     }
   }
 

@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { GraduationCap, Image } from 'lucide-react';
 import { openExcusePhoto } from '../excusePhoto';
-import { formatTimeRange } from '../utils';
+import { formatTimeRange, keepTimes } from '../utils';
 import { lastFirst } from '../../shared/personName';
 import {
   ATTENDANCE_BTN_LABEL,
@@ -66,7 +66,7 @@ function StudentCardInner({ student, record, onToggle, isSub, lesson, onLesson, 
             {schoolTardy && (
               <span
                 className="dir-tardy-badge"
-                title={`Late to school${schoolTardy.time ? ` — arrived ${schoolTardy.time}` : ''}. Not a mark for this class.`}
+                title={`Late to school${schoolTardy.time ? `. Arrived ${schoolTardy.time}` : ''}. Not a mark for this class.`}
               >
                 Late to school{schoolTardy.time ? ` ${schoolTardy.time}` : ''}
               </span>
@@ -74,7 +74,7 @@ function StudentCardInner({ student, record, onToggle, isSub, lesson, onLesson, 
           </div>
           <div className="dir-student-meta">
             {[student.instrument, student.section].filter(Boolean).join('\u00a0· ')}
-            {student.pronunciation && <span className="dir-pronounce"> · 🗣 {student.pronunciation}</span>}
+            {student.pronunciation && <span className="dir-pronounce">&nbsp;· 🗣 {student.pronunciation}</span>}
           </div>
           {(record?.source === 'office' || record?.source === 'request') && record.reason && (
             <div className="dir-office-reason">{record.reason}</div>
@@ -82,12 +82,12 @@ function StudentCardInner({ student, record, onToggle, isSub, lesson, onLesson, 
           {plannedAbsence && !record && (
             <div className="dir-prereport">
               📋 {plannedAbsence.status === 'declined' ? 'Asked ahead, declined' : 'Reported ahead'}
-              {plannedAbsence.category ? ` · ${ABSENCE_CATEGORY_LABEL[plannedAbsence.category]}` : ''}:
+              {plannedAbsence.category ? `\u00a0· ${ABSENCE_CATEGORY_LABEL[plannedAbsence.category]}` : ''}:
               {' '}{plannedAbsence.reason}{plannedAbsence.status === 'declined'
-                ? ' — mark them as you see fit'
+                ? '\u00a0· Mark them as you see fit'
                 : plannedAbsence.category === 'arriving-late'
-                  ? ' — not absent; mark Late (Excused) only if they arrive after the start'
-                  : ' — tap Absent (Excused) to accept'}
+                  ? '\u00a0· Not absent: mark Late (Excused) only if they arrive after the start'
+                  : '\u00a0· Tap Absent (Excused) to accept'}
               {plannedAbsence.photoPath && (
                 <button
                   type="button"
@@ -117,8 +117,8 @@ function StudentCardInner({ student, record, onToggle, isSub, lesson, onLesson, 
           {lesson && (
             <div className="dir-lesson-badge">
               <GraduationCap size={12} />
-              Lesson {lesson.startTime && lesson.endTime ? formatTimeRange(lesson.startTime, lesson.endTime) : ''}
-              {lesson.reason ? ` · ${lesson.reason}` : ''}
+              Lesson {lesson.startTime && lesson.endTime ? keepTimes(formatTimeRange(lesson.startTime, lesson.endTime)) : ''}
+              {lesson.reason ? `\u00a0· ${lesson.reason}` : ''}
             </div>
           )}
           {record?.updatedByRole === 'assistant' && (
@@ -158,7 +158,7 @@ function StudentCardInner({ student, record, onToggle, isSub, lesson, onLesson, 
           <button
             type="button"
             className="dir-att-btn excuse-btn"
-            title="Excuse from this concert — off the roster, the program and the Gradebook count"
+            title="Excuse from this concert: off the roster, the program and the Gradebook count"
             onClick={() => onExcuse(student)}
           >
             Excuse…

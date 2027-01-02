@@ -126,7 +126,7 @@ export function useEvents(filter?: EventFilter) {
     await deleteDoc(doc(db, 'events', id));
     if (gone && opts?.undoable !== false) {
       const { id: _id, ...data } = gone;
-      offerUndo('events', id, data, `Deleted \"${gone.title || gone.type}\" — restore?`);
+      offerUndo('events', id, data, `Deleted \"${gone.title || gone.type}\". Restore?`);
     }
   }
 

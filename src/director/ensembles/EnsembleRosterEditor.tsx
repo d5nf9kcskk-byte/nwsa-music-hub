@@ -54,12 +54,12 @@ export function EnsembleRosterEditor({ ensembleId, ensembleName, onNavigate, onC
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={`Add students to ${ensembleName}`} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title"><UserPlus size={16} style={{ verticalAlign: '-2px' }} /> Add students · {ensembleName}</span>
+          <span className="dir-drawer-title"><UserPlus size={16} style={{ verticalAlign: '-2px' }} /> Add students&nbsp;· {ensembleName}</span>
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field-hint" style={{ marginTop: 0 }}>
-            Check a student to add them to {ensembleName}; uncheck to remove them. Changes save instantly —
+            Check a student to add them to {ensembleName}; uncheck to remove them. Changes save instantly.
             <strong> {memberCount} student{memberCount === 1 ? '' : 's'}</strong> on this roster so far.
           </div>
           <div className="dir-sc-search">
@@ -96,7 +96,7 @@ export function EnsembleRosterEditor({ ensembleId, ensembleName, onNavigate, onC
                   <div className="dir-ens-info">
                     <div className="dir-ens-name">{lastFirst(s.name)}</div>
                     <div className="dir-ens-sub">
-                      {s.instrument}{s.grade ? ` · Grade ${s.grade}` : ''}
+                      {s.instrument}{s.grade ? `\u00a0· Grade ${s.grade}` : ''}
                     </div>
                   </div>
                 </label>

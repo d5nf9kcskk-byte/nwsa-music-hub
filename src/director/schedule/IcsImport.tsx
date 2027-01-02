@@ -6,6 +6,7 @@ import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import type { CalendarEvent } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
+import { useLeaveForm } from '../useLeaveForm';
 import { intoView, plainError } from '../../shared/plainError';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { ORG } from '../../org';
@@ -97,8 +98,6 @@ export function IcsImport({ onClose }: Props) {
   const { ensembles } = useEnsembles();
   const { events: existingEvents, addEvent } = useEvents();
   // Escape closes, and focus goes back to the button that opened it.
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
-  const panelRef = __ORG_PERSONNEL__ ? useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true }) : useModalA11y<HTMLDivElement>(onClose);
 
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
@@ -107,7 +106,10 @@ export function IcsImport({ onClose }: Props) {
   const [ensembleId, setEnsembleId] = useState('');
   const [eventType, setEventType] = useState<CalendarEvent['type']>('Event');
 
+  const [status, setStatus] = useState<'idle' | 'fetching' | 'importing' | 'done' | 'error'>('idle');
   const [parsed, setParsed] = useState<Partial<Omit<CalendarEvent, 'id'>>[] | null>(null);
+  const { typed, leave } = useLeaveForm(status === 'done' ? { url: '', text: '', parsed: false } : { url, text, parsed: !!parsed });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
 
   // Dry-run duplicate check (#41): same date + title (+ start time) already on the calendar.
   const dupKey = (e: { date?: string; title?: string; startTime?: string }) =>
@@ -115,7 +117,6 @@ export function IcsImport({ onClose }: Props) {
   const existingKeys = new Set(existingEvents.map(dupKey));
   const fresh = (parsed ?? []).filter(ev => !existingKeys.has(dupKey(ev)));
   const dupes = (parsed?.length ?? 0) - fresh.length;
-  const [status, setStatus] = useState<'idle' | 'fetching' | 'importing' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
 
   async function handleFetch() {
@@ -160,12 +161,12 @@ export function IcsImport({ onClose }: Props) {
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import Calendar">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">Import Calendar (ICS)</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           {status === 'done' ? (
@@ -227,11 +228,11 @@ export function IcsImport({ onClose }: Props) {
               {parsed !== null && (
                 <div className="dir-gen-preview">
                   <div className="dir-gen-preview-count">
-                    Create {fresh.length}{dupes > 0 ? ` · Skip ${dupes} duplicate${dupes !== 1 ? 's' : ''} already on the calendar` : ''}
+                    Create {fresh.length}{dupes > 0 ? `\u00a0· Skip ${dupes} duplicate${dupes !== 1 ? 's' : ''} already on the calendar` : ''}
                   </div>
                   <div className="dir-gen-preview-dates">
                     {parsed.slice(0, 5).map((ev, i) => (
-                      <span key={i} className="dir-gen-preview-date">{ev.title ?? 'Event'} · {ev.date}</span>
+                      <span key={i} className="dir-gen-preview-date">{ev.title ?? 'Event'}&nbsp;· {ev.date}</span>
                     ))}
                     {parsed.length > 5 && <span className="dir-gen-preview-date">+{parsed.length - 5} more</span>}
                   </div>
@@ -243,7 +244,7 @@ export function IcsImport({ onClose }: Props) {
 
         {status !== 'done' && (
           <div className="dir-drawer-footer">
-            <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+            <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Cancel</button>
             {parsed === null ? (
               <button
                 className="dir-btn dir-btn-primary"

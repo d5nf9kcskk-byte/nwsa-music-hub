@@ -223,7 +223,7 @@ export function PublicCopyRequest() {
   }
 
   return (
-    <div className="pub-page">
+    <div key="form" data-asks className="pub-page">
       <BackLink fallback="/" label="Home" />
 
       <header className="pub-signup-head">

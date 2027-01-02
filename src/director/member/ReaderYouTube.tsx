@@ -17,6 +17,7 @@ import { NO_VIEW, soundsNow } from './takePlayer';
 import { AGREED, agreed, noteTitles } from './videoTitles';
 import { CORNERS, CORNER_WORDS, LEAST, MIDDLE, PAST, SMALL, STRIP, UNDER, asksLine, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, stripOf, wideOf, widest, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
 import './readerYouTube.css';
+import { tell as showNotice } from '../../shared/overlayBack';
 
 /**
  * YouTube in the reader (#reader-youtube, AISO only; docs/reader-longtail.md):
@@ -898,7 +899,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
             </button>
             {/* In the strip, where it takes no room: the window would be taller, and a phone may have no place for it then. */}
             {adding.step === 'added' && <button type="button" className="dir-reader-tube-word" onClick={undo} aria-label="Undo: take it off this piece">Undo</button>}
-            {adding.step === 'wrong' && <button type="button" className="dir-reader-tube-word" onClick={() => { if (adding.refused) window.alert(adding.why); else again(); }}>{adding.refused ? 'Why?' : 'Try again'}</button>}
+            {adding.step === 'wrong' && <button type="button" className="dir-reader-tube-word" onClick={() => { if (adding.refused) void showNotice(adding.why); else again(); }}>{adding.refused ? 'Why?' : 'Try again'}</button>}
             {/* A link, never window.open (#tube-link): YouTube's own button opens a window by script, and in a Home Screen app iPadOS
                 leaves that window blank over the reader once the YouTube app has the video. A link leaves nothing behind. */}
             {!line && !wrong && adding.step !== 'added' && adding.step !== 'wrong' && <a className="dir-reader-tube-go" href={videoPage(video, view.at)} target="_blank" rel="noopener" onClick={me.pause} draggable={false} aria-label="Open in YouTube" title="Open in YouTube"><Mark /></a>}

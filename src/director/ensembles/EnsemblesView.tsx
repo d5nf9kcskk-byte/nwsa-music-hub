@@ -5,7 +5,7 @@ import { EnsembleRosterEditor } from './EnsembleRosterEditor';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useStudents } from '../hooks/useStudents';
 import { useEvents } from '../hooks/useEvents';
-import { todayStr, parseDate, formatTimeRange, ensembleColor, highSchoolEnsembles } from '../utils';
+import { todayStr, parseDate, formatTimeRange, keepTimes, ensembleColor, highSchoolEnsembles } from '../utils';
 import type { DirNavigate } from '../types-nav';
 import { isOver, orgClock } from '../../shared/memberView';
 import { ORG } from '../../org';
@@ -20,12 +20,7 @@ declare const __ORG_PERSONNEL__: boolean;
  * Classes live on the Classes tab; college ensembles on the College tab.
  */
 export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
-  // `loading` is for personnel builds only: an unused name would stay in the
-  // school's bundle.
-  /* eslint-disable react-hooks/rules-of-hooks -- a build-time constant: the same one call every render */
-  const live = __ORG_PERSONNEL__ ? useEnsembles() : null;
-  const { ensembles } = live ?? useEnsembles();
-  /* eslint-enable react-hooks/rules-of-hooks */
+  const { ensembles, loading } = useEnsembles();
   const { students } = useStudents();
   const { events } = useEvents();
   const [managing, setManaging] = useState<'list' | 'new' | null>(null);
@@ -39,7 +34,7 @@ export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
   const memberCount = (id: string) =>
     students.filter(s => s.status === 'Active' && s.ensembleIds?.includes(id)).length;
   const nextRehearsal = (id: string) =>
-    (__ORG_PERSONNEL__ ? events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now)) : events)
+    events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now))
       .filter(e => e.type === 'Rehearsal' && e.status !== 'Cancelled' && e.date >= today && e.ensembleIds.includes(id))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99'))[0];
 
@@ -58,9 +53,8 @@ export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
         </div>
 
         {performing.length === 0 ? (
-          __ORG_PERSONNEL__ && live!.loading ? <p className="dir-loading" role="status">Loading…</p>
-          : <div className="dir-empty-inline">
-            No ensembles yet — tap <strong>New Ensemble</strong> to create the first one.
+          loading ? <p className="dir-loading" role="status">Loading…</p> : <div className="dir-empty-inline">
+            No ensembles yet. Tap <strong>New Ensemble</strong> to create the first one.
           </div>
         ) : (
           performing.map(e => {
@@ -78,13 +72,13 @@ export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
                   {/* An orchestra has no student count, but its next rehearsal still helps. */}
                   {__ORG_PERSONNEL__ ? next && (
                     <div className="dir-ens-sub">
-                      Next rehearsal {parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{next.startTime ? ` · ${formatTimeRange(next.startTime, next.endTime)}` : ''}
+                      Next rehearsal {parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{next.startTime ? `\u00a0· ${keepTimes(formatTimeRange(next.startTime, next.endTime))}` : ''}
                     </div>
                   ) : (
                     <div className="dir-ens-sub">
                       {count} student{count === 1 ? '' : 's'}
-                      {count === 0 && ' — add some below'}
-                      {next && ` · next rehearsal ${parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${next.startTime ? ` ${formatTimeRange(next.startTime, next.endTime)}` : ''}`}
+                      {count === 0 && '. Add some below'}
+                      {next && `\u00a0· next rehearsal ${parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${next.startTime ? ` ${keepTimes(formatTimeRange(next.startTime, next.endTime))}` : ''}`}
                     </div>
                   )}
                 </button>

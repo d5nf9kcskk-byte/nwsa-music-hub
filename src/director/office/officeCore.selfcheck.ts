@@ -165,7 +165,7 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   assert(/async function withdraw\(r: MemberRequest, [^{]*\): Promise<SendResult> \{\s*if \(r\.status !== 'pending'\) return 'refused';/.test(hook), 'a player withdraws only a waiting request');
   const page = src('../member/MemberRequests.tsx');
   assert(/\{r\.status === 'pending' && !preview && \(\s*<button [^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(page)
-    && /if \(!window\.confirm\(`Withdraw your request/.test(page), 'Withdraw shows on a waiting request only, never in the Player view, and asks first');
+    && /if \(!\(await ask\(`Withdraw your request/.test(page), 'Withdraw shows on a waiting request only, never in the Player view, and asks first');
   assert(/if \(kind === 'part' && askedAlready\(requests, kind, chosen\.id\)\) \{ setSent\('dupPiece'\); return; \}/.test(page),
     'a second sheet music request for a piece that already waits is refused before it is sent');
 }
@@ -292,9 +292,9 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
     === 'Email 3 players (all contracted players) on Mon, Dec 21, 8:00 AM? You can cancel it under Sent until then.',
   'a message set to send later is asked about with its time');
   const box = src('../announcements/AnnounceEmail.tsx'), form = src('../announcements/AnnouncementManager.tsx'), view = src('./OfficeView.tsx');
-  assert(view.includes('if (!window.confirm(messageQuestion(players.length, mails ? reach.send : 0, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return;')
+  assert(view.includes("if (!(await ask(messageQuestion(players.length, mails ? reach.send : 0, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined), 'Send'))) return;")
     && !view.includes('This cannot be unsent.')
-    && box.includes('!window.confirm(sendQuestion(reach, TARGET, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))'),
+    && box.includes("!(await ask(sendQuestion(reach, TARGET, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined), 'Send'))") && form.includes('? await emailStep!.current?.prepare('),
   'each asks its own question before it goes, now or later');
   assert(box.includes('const { send, cancel, waiting } = useBroadcasts();')
     && box.includes("const mail = { ...announcementMail({ id, title, body }, ORG.publicUrl), ...(at ? { sendAt: at } : {}) };")

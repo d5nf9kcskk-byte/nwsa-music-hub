@@ -16,7 +16,7 @@ export function SeasonButton({ className = 'dir-header-icon-btn' }: { className?
   const { season, seasonOn: on } = useLook('dir');
   if (!season) return null;
   const label = on
-    ? `${season.season.label.en} look is on — tap for your own colors`
+    ? `${season.season.label.en} look is on. Tap for your own colors`
     : `Turn the ${season.season.label.en} look back on`;
   return (
     <button

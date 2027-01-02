@@ -23,11 +23,11 @@ export function MyRequestsPanel() {
   return (
     <section className="dir-approvals">
       <h3 style={{ margin: '0 0 8px' }}>
-        My requests{waiting.length > 0 ? ` · ${waiting.length} waiting` : ''}
+        My requests{waiting.length > 0 ? `\u00a0· ${waiting.length} waiting` : ''}
       </h3>
       <p className="dir-approval-note" style={{ padding: '0 0 6px' }}>
         Announcements, calendar changes, repertoire and forms go to a director
-        first. Taking roll is not on this list — that saves right away.
+        first. Taking roll is not on this list: that saves right away.
       </p>
       {actions.slice(0, 25).map(a => (
         <article key={a.id} className={`dir-approval ${a.status === 'pending' ? 'waiting' : 'decided'}`}>
@@ -39,7 +39,7 @@ export function MyRequestsPanel() {
             <span className="dir-approval-label">{a.label}</span>
             <span className="dir-approval-when">
               {a.status === 'pending' ? 'Waiting'
-                : a.status === 'approved' ? (a.appliedAt ? 'Approved — it is live' : 'Approved')
+                : a.status === 'approved' ? (a.appliedAt ? 'Approved. It is live' : 'Approved')
                   : a.status === 'withdrawn' ? 'You took this back' : 'Declined'}
             </span>
             {a.status === 'pending' && (

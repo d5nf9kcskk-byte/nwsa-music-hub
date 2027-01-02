@@ -42,19 +42,19 @@ assert(!body.toLowerCase().includes('staff'), 'LEAK: nothing from the staff note
 
 /* ── every section, and a final score ──────────────────────────────────── */
 
-assert(body.includes('Listening — 40 of 60'), 'each section names its own points');
-assert(body.includes('— 18 of 20') && body.includes('— 16 of 20'), 'every rubric line is printed, not just the first');
-assert(body.includes('Final score — 74 of 100'), 'the final score is the sum of the lines');
+assert(body.includes('Listening (40 of 60)'), 'each section names its own points');
+assert(body.includes('(18 of 20)') && body.includes('(16 of 20)'), 'every rubric line is printed, not just the first');
+assert(body.includes('Final score: 74 of 100'), 'the final score is the sum of the lines');
 assert(!body.includes('(74%)'), 'a rubric already out of 100 does not print the percent twice');
 assert(body.includes('William Rose'), 'the message names the student it is about');
 assert(body.includes('Survey Music History 1 - Exam 1'), 'and the exam');
-assert(body.trimEnd().endsWith('— Dr. Grant Gilman'), 'it is signed by the person sending it');
+assert(body.trimEnd().endsWith('\n\nDr. Grant Gilman'), 'it is signed by the person sending it');
 
 const outOf60 = gradeEmailBody({
   studentName: 'Ana Pérez', assignmentTitle: 'Scale Check', assignmentType: 'Playing Exam',
   result: { status: 'Pass', score: '75', rubric: [{ id: 'a', label: 'Scales', max: 60, points: 45 }] },
 });
-assert(outOf60.includes('Final score — 45 of 60 (75%)'), 'a rubric not out of 100 prints the percent, because the number is not obvious');
+assert(outOf60.includes('Final score: 45 of 60 (75%)'), 'a rubric not out of 100 prints the percent, because the number is not obvious');
 
 /* ── a question is printed WHOLE ───────────────────────────────────────── */
 
@@ -68,7 +68,7 @@ const wrapped = gradeEmailBody({
   studentName: 'X', assignmentTitle: 'T', assignmentType: 'Written Test',
   result: { status: 'Pass', rubric: [{ id: 'a', label: 'First line\n\nsecond line', max: 10, points: 9 }] },
 });
-assert(wrapped.includes('• First line second line — 9 of 10'), 'a typed line break is flattened, not obeyed');
+assert(wrapped.includes('• First line second line (9 of 10)'), 'a typed line break is flattened, not obeyed');
 
 /* ── grades that are not numbers ───────────────────────────────────────── */
 
@@ -76,22 +76,22 @@ const plain = gradeEmailBody({
   studentName: 'Chris Lee', assignmentTitle: 'Jury', assignmentType: 'Performance',
   result: { status: 'Pass', score: '92' },
 });
-assert(plain.includes('Final score — 92'), 'an exam with no rubric still sends its score');
-assert(!plain.includes('Result — Pass'),
+assert(plain.includes('Final score: 92'), 'an exam with no rubric still sends its score');
+assert(!plain.includes('Result: Pass'),
   'a score is the message — "92" followed by "Pass" says it twice, and the second saying sounds like a verdict');
-assert(!body.includes('Result —'), 'nor beside a rubric total');
+assert(!body.includes('Result:'), 'nor beside a rubric total');
 
 const exempt = gradeEmailBody({
   studentName: 'Chris Lee', assignmentTitle: 'Jury', assignmentType: 'Performance',
   result: { status: 'Exempt' },
 });
-assert(exempt.includes('Result — Exempt') && !exempt.includes('Final score'),
+assert(exempt.includes('Result: Exempt') && !exempt.includes('Final score'),
   'an exam with NO number keeps its mark — it is the only grade there is, and dropping it would send a family their child\'s name and nothing else');
 const failNoScore = gradeEmailBody({
   studentName: 'Chris Lee', assignmentTitle: 'Jury', assignmentType: 'Performance',
   result: { status: 'Fail' },
 });
-assert(failNoScore.includes('Result — Fail'), 'same for an unscored Fail');
+assert(failNoScore.includes('Result: Fail'), 'same for an unscored Fail');
 
 /* ── nothing to send is not an empty email ─────────────────────────────── */
 

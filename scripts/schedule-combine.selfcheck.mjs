@@ -109,7 +109,7 @@ const host = {
   ensembleIds: ['we', 'so'],
   sharedBlock: true,
   location: 'Auditorium',
-  changeNote: 'Combined rehearsal — Wind Ensemble + Symphony Orchestra, 2:00 PM in Auditorium',
+  changeNote: 'Combined rehearsal: Wind Ensemble + Symphony Orchestra, 2:00 PM in Auditorium',
   changeFrom: combineSnapshot(we, [so]),
 };
 

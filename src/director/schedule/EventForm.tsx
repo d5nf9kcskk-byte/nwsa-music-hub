@@ -276,7 +276,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
   // through the reverse sync. Merge is add-only and runs once per event.
   const { pieces } = useRepertoire();
   // Hoisted, so the dialog hook above can ask it (#office-guards).
-  function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }
+  const changed = formChanged(form, formBase(event, pieces, defaultDate, initialDraft));
+  function closeOrAsk() { askToClose(changed, onClose); }
   // Equipment counts itself (#equipment-auto): a school counts the live
   // roster here; a personnel org shows the count the server last wrote.
   const equipmentTally = useMemo(
@@ -469,7 +470,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       return;
     }
     if (form.startTime && form.endTime && form.endTime <= form.startTime) {
-      setSaveError('The end time is before the start time — double-check the times.');
+      setSaveError('The end time is before the start time: double-check the times.');
       return;
     }
     setSaving(true);
@@ -609,7 +610,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
     // Full screen at every width (Grant, 2026-12-11: "should open into a full
     // page, not a slide-over"): a concert's form runs past twenty fields and a
     // program list, too much for a sheet or a 540px side pane.
-    <div className="dir-drawer-overlay dir-drawer-full" {...backdropClose(closeOrAsk)}>
+    <div className="dir-drawer-overlay dir-drawer-full" data-typed={changed ? '1' : undefined} {...backdropClose(closeOrAsk)}>
       <div className="dir-drawer" data-event-type={form.type} role="dialog" aria-modal="true" aria-label={event ? 'Edit event' : 'New event'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
@@ -624,7 +625,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             <div className="dir-conflict-banner">
               ⚠ <strong>{liveVersion?.updatedBy || (__ORG_PERSONNEL__ ? 'Someone in the office' : 'Another director')}</strong> edited this event
               {liveVersion?.updatedAt ? ` ${Math.max(1, Math.round((Date.now() - liveVersion.updatedAt) / 60000))} min ago` : ''}
-              {liveVersion?.changeLog ? ` — "${liveVersion.changeLog}"` : ''}.
+              {liveVersion?.changeLog ? `: "${liveVersion.changeLog}"` : ''}.
               Saving now would overwrite their change.
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                 <button type="button" className="dir-btn dir-btn-ghost dir-sc-small" onClick={onClose}>Close &amp; reload</button>
@@ -718,7 +719,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               value={form.ensembleIds}
               onChange={setEnsembleIds}
               label={__ORG_PERSONNEL__ ? "Ensembles this is for" : "Ensembles and classes this is for"}
-              emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None — a school-wide item'}
+              emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None: a school-wide item'}
               tools={musicIds.length > 0 ? (
                 <button
                   type="button"
@@ -737,7 +738,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   onChange={ev => setForm(f => ({ ...f, sharedBlock: ev.target.checked }))}
                 />
                 <span>
-                  <strong>They meet together</strong> — one room, one downbeat
+                  <strong>They meet together</strong>: one room, one downbeat
                   <div className="dir-field-hint" style={{ marginTop: 2 }}>
                     {form.sharedBlock
                       ? `${sharedBlockLabel(sharedNames, { total: ensembles.length })} in ${form.location || 'one room'}. Roll is still taken per ensemble.`
@@ -805,7 +806,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             {masterClassEvent && (
               <>
                 <div className="dir-field-hint" style={{ marginTop: 10 }}>
-                  Guest performers — visitors who aren't on a Hub roster
+                  Guest performers, visitors who aren't on a Hub roster
                 </div>
                 {(form.guestPerformers ?? []).length > 0 && (
                   <div className="dir-checkbox-group" style={{ marginBottom: 8 }}>
@@ -832,7 +833,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                     set('guestPerformers', [...(form.guestPerformers ?? []), name]);
                     setGuestQuery('');
                   }}
-                  placeholder="Type a name and press Enter — e.g. a visiting college player"
+                  placeholder="Type a name and press Enter, e.g. a visiting college player"
                 />
               </>
             )}
@@ -844,7 +845,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             <div className="dir-field">
               <label className="dir-label">Also required to attend (not performing)</label>
               <div className="dir-field-hint">
-                Members of these ensembles — or specific students — must be in the audience.
+                Members of these ensembles, or specific students, must be in the audience.
                 It shows on their schedules as “attendance required.”
               </div>
               {/* A group already performing is not also "in the audience", so
@@ -992,7 +993,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                       Accept a check-in without a photo
                       <div className="dir-field-hint" style={{ marginTop: 2 }}>
                         The venue fallback. Turn this on from your phone if the
-                        cameras or the wifi misbehave — you keep the attendance
+                        cameras or the wifi misbehave: you keep the attendance
                         record and lose only the picture, instead of a student
                         stuck at the door.
                       </div>
@@ -1010,7 +1011,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                     <span>
                       Count this concert on the arrival scan alone
                       <div className="dir-field-hint" style={{ marginTop: 2 }}>
-                        For the night the check-out did not work — a queue at
+                        For the night the check-out did not work: a queue at
                         the door, a dead phone, everyone sent home. The students
                         did nothing wrong and the arrival record is all the
                         school has. Leave it off everywhere else, or the
@@ -1171,7 +1172,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               <div className="dir-field-hint" style={{ marginBottom: 10 }}>
                 {__ORG_PERSONNEL__
                   ? 'Shown to players with the concert: call time, dress, venue.'
-                  : 'Shown to families on the public event page — call time, dress, venue, pickup.'}
+                  : 'Shown to families on the public event page: call time, dress, venue, pickup.'}
               </div>
               <div className="dir-field-row">
                 <div className="dir-field">
@@ -1201,7 +1202,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   className="dir-input"
                   value={form.dress ?? ''}
                   onChange={e => set('dress', e.target.value)}
-                  placeholder="e.g. Concert black — long sleeves, black shoes"
+                  placeholder="e.g. Concert black: long sleeves, black shoes"
                 />
                 {__ORG_PERSONNEL__ && <ContractDress value={form.dress ?? ''} onPick={dress => set('dress', dress)} />}
               </div>
@@ -1390,10 +1391,10 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 className="dir-input"
                 value={form.unitInfo ?? ''}
                 onChange={e => set('unitInfo', e.target.value)}
-                placeholder="e.g. Chapter 7 — secondary dominants"
+                placeholder="e.g. Chapter 7: secondary dominants"
               />
               <div className="dir-field-hint">
-                What this meeting covers — the unit, chapter, or subject. Shows on
+                What this meeting covers: the unit, chapter, or subject. Shows on
                 the class's card and rides along in the calendar feed.
               </div>
             </div>
@@ -1472,8 +1473,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                           <span>
                             <label htmlFor={`chart-${c.id}`}>
                               <strong>{c.title || 'Seating'}</strong>
-                              {ensName && <> — {ensName}</>}
-                              {c.date && <>{'\u00a0· '}{c.date}</>}
+                              {ensName && <>, {ensName}</>}
+                              {c.date && <>&nbsp;· {c.date}</>}
                             </label>
                             {attached && sibling && (
                               <label className="dir-field-hint" style={{ display: 'flex', gap: 6, marginTop: 4 }}>
@@ -1519,9 +1520,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                             <span>
                               <label htmlFor={`chart-${c.id}`}>
                                 <strong>{works || c.title || 'Seating'}</strong>
-                                {works && c.title ? <> — {c.title}</> : null}
-                                {ensName && <>{'\u00a0· '}{ensName}</>}
-                                {c.date && <>{'\u00a0· '}{c.date}</>}
+                                {works && c.title ? <>, {c.title}</> : null}
+                                {ensName && <>&nbsp;· {ensName}</>}
+                                {c.date && <>&nbsp;· {c.date}</>}
                               </label>
                             </span>
                           </div>
@@ -1557,7 +1558,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               className="dir-input"
               value={form.changeNote ?? ''}
               onChange={e => setChangeNote(e.target.value)}
-              placeholder={__ORG_PERSONNEL__ ? 'e.g. Starts at 7:30; moved to the choir room' : 'e.g. Double block — Ensemble both blocks; moved to Auditorium'}
+              placeholder={__ORG_PERSONNEL__ ? 'e.g. Starts at 7:30; moved to the choir room' : 'e.g. Double block: Ensemble both blocks; moved to Auditorium'}
             />
             <div className="dir-field-hint">{__ORG_PERSONNEL__
               ? 'If set, players see this note on the call. On the day of the call it also goes to phones with alerts on.'

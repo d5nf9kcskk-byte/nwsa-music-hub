@@ -164,7 +164,8 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
   const [adding, setAdding] = useState<AddingInstrument>(null);
   const [opened] = useState(form);
   /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
-  function leave() { askToClose(formChanged({ ...form, ...contactForm, adding: adding?.text }, { ...opened, ...draftFromContact(contact) }), onClose); }
+  const typed = formChanged({ ...form, ...contactForm, adding: adding?.text }, { ...opened, ...draftFromContact(contact) });
+  function leave() { askToClose(typed, onClose); }
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -238,7 +239,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(leave)}>
+    <div className="dir-drawer-overlay" data-typed={typed ? '1' : undefined} {...backdropClose(leave)}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={person ? 'Edit person' : 'Add a person'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">

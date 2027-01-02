@@ -3,6 +3,7 @@ import { Copy, Mail, Send, X } from 'lucide-react';
 import { gradeMailDigest, type GradeMailPlan } from './gradeMailLinks';
 import { lastFirst } from '../../shared/personName';
 import { plainError } from '../../shared/plainError';
+import { tell } from '../../shared/overlayBack';
 
 /**
  * "Email every graded student" (#grade-email), stepped one at a time.
@@ -77,9 +78,9 @@ export function GradeMailBar({ plan, onClose, onSendAll, missing, top }: {
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Blocked in some in-app browsers — a prompt still lets it be copied by
-      // hand rather than losing the action entirely (same as the roster bar).
-      window.prompt('Copy these messages:', text);
+      // Blocked in some in-app browsers — a box with the words in it still lets
+      // them be copied by hand (same as the roster bar).
+      void tell('Copy these messages:', text);
     }
   }
 
@@ -94,7 +95,7 @@ export function GradeMailBar({ plan, onClose, onSendAll, missing, top }: {
         <div className="dir-roster-mailbar-head">
           <strong>{items.length} to send</strong>
           <span className="dir-roster-mailbar-count">
-            {opened > 0 && `${opened} opened · `}
+            {opened > 0 && `${opened} opened\u00a0· `}
             {ungraded > 0 && `${ungraded} not graded yet`}
           </span>
           <button className="dir-roster-mailbar-clear" onClick={onClose} aria-label="Close">
@@ -118,7 +119,7 @@ export function GradeMailBar({ plan, onClose, onSendAll, missing, top }: {
                   disabled={sending}
                   onClick={() => { void sendAll(unsent); }}
                 >
-                  {sending ? 'Sending…' : `Yes — send ${unsent.length} now`}
+                  {sending ? 'Sending…' : `Yes, send ${unsent.length} now`}
                 </button>
                 <button className="dir-tool-btn" disabled={sending} onClick={() => setConfirming(false)}>
                   Cancel
@@ -138,7 +139,7 @@ export function GradeMailBar({ plan, onClose, onSendAll, missing, top }: {
             )}
             {alreadySent > 0 && !confirming && (
               <span className="dir-roster-mailbar-note">
-                {alreadySent} already sent — not included.
+                {alreadySent} already sent; not included.
               </span>
             )}
           </div>
@@ -173,7 +174,7 @@ export function GradeMailBar({ plan, onClose, onSendAll, missing, top }: {
                 // and Noah got nothing (director, 2026-11-23).
                 onClick={() => { setTimeout(() => setOpened(n => n + 1), 0); }}
               >
-                <Mail size={15} /> Open {opened + 1} of {items.length} · {items[opened].studentName}
+                <Mail size={15} /> Open {opened + 1} of {items.length}&nbsp;· {items[opened].studentName}
               </a>
             ) : (
               <span className="dir-roster-mailbar-note">
@@ -197,7 +198,7 @@ export function GradeMailBar({ plan, onClose, onSendAll, missing, top }: {
         <p className="dir-roster-mailbar-note">
           {missing
             ? 'One message per student, to the student, with their own name in it.'
-            : 'One message per student — each carries their own marks, so they cannot go out together.'}{' '}
+            : 'One message per student: each carries their own marks, so they cannot go out together.'}{' '}
           {onSendAll ? 'Send from the Hub, or open each in your own mail app to edit it first.'
             : 'Opening one fills in your mail app; nothing is sent until you send it.'}
         </p>

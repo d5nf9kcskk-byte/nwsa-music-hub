@@ -1,5 +1,6 @@
 import { ref as storageRef, getDownloadURL } from 'firebase/storage';
 import { storage } from './firebaseAuth';
+import { tell } from '../shared/overlayBack';
 
 /** Open an absence report's excuse-slip photo. Resolved lazily, on tap —
  *  most reports have no photo, and Take Roll runs to 80+ students, so nothing
@@ -10,6 +11,6 @@ export async function openExcusePhoto(path: string) {
     const url = await getDownloadURL(storageRef(storage, path));
     window.open(url, '_blank', 'noopener');
   } catch {
-    window.alert("That photo couldn't be opened — it may not have finished uploading. Ask the student to try again.");
+    void tell("That photo couldn't be opened: it may not have finished uploading. Ask the student to try again.");
   }
 }

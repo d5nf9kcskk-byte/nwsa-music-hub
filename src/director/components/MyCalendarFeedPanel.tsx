@@ -110,29 +110,29 @@ export function MyCalendarFeedPanel() {
               added with <strong>+ My calendar</strong> on the Schedule
             </li>
           )}
-          {teaches && <li>Your own private lessons — the ones you teach, nobody else&rsquo;s</li>}
+          {teaches && <li>Your own private lessons: the ones you teach, nobody else&rsquo;s</li>}
           <li>
             Times people book on your forms (any form with a time slot question that names
             you as its owner): who booked, what the meeting is for, and what they wrote.{' '}
-            <strong>These sync to your calendar automatically</strong> — nothing to add by hand.
+            <strong>These sync to your calendar automatically</strong>, with nothing to add by hand.
           </li>
           {!__ORG_PERSONNEL__ && <li>School-wide days: holidays, early release, planning days</li>}
         </ul>
         {groups.length === 0 && classes.length === 0 && !teaches && (
           <p style={{ margin: '6px 0 0' }}>
             {__ORG_PERSONNEL__
-              ? 'Nothing is assigned to you yet. Ask the Owner to assign your ensembles and they appear here on their own — no need to come back and re-subscribe.'
+              ? 'Nothing is assigned to you yet. Ask the Owner to assign your ensembles and they appear here on their own, no need to come back and re-subscribe.'
               : <>Nothing is assigned to you yet, so this calendar has only the school-wide days on
             it. Ask a director to assign your ensembles or classes and they appear here on
-            their own — no need to come back and re-subscribe.</>}
+            their own, no need to come back and re-subscribe.</>}
           </p>
         )}
         {(groups.length > 0 || classes.length > 0 || teaches) && (
           <p style={{ margin: '6px 0 0' }}>
             {__ORG_PERSONNEL__
-              ? 'Nothing from the ensembles you are not assigned to. And it follows your assignments — pick up an ensemble next season and it shows up here on its own, with no re-subscribing.'
+              ? 'Nothing from the ensembles you are not assigned to. And it follows your assignments: pick up an ensemble next season and it shows up here on its own, with no re-subscribing.'
               : <>Nothing from the ensembles and classes you don&rsquo;t teach. And it follows your
-            assignments — pick up a group next term and it shows up here on its own, with no
+            assignments: pick up a group next term and it shows up here on its own, with no
             re-subscribing.</>}
           </p>
         )}
@@ -144,7 +144,7 @@ export function MyCalendarFeedPanel() {
           {__ORG_PERSONNEL__
             ? 'An ensemble of yours not listed? It comes from your assignments, which only the Owner can change. Once it is ticked there it appears here by itself; you do not re-subscribe.'
             : <>Something you teach not listed? It comes from your assignments on the
-          <strong> Directors</strong> screen, which only the Owner can change — ensembles
+          <strong> Directors</strong> screen, which only the Owner can change: ensembles
           <em> and</em> class sections, including college courses and master classes. Once it
           is ticked there it appears here by itself; you do not re-subscribe.</>}
         </p>
@@ -154,7 +154,7 @@ export function MyCalendarFeedPanel() {
         <>
           <p className="dir-lessons-feed-warn">
             Read this first: calendar feeds have no sign-in, so the link itself is the only
-            thing protecting it. Anyone you send it to — or anyone they forward it to — can
+            thing protecting it. Anyone you send it to, or anyone they forward it to, can
             read your whole schedule{teaches ? ', including which students you teach and when' : ''},
             for as long as the link lives. Keep it to yourself, and reset it here if it gets out.
           </p>
@@ -177,7 +177,7 @@ export function MyCalendarFeedPanel() {
             <div className="dir-lessons-feed-pending">
               <p style={{ margin: '0 0 8px' }}>
                 <strong>Not ready yet.</strong> Your link is saved, but the calendar service
-                behind it is not answering — it is deployed separately from the rest of the
+                behind it is not answering: it is deployed separately from the rest of the
                 Hub. Subscribing now would fail, so hold off until this clears. If the rest
                 of the Hub is loading fine, this is on our side, not yours.
               </p>
@@ -233,9 +233,9 @@ export function MyCalendarFeedPanel() {
             )}
           </div>
           <p className="dir-field-hint" style={{ margin: 0 }}>
-            Resetting makes a new address and stops the old one immediately — the next time
+            Resetting makes a new address and stops the old one immediately: the next time
             anyone&rsquo;s calendar checks that link it is refused. You then re-subscribe with
-            the new one. Calendar name: <strong>{ORG.ics.namePrefix} · My schedule</strong>.
+            the new one. Calendar name: <strong>{ORG.ics.namePrefix}&nbsp;· My schedule</strong>.
             This is separate from your appointments link; resetting one leaves the other
             alone. Your calendar app decides how often it checks, so a change made just now
             may take up to an hour to reach your phone.

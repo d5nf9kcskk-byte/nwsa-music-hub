@@ -9,14 +9,17 @@ import { EXCUSAL_CATEGORIES, excusableConcerts, excusalCategoryLabel, excusalOve
 import { formatDate, parseDate, todayStr } from '../utils';
 import { displayName } from '../../shared/personName';
 import { backdropClose } from '../../shared/backdropClose';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { useBackCloses, useLeaveForm } from '../useLeaveForm';
 import type { CalendarEvent, ConcertExcusal, Ensemble, ExcusalCategory, RosterOverride, Student } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { plainError } from '../../shared/plainError';
+import { ask } from '../../shared/overlayBack';
 
 function concertLabel(e: CalendarEvent | undefined, ensembleMap: Record<string, Ensemble>) {
   if (!e) return 'A concert that has since been deleted';
   const name = e.title || e.ensembleIds.map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') || 'Concert';
-  return `${name} — ${formatDate(e.date)}`;
+  return `${name}, ${formatDate(e.date)}`;
 }
 
 /**
@@ -24,7 +27,9 @@ function concertLabel(e: CalendarEvent | undefined, ensembleMap: Record<string, 
  * Files the record AND the pull-outs together; the student's excusals already
  * on file list underneath, each with its full record.
  */
-export function ConcertExcusalForm({ student, students, events, eventsById, ensembleMap }: {
+export function ConcertExcusalForm({ student, students, events, eventsById, ensembleMap, onBack }: {
+  /** Back, once its question is answered. */
+  onBack: () => void;
   student: Student;
   students: Student[];
   events: CalendarEvent[];
@@ -42,6 +47,8 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
+  const { typed, leave } = useLeaveForm({ picked, category, requestedBy, record });
+  useBackCloses(() => leave(onBack), !!typed);
 
   const concerts = useMemo(
     () => excusableConcerts(student, events, students, overrides, eventsById, todayStr()),
@@ -68,7 +75,7 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
         createdAt: Date.now(),
         createdBy: currentDirectorName() ?? currentDirectorEmail() ?? 'unknown',
       }, excusalOverrides(student.id, picks));
-      setSaved(`Saved — ${student.name} is off ${picks.length === 1 ? 'that concert' : `those ${picks.length} concerts`}.`);
+      setSaved(`Saved: ${student.name} is off ${picks.length === 1 ? 'that concert' : `those ${picks.length} concerts`}.`);
       setPicked([]); setCategory(''); setRecord(''); setRequestedBy('');
     } catch (e) {
       setError(plainError(e, 'Could not save. Try again.'));
@@ -76,7 +83,7 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
   }
 
   return (
-    <>
+    <div data-typed={typed} style={{ display: 'contents' }}>
       {error && <div className="dir-sc-error">⚠ {error}</div>}
       <div className="dir-sent">
         <b>{student.name}</b> is excused from:
@@ -84,7 +91,7 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
       {concerts.length === 0 ? (
         <div className="dir-empty-inline">
           {mine.length
-            ? `No upcoming concerts left to excuse ${student.name} from — the ones already excused are listed below.`
+            ? `No upcoming concerts left to excuse ${student.name} from: the ones already excused are listed below.`
             : `${student.name} isn’t on stage for any upcoming concert.`}
         </div>
       ) : concerts.map(({ event }) => (
@@ -111,7 +118,7 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
       <LineBox id="excusal-by" className="dir-input" value={requestedBy} onChange={e => setRequestedBy(e.target.value)} placeholder="e.g. the student, by email · a parent, in person" />
       <label className="dir-label" htmlFor="excusal-approved">Approved by</label>
       <LineBox id="excusal-approved" className="dir-input" value={approvedBy} onChange={e => setApprovedBy(e.target.value)} />
-      <label className="dir-label" htmlFor="excusal-record">The request, word for word — and anything else on file</label>
+      <label className="dir-label" htmlFor="excusal-record">The request, word for word, and anything else on file</label>
       <GrowTextarea
         id="excusal-record"
         className="dir-input dir-textarea dir-excusal-textarea"
@@ -138,7 +145,7 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
       {mine.length === 0
         ? <div className="dir-empty-inline">None.</div>
         : mine.map(x => <ExcusalCard key={x.id} excusal={x} eventsById={eventsById} ensembleMap={ensembleMap} />)}
-    </>
+    </div>
   );
 }
 
@@ -166,6 +173,8 @@ export function QuickExcusalSheet({ student, event, students, overrides, eventsB
 }) {
   const [category, setCategory] = useState<ExcusalCategory | ''>('');
   const [note, setNote] = useState('');
+  const { typed, leave } = useLeaveForm({ category, note });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -197,12 +206,12 @@ export function QuickExcusalSheet({ student, event, students, overrides, eventsB
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label="Excuse a student" tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title"><UserCheck size={17} style={{ verticalAlign: '-3px' }} /> Excuse {who}</span>
-          <button className="dir-drawer-close" onClick={onClose} aria-label="Close">×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)} aria-label="Close">×</button>
         </div>
         <div className="dir-drawer-body">
           {error && <div className="dir-sc-error">⚠ {error}</div>}
@@ -210,7 +219,7 @@ export function QuickExcusalSheet({ student, event, students, overrides, eventsB
           <div className="dir-field-hint" style={{ marginBottom: 10 }}>{formatDate(event.date)}</div>
           {picks.length === 0 ? (
             <div className="dir-empty-inline">
-              {who} isn’t on stage for this concert, or it has already happened — an absence from a past
+              {who} isn’t on stage for this concert, or it has already happened: an absence from a past
               concert is marked on that concert’s roll.
             </div>
           ) : (
@@ -229,7 +238,7 @@ export function QuickExcusalSheet({ student, event, students, overrides, eventsB
                   </button>
                 ))}
               </div>
-              <label className="dir-label" htmlFor="quick-excusal-note">The request, word for word — optional</label>
+              <label className="dir-label" htmlFor="quick-excusal-note">The request, word for word, optional</label>
               <GrowTextarea
                 id="quick-excusal-note"
                 className="dir-input dir-textarea"
@@ -247,7 +256,7 @@ export function QuickExcusalSheet({ student, event, students, overrides, eventsB
           )}
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Cancel</button>
           <button className="dir-btn dir-btn-primary" disabled={!ready} onClick={handleSave}>
             {busy ? 'Saving…' : 'Save excusal'}
           </button>
@@ -273,7 +282,7 @@ export function ExcusalCard({ excusal: x, eventsById, ensembleMap, studentName }
     <div className="dir-sc-ov remove">
       <div className="dir-sc-ov-body">
         <div className="dir-sc-ov-title">
-          <UserCheck size={14} /> {studentName ? `${studentName} — ` : ''}Excused · {excusalCategoryLabel(x.category)}
+          <UserCheck size={14} /> {studentName ? `${studentName}: ` : ''}Excused&nbsp;· {excusalCategoryLabel(x.category)}
         </div>
         <div className="dir-sc-ov-lines">
           {x.eventIds.map(id => (
@@ -282,7 +291,7 @@ export function ExcusalCard({ excusal: x, eventsById, ensembleMap, studentName }
           <div className="dir-sc-ov-line">
             <FileText size={12} />
             Requested{x.requestedOn ? ` ${fmt(x.requestedOn)}` : ''}{x.requestedBy ? ` by ${x.requestedBy}` : ''}
-            {x.approvedBy ? ` · approved by ${x.approvedBy}` : ''}
+            {x.approvedBy ? `\u00a0· approved by ${x.approvedBy}` : ''}
           </div>
           <div className="dir-sc-ov-line">
             <ShieldCheck size={12} /> Filed by {x.createdBy}, {filed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at {filed.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
@@ -293,7 +302,7 @@ export function ExcusalCard({ excusal: x, eventsById, ensembleMap, studentName }
       {canFile && (
         <button
           className="dir-icon-btn"
-          onClick={() => { if (window.confirm('Delete this excusal? The student goes back on those concerts.')) void deleteExcusal(x, overrides); }}
+          onClick={async () => { if (await ask('Delete this excusal? The student goes back on those concerts.', 'Delete')) void deleteExcusal(x, overrides); }}
           aria-label="Delete this excusal"
         >
           <Trash2 size={15} />

@@ -22,7 +22,7 @@
  *   FIREBASE_SERVICE_ACCOUNT_JSON=… node scripts/resend-failed-mail.mjs
  *
  * Options:
- *   --match <text>   Only subjects containing this. Default "Lesson log —".
+ *   --match <text>   Only subjects containing this. Default "Lesson log".
  *                    Pass "" for every failed message.
  *   --since <date>   Only messages FIRST ATTEMPTED on or after this
  *                    YYYY-MM-DD. This is when the teacher pressed Send, not
@@ -39,7 +39,7 @@ if (!raw) { console.error('FIREBASE_SERVICE_ACCOUNT_JSON is not set — aborting
 
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : undefined; };
 const DRY = process.argv.includes('--dry-run');
-const MATCH = arg('match') ?? 'Lesson log —';
+const MATCH = arg('match') ?? 'Lesson log';
 const LIMIT = Math.min(Number(arg('limit')) || 100, 300);
 const SINCE = arg('since') || '';
 if (SINCE && !/^\d{4}-\d{2}-\d{2}$/.test(SINCE)) {

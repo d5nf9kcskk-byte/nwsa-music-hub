@@ -238,7 +238,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
     <div className="dir-signup-slot-builder">
       <div className="dir-signup-help">
         Describe many slots at once, or select several days on the calendar and add the same window to all of them.
-        Shift-click a second day to select a range. New slots sort themselves into time order — drag a slot by its grip to override.
+        Shift-click a second day to select a range. New slots sort themselves into time order: drag a slot by its grip to override.
         Once students start booking, the order is locked so their time stays theirs.
         Example: open times for all violinists; mark two slots as 12th only.
       </div>
@@ -255,7 +255,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
           onChange={e => setNlText(e.target.value)}
         />
         <div className="dir-signup-help">
-          One line can become many slots — e.g. &quot;March 3-5, 3-5pm every 15 minutes&quot; or separate lines for different days.
+          One line can become many slots, e.g. &quot;March 3-5, 3-5pm every 15 minutes&quot; or separate lines for different days.
           Parsed on your device (no AI call).
         </div>
         {nlPreview && nlText.trim() && (
@@ -273,7 +273,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
                 </ul>
               </>
             ) : (
-              <div className="dir-signup-slot-nl-warn">Couldn&apos;t parse that yet — try a date, a time range, and optionally &quot;every 15 minutes&quot;.</div>
+              <div className="dir-signup-slot-nl-warn">Couldn&apos;t parse that yet. Try a date, a time range, and optionally &quot;every 15 minutes&quot;.</div>
             )}
             {nlPreview.unparsed.map(line => (
               <div key={line} className="dir-signup-slot-nl-warn">Skipped: {line}</div>
@@ -356,7 +356,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
               // colour alone reaches neither a screen reader nor a phone in
               // sunlight.
               title={__ORG_PERSONNEL__ || isOpenDay(d) ? undefined : 'MDCPS no-school day'}
-              aria-label={__ORG_PERSONNEL__ || isOpenDay(d) ? undefined : `${fmtClosure(d)} — MDCPS no-school day`}
+              aria-label={__ORG_PERSONNEL__ || isOpenDay(d) ? undefined : `${fmtClosure(d)}, MDCPS no-school day`}
             >
               <span className="dir-cal-day">{parseDate(d).getDate()}</span>
             </button>
@@ -401,7 +401,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
               This form already offers times on {savedClosures.length === 1 ? 'an' : ''} MDCPS
               no-school {savedClosures.length === 1 ? 'day' : 'days'}:{' '}
               {savedClosures.map(fmtClosure).join(', ')}. Remove those slots unless you mean to
-              meet on {savedClosures.length === 1 ? 'it' : 'them'} — a time booked there puts an
+              meet on {savedClosures.length === 1 ? 'it' : 'them'}: a time booked there puts an
               appointment on a day nobody is at school.
             </div>
           )}
@@ -409,7 +409,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
             <span>{slotDefs.length} slot{slotDefs.length === 1 ? '' : 's'}</span>
             {locked ? (
               <span className="dir-signup-slot-locked">
-                Students have booked — order is fixed, and booked times can&rsquo;t be removed
+                Students have booked: order is fixed, and booked times can&rsquo;t be removed
               </span>
             ) : slotDefs.length > 1 && (
               <button type="button" className="dir-signup-slot-sort"
@@ -431,7 +431,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
                     <button
                       type="button"
                       className="dir-piece-grip"
-                      aria-label={`Reorder ${formatSignupSlotLabel(def)} — drag, or use arrow keys`}
+                      aria-label={`Reorder ${formatSignupSlotLabel(def)}: drag, or use arrow keys`}
                       onPointerDown={e => onGripDown(e, i)}
                       onPointerMove={onGripMove}
                       onPointerUp={onGripUp}
@@ -460,7 +460,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
                   <button
                     type="button"
                     className="dir-tool-btn dir-btn-danger"
-                    aria-label={removable(src) ? 'Remove slot' : 'Booked — free it on the form first'}
+                    aria-label={removable(src) ? 'Remove slot' : 'Booked: free it on the form first'}
                     disabled={!removable(src)}
                     title={removable(src)
                       ? undefined
@@ -503,7 +503,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
           </div>
           <div className="dir-signup-help dir-signup-slot-manual-warn">
             <strong>These won&rsquo;t reach anyone&rsquo;s calendar.</strong> A typed line is just
-            text — the Hub can&rsquo;t tell what day or time it means, so booked slots won&rsquo;t
+            text: the Hub can&rsquo;t tell what day or time it means, so booked slots won&rsquo;t
             appear on the owner&rsquo;s calendar or in a subscribed one. Build them on the
             calendar above if you want that.
           </div>

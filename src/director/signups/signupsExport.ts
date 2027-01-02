@@ -30,7 +30,7 @@ export function byLastName(a: SignupResponse, b: SignupResponse): number {
 /** "Alvarez, Maria — 11th — Violin", one per line. */
 export function namesList(responses: SignupResponse[]): string {
   return [...responses].sort(byLastName)
-    .map(r => [r.studentName, r.grade, r.instrument].filter(Boolean).join(' — '))
+    .map(r => [r.studentName, r.grade, r.instrument].filter(Boolean).join(', '))
     .join('\n');
 }
 

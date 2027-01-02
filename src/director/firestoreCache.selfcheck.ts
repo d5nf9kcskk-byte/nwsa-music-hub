@@ -201,7 +201,7 @@ assert(stuckCacheVerdict(false, true) === 'probe', 'a visible tab with no server
   assert(/const fs = db, a = auth;\s*const problems = await signOutSteps\(\{\s*signOut: \(\) => signOut\(a\),\s*fs: fs \? \{ markPending: markClearPending, terminate: \(\) => terminate\(fs\), clear: \(\) => clearIndexedDbPersistence\(fs\) \}/.test(gate)
     && /problem = signOutMessage\(problems\);/.test(gate),
     'AuthGate signs out through signOutSteps, with the real sign-out, clear mark, close and clear');
-  assert(/if \(problem\) window\.alert\(problem\)/.test(gate), 'AuthGate tells the person what did not finish');
+  assert(/if \(problem\) await tell\(problem\);\s*window\.location\.reload\(\);/.test(gate), 'AuthGate tells the person what did not finish');
 }
 
 console.log('firestoreCache.selfcheck: ok');

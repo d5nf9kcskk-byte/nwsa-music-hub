@@ -56,7 +56,7 @@ export function PrintableUpdates({ onClose }: { onClose: () => void }) {
   }
 
   function handlePrint() {
-    if (sheetRef.current) printViaPopup(`${ORG.brandName} — Announcements & Schedule Changes`, sheetRef.current.outerHTML);
+    if (sheetRef.current) printViaPopup(`${ORG.brandName}: Announcements & Schedule Changes`, sheetRef.current.outerHTML);
     else window.print();
   }
 
@@ -116,7 +116,7 @@ export function PrintableUpdates({ onClose }: { onClose: () => void }) {
                       {[
                         a.images?.length ? `${a.images.length} picture${a.images.length > 1 ? 's' : ''}` : '',
                         ...(a.files ?? []).map(f => f.name),
-                      ].filter(Boolean).join(', ')} — see this post on {SITE}
+                      ].filter(Boolean).join(', ')}. See this post on {SITE}
                     </div>
                   ) : null}
                   {a.links?.length ? (

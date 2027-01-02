@@ -74,14 +74,14 @@ assert(build({ student: undefined }) === null, 'a student with no public record 
 
 assert(teen.message.subject.includes('Symphony Playing Exam #2') && teen.message.subject.includes('Rose, William'),
   'the subject names the exam and the student');
-assert(teen.message.text.includes('Intonation — 21 of 25'), 'the body carries the stored breakdown');
+assert(teen.message.text.includes('Intonation (21 of 25)'), 'the body carries the stored breakdown');
 // 21 + 17 of 25 + 20. Note this is NOT the stored `score` of '85': the body
 // adds up the SNAPSHOT, so a grade filed on one rubric and re-weighted later
 // still reads as what was actually given (#exam-rubric).
-assert(teen.message.text.includes('Final score — 38 of 45 (84%)'),
+assert(teen.message.text.includes('Final score: 38 of 45 (84%)'),
   'the total comes from the snapshotted lines, not from the stored score field');
-assert(teen.message.text.includes('— Dr. Grant Gilman'), 'signed by the person who pressed send');
-assert(!teen.message.text.includes('Result — Pass'), 'no verdict beside a score — the same rule the mailto version keeps');
+assert(teen.message.text.includes('\n\nDr. Grant Gilman'), 'signed by the person who pressed send');
+assert(!teen.message.text.includes('Result: Pass'), 'no verdict beside a score — the same rule the mailto version keeps');
 
 /* ── a row that is not a grade is never mailed ─────────────────────────── */
 

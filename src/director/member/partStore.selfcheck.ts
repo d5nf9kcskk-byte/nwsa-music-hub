@@ -316,7 +316,7 @@ await clearParts(); check(ls.has('hub.unsent.aa') && hasUnsent(), 'clearing the 
 forgetUnsent(); check(!hasUnsent() && !ls.has('hub.unsent.aa') && !ls.has('hub.unsent.aa.') && ls.has('hub.partReader.hinted'), 'an emptied store takes those notes with it, and nothing else');
 ls.delete('hub.partReader.hinted');
 check(/const PRE = 'hub\.unsent\.';/.test(readFileSync(new URL('./saved.ts', import.meta.url), 'utf8')), 'the notes go by the name saved.ts gives them');
-check(/if \(__ORG_PERSONNEL__ && flushed && !persisting && hasUnsent\(\)\) flushed = false;\s*if \(!flushed && !window\.confirm\([\s\S]{0,420}?return;[^\n]*\n\s*\}\s*if \(__ORG_PERSONNEL__\) agreed = !flushed;[\s\S]*if \(__ORG_PERSONNEL__ && agreed && !problems\.length\) forgetUnsent\(\);/.test(readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8')), 'AuthGate forgets them only when the person agreed to lose what waits and the store was cleared, and a tab in memory asks when there is a note');
+check(/if \(__ORG_PERSONNEL__ && flushed && !persisting && hasUnsent\(\)\) flushed = false;\s*if \(!flushed && !\(await ask\([\s\S]{0,420}?return;[^\n]*\n\s*\}\s*if \(__ORG_PERSONNEL__\) agreed = !flushed;[\s\S]*if \(__ORG_PERSONNEL__ && agreed && !problems\.length\) forgetUnsent\(\);/.test(readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8')), 'AuthGate forgets them only when the person agreed to lose what waits and the store was cleared, and a tab in memory asks when there is a note');
 
 // AuthGate: the mark is read in ONE place, the 8-second "no answer" timer
 // (never in place of a refusal), set at a real grant, dropped when the Hub

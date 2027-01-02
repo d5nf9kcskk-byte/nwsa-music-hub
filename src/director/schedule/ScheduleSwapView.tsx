@@ -10,7 +10,7 @@ import { useLessons } from '../hooks/useLessons';
 import { useLocations } from '../hooks/useLocations';
 import { ORG } from '../../org';
 import { parseDayChange } from './dayChangeParse';
-import { todayStr, addDays, parseDate, toDateStr, formatTime, formatTimeRange, ensembleColor, addMinutesToTime, TIME_BLOCKS, CONCERT_COLOR, isClassGroup } from '../utils';
+import { todayStr, addDays, parseDate, toDateStr, formatTime, keepTimes, formatTimeRange, ensembleColor, addMinutesToTime, TIME_BLOCKS, CONCERT_COLOR, isClassGroup } from '../utils';
 import { sharedBlockLabel } from '../../shared/sharedBlock';
 import { bannersForEvents, announceChange, captureOriginal, combineSnapshot } from './changeOps';
 import { planDayChange, applyPlan, rolledBlocks, strandedEventOverrides } from './changePlan';
@@ -22,6 +22,8 @@ import type { Campus } from '../campusCalendar';
 import type { CalendarEvent, Ensemble, RosterOverride } from '../types';
 import type { DirNavigate } from '../types-nav';
 import { backdropClose } from '../../shared/backdropClose';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { useLeaveForm } from '../useLeaveForm';
 import { backToHead } from '../quiet/backToHead';
 import { DirBack, DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import { Fold } from '../quiet/Fold';
@@ -286,7 +288,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
     const when = parseDate(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const openName = CAMPUS_FULL_NAME[open];
     return `${when} is a day off at ${CAMPUS_FULL_NAME[shut]}. `
-      + `${openName[0].toUpperCase()}${openName.slice(1)} is in session — those classes still meet.`;
+      + `${openName[0].toUpperCase()}${openName.slice(1)} is in session: those classes still meet.`;
   }, [date, dayEvents.length, dayLessons.length]);
 
   /**
@@ -383,8 +385,8 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
     if (!a || !b) return;
     setBusy(true); setError('');
     try {
-      const noteA = `Block swap — now ${formatTimeRange(b.startTime, b.endTime)}${b.location && b.location !== a.location ? ` in ${b.location}` : ''}`;
-      const noteB = `Block swap — now ${formatTimeRange(a.startTime, a.endTime)}${a.location && a.location !== b.location ? ` in ${a.location}` : ''}`;
+      const noteA = `Block swap: now ${formatTimeRange(b.startTime, b.endTime)}${b.location && b.location !== a.location ? ` in ${b.location}` : ''}`;
+      const noteB = `Block swap: now ${formatTimeRange(a.startTime, a.endTime)}${a.location && a.location !== b.location ? ` in ${a.location}` : ''}`;
       await updateEvent(a.id, { startTime: b.startTime, endTime: b.endTime, location: b.location, changeNote: noteA, ...captureOriginal(a) });
       await updateEvent(b.id, { startTime: a.startTime, endTime: a.endTime, location: a.location, changeNote: noteB, ...captureOriginal(b) });
       if (notify) {
@@ -432,7 +434,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
         startTime: opts.startTime,
         endTime: opts.endTime,
         location: where,
-        changeNote: `Combined rehearsal — ${group}${bits ? `, ${bits}` : ''}`,
+        changeNote: `Combined rehearsal: ${group}${bits ? `, ${bits}` : ''}`,
         changeFrom: combineSnapshot(host, absorbed),
       });
       for (const e of absorbed) await deleteEvent(e.id, { undoable: false });
@@ -479,9 +481,9 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
           {e.status === 'Cancelled' && <span className="dir-status-badge absent" style={{ marginLeft: 8 }}>Cancelled</span>}
         </div>
         <div className="dir-ens-sub">
-          {formatTimeRange(e.startTime, e.endTime) || 'No time set'}
+          {keepTimes(formatTimeRange(e.startTime, e.endTime)) || 'No time set'}
           {e.location ? `\u00a0· ${e.location}` : ''}
-          {e.changeNote ? ` · ⚠ ${e.changeNote}` : ''}
+          {e.changeNote ? `\u00a0· ⚠ ${e.changeNote}` : ''}
         </div>
       </div>
       <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -656,7 +658,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
             <div className="dir-dayboard">
               {([0, 1] as const).map(p => (
                 <div key={p}>
-                  <div className="dir-dayboard-head">{formatTimeRange(TIME_BLOCKS[p].start, TIME_BLOCKS[p].end)}</div>
+                  <div className="dir-dayboard-head">{keepTimes(formatTimeRange(TIME_BLOCKS[p].start, TIME_BLOCKS[p].end))}</div>
                   {boardCols[p].length === 0
                     ? <div className="dir-dayboard-empty">Free</div>
                     : boardCols[p].map(e => renderRow(e))}
@@ -792,7 +794,7 @@ function SwapList({ events, ensembleMap, onPick }: {
   }
   return (
     <div className="dir-page-body">
-      <div className="dir-field-hint">All ensemble events — tap a day to open it and make a change.</div>
+      <div className="dir-field-hint">All ensemble events: tap a day to open it and make a change.</div>
       {byDate.map(([d, dayEvents]) => (
         <button key={d} className="dir-ens-row dir-sc-pick" onClick={() => onPick(d)}>
           <div className="dir-ens-info">
@@ -804,9 +806,9 @@ function SwapList({ events, ensembleMap, onPick }: {
               <div key={e.id} className="dir-ens-sub">
                 <span className="dir-cal-dot" style={{ display: 'inline-block', background: e.type === 'Concert' ? CONCERT_COLOR : ensembleColor(ensembleMap[e.ensembleIds[0]]), marginRight: 6 }} />
                 {e.title || e.ensembleIds.map(id => ensembleMap[id]?.name).filter(Boolean).join(' + ') || e.type}
-                {'\u00a0· '}{formatTimeRange(e.startTime, e.endTime) || 'No time set'}
+                {'\u00a0· '}{keepTimes(formatTimeRange(e.startTime, e.endTime)) || 'No time set'}
                 {e.status === 'Cancelled' ? '\u00a0· Cancelled' : ''}
-                {e.changeNote ? ` · ⚠ ${e.changeNote}` : ''}
+                {e.changeNote ? `\u00a0· ⚠ ${e.changeNote}` : ''}
               </div>
             ))}
           </div>
@@ -905,7 +907,7 @@ function ChangeMenu({ event, name, onClose, onTimeRoom, onCancel, onSwap, onComb
   const items: { icon: React.ReactNode; title: string; sub: string; run: () => void; danger?: boolean }[] = [
     { icon: <Clock3 size={16} />, title: 'Move time or room…', sub: 'Shift this block, or put it somewhere else', run: onTimeRoom },
     { icon: <ArrowLeftRight size={16} />, title: 'Swap with another block…', sub: 'Trade times (and rooms) with another block this day', run: onSwap },
-    { icon: <Merge size={16} />, title: 'Combine with another block…', sub: 'Meet together — one room, one downbeat, roll still per ensemble', run: onCombine },
+    { icon: <Merge size={16} />, title: 'Combine with another block…', sub: 'Meet together: one room, one downbeat, roll still per ensemble', run: onCombine },
     cancelled
       ? { icon: <RotateCcw size={16} />, title: 'Un-cancel…', sub: 'Put it back on as originally scheduled', run: onCancel }
       : { icon: <XCircle size={16} />, title: `Cancel this ${event.type.toLowerCase()}…`, sub: __ORG_PERSONNEL__ ? 'Players can be told automatically' : 'Families can be told automatically', run: onCancel, danger: true },
@@ -926,8 +928,8 @@ function ChangeMenu({ event, name, onClose, onTimeRoom, onCancel, onSwap, onComb
         <div className="dir-drawer-body">
           <div className="dir-field-hint" style={{ marginBottom: 8 }}>
             {parseDate(event.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-            {formatTimeRange(event.startTime, event.endTime) ? ` · ${formatTimeRange(event.startTime, event.endTime)}` : ''}
-            {event.location ? ` · ${event.location}` : ''}
+            {formatTimeRange(event.startTime, event.endTime) ? `\u00a0· ${keepTimes(formatTimeRange(event.startTime, event.endTime))}` : ''}
+            {event.location ? `\u00a0· ${event.location}` : ''}
           </div>
           {items.map(it => (
             <button key={it.title} className="dir-ens-row dir-sc-pick" onClick={it.run}>
@@ -965,8 +967,8 @@ function CancelSheet({ event, name, onApply, onClose }: {
     try {
       if (cancelled) {
         await onApply(
-          { status: 'Scheduled', changeNote: 'Back on — as originally scheduled' },
-          notify ? `${name}: back ON ${when} — as originally scheduled` : undefined,
+          { status: 'Scheduled', changeNote: 'Back on, as originally scheduled' },
+          notify ? `${name}: back ON ${when}, as originally scheduled` : undefined,
         );
       } else {
         await onApply(
@@ -995,7 +997,7 @@ function CancelSheet({ event, name, onApply, onClose }: {
         <div className="dir-drawer-body">
           <div className="dir-sc-summary">
             <strong>{name}</strong> {cancelled ? 'goes back on' : 'is cancelled for'} {when}
-            {formatTimeRange(event.startTime, event.endTime) ? ` (${formatTimeRange(event.startTime, event.endTime)})` : ''}.
+            {formatTimeRange(event.startTime, event.endTime) ? ` (${keepTimes(formatTimeRange(event.startTime, event.endTime))})` : ''}.
           </div>
           <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
             <input type="checkbox" className="tick" checked={notify} onChange={e => setNotify(e.target.checked)} />
@@ -1030,13 +1032,13 @@ function MiniBoard({ events, labelOf, baseline }: {
     <div className="dir-plan-mini">
       {([0, 1, 2] as const).map(p => (p === 2 && cols[2].length === 0) ? null : (
         <div key={p}>
-          <div className="dir-plan-mini-head">{p === 2 ? 'Other' : formatTimeRange(TIME_BLOCKS[p].start, TIME_BLOCKS[p].end)}</div>
+          <div className="dir-plan-mini-head">{p === 2 ? 'Other' : keepTimes(formatTimeRange(TIME_BLOCKS[p].start, TIME_BLOCKS[p].end))}</div>
           {cols[p].length === 0
             ? <div className="dir-plan-mini-row">—</div>
             : cols[p].map(e => (
               <div key={e.id} className={`dir-plan-mini-row ${base && base[e.id] !== sig(e) ? 'changed' : ''}`}>
                 <strong>{labelOf(e)}</strong>
-                {' '}{formatTimeRange(e.startTime, e.endTime)}{e.location ? `\u00a0· ${e.location}` : ''}
+                {' '}{keepTimes(formatTimeRange(e.startTime, e.endTime))}{e.location ? `\u00a0· ${e.location}` : ''}
                 {e.status === 'Cancelled' ? '\u00a0· Cancelled' : ''}
               </div>
             ))}
@@ -1075,6 +1077,8 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
     w.op === 'update' && typeof w.data.changeNote === 'string' && w.data.changeNote.trim()
       ? [{ id: w.id, en: w.data.changeNote.trim() }] : []), [planned]);
   const [spanish, setSpanish] = useState<Record<string, { en: string; es: string }>>({});
+  const { typed, leave } = useLeaveForm({ spanish });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
   const spanishFor = (id: string, en: string) => (spanish[id]?.en === en ? spanish[id].es : '');
   const confirmedSpanish = (): Record<string, string> | undefined => {
     if (!drafter) return undefined;
@@ -1128,20 +1132,20 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
   const saveLabel = scoped ?? baseSave;
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{icon} {title}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           {collision && mover && occupant && (
             <>
               <div className="dir-sc-error">
                 ⚠ <strong>{labelOf(mover)}</strong> would land on <strong>{labelOf(occupant)}</strong>’s
-                time ({formatTimeRange(occupant.startTime, occupant.endTime)}
-                {occupant.location ? ` · ${occupant.location}` : ''}). Pick how to resolve it:
+                time ({keepTimes(formatTimeRange(occupant.startTime, occupant.endTime))}
+                {occupant.location ? `\u00a0· ${occupant.location}` : ''}). Pick how to resolve it:
               </div>
               <div className="dir-quickplan-row">
                 <button className="dir-tool-btn" onClick={() => onAction({ kind: 'swap', aId: mover.id, bId: occupant.id })}>
@@ -1195,19 +1199,19 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
                 return `${x ? labelOf(x) : 'a block'} and ${y ? labelOf(y) : 'another block'} would both be in ${g.location}`
                   + (y ? ` (${formatTimeRange(y.startTime, y.endTime)})` : '');
               }).join('; ')}.
-              Fine if the room holds both — otherwise change the room before saving.
+              Fine if the room holds both; otherwise change the room before saving.
             </div>
           )}
           {lessons.length > 0 && (
             <div className="dir-sc-error">
               ⚠ Lesson pull-outs falling outside the new time:{' '}
-              {lessons.map(g => `${studentName(g.studentId)} (${formatTimeRange(g.startTime, g.endTime)})`).join(', ')}.
-              Pull-outs stay keyed to ensemble + date, so they still apply — adjust the lesson if it no longer fits.
+              {lessons.map(g => `${studentName(g.studentId)} (${keepTimes(formatTimeRange(g.startTime, g.endTime))})`).join(', ')}.
+              Pull-outs stay keyed to ensemble + date, so they still apply; adjust the lesson if it no longer fits.
             </div>
           )}
           {!__ORG_PERSONNEL__ && action.kind === 'cancelDay' && action.campus && untouched.length > 0 && (
             <div className="dir-field-hint">
-              Still meeting: {untouched.map(labelOf).join(', ')} —{' '}
+              Still meeting: {untouched.map(labelOf).join(', ')}. {' '}
               {CAMPUS_FULL_NAME[action.campus === 'mdcps' ? 'mdc' : 'mdcps']} runs its own
               calendar and is in session.
             </div>
@@ -1232,7 +1236,7 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
             <div className="dir-sc-error">
               ⚠ Already graded, so left on the calendar:{' '}
               {gradedLessons.map(g => studentName(g.studentId)).join(', ')}.
-              A graded lesson is a record of one that happened — cancel it from the teacher’s
+              A graded lesson is a record of one that happened: cancel it from the teacher’s
               own sheet if it really didn’t.
             </div>
           )}
@@ -1246,12 +1250,12 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
               {notify && <div className="dir-field-hint">“{planned.bannerText}”</div>}
             </>
           ) : action.kind === 'backToNormal' ? (
-            <div className="dir-field-hint">No new banner — reverting also takes down this day’s change banners.</div>
+            <div className="dir-field-hint">No new banner: reverting also takes down this day’s change banners.</div>
           ) : (
             // A plan whose only writes are lessons has no banner to offer:
             // nothing public changed, and a lesson tells its own family
             // through the student's calendar feed.
-            <div className="dir-field-hint">No banner — nothing on the public calendar changes.</div>
+            <div className="dir-field-hint">No banner: nothing on the public calendar changes.</div>
           )}
           {drafter && !collision && notedWrites.map(n => (
             <div key={n.id} className="dir-field">
@@ -1266,7 +1270,7 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
           {error && <div className="dir-sc-error">⚠ {error}</div>}
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Cancel</button>
           {!collision && (
             <button
               className={`dir-btn ${action.kind === 'cancelDay' || action.kind === 'cancel' ? 'dir-btn-danger' : 'dir-btn-primary'}`}
@@ -1316,6 +1320,8 @@ function CombineSheet({ events, labelOf, groupLabel, date, busy, onConfirm, onCl
   const [customStart, setCustomStart] = useState(host.startTime ?? '');
   const [customEnd, setCustomEnd] = useState(host.endTime ?? '');
   const [room, setRoom] = useState(host.location ?? '');
+  const { typed, leave } = useLeaveForm({ slotKey, customStart, customEnd, room });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
   const [notify, setNotify] = useState(true);
   const [error, setError] = useState('');
 
@@ -1343,16 +1349,16 @@ function CombineSheet({ events, labelOf, groupLabel, date, busy, onConfirm, onCl
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label="Combine blocks" tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title"><Merge size={16} style={{ verticalAlign: '-2px' }} /> Combine blocks</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-sc-summary">
-            <strong>{events.map(labelOf).join(' + ')}</strong> meet together {when} — one room, one
+            <strong>{events.map(labelOf).join(' + ')}</strong> meet together {when}: one room, one
             downbeat. Roll is still taken per ensemble.
           </div>
           <div className="dir-field">
@@ -1360,7 +1366,7 @@ function CombineSheet({ events, labelOf, groupLabel, date, busy, onConfirm, onCl
             {slots.map(s => (
               <label key={s.key} className="pub-parent-toggle">
                 <input type="radio" name="combine-slot" checked={slotKey === s.key} onChange={() => setSlotKey(s.key)} />
-                {formatTimeRange(s.start, s.end)} ({s.owner}’s slot)
+                {keepTimes(formatTimeRange(s.start, s.end))} ({s.owner}’s slot)
               </label>
             ))}
             <label className="pub-parent-toggle">
@@ -1410,7 +1416,7 @@ function CombineSheet({ events, labelOf, groupLabel, date, busy, onConfirm, onCl
           {error && <div className="dir-sc-error">⚠ {error}</div>}
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Cancel</button>
           <button className="dir-btn dir-btn-primary" disabled={busy} onClick={save}>
             {busy ? 'Combining…' : 'Combine the blocks'}
           </button>
@@ -1435,8 +1441,8 @@ function SwapConfirm({ a, b, labelA, labelB, busy, onConfirm, onClose }: {
         </div>
         <div className="dir-drawer-body">
           <div className="dir-sc-summary">
-            <strong>{labelA}</strong> moves to {formatTimeRange(b.startTime, b.endTime)}{b.location ? ` (${b.location})` : ''}.<br />
-            <strong>{labelB}</strong> moves to {formatTimeRange(a.startTime, a.endTime)}{a.location ? ` (${a.location})` : ''}.
+            <strong>{labelA}</strong> moves to {keepTimes(formatTimeRange(b.startTime, b.endTime))}{b.location ? ` (${b.location})` : ''}.<br />
+            <strong>{labelB}</strong> moves to {keepTimes(formatTimeRange(a.startTime, a.endTime))}{a.location ? ` (${a.location})` : ''}.
           </div>
           <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
             <input type="checkbox" className="tick" checked={notify} onChange={e => setNotify(e.target.checked)} />
@@ -1463,6 +1469,8 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
   const [start, setStart] = useState(event.startTime ?? '');
   const [end, setEnd] = useState(event.endTime ?? '');
   const [room, setRoom] = useState(event.location ?? '');
+  const { typed, leave } = useLeaveForm({ start, end, room });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -1489,7 +1497,7 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
     const bits: string[] = [];
     if (start !== (orig.startTime ?? '')) bits.push(`now ${formatTime(start)}`);
     if (room.trim() !== (orig.location ?? '')) bits.push(`in ${room.trim() || 'TBD'}`);
-    const note = bits.length > 0 ? `Changed — ${bits.join(', ')}` : 'Changed — back to the usual time';
+    const note = bits.length > 0 ? `Changed: ${bits.join(', ')}` : 'Changed: back to the usual time';
     run(
       { startTime: start || undefined, endTime: end || undefined, location: room.trim() || undefined, changeNote: note },
       `⚠ ${name}: ${bits.length > 0 ? bits.join(', ') : 'back to the usual time'} (${parseDate(event.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })})`,
@@ -1497,12 +1505,12 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label="Time and room" tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{name}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field-row">
@@ -1540,7 +1548,7 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
                 <XCircle size={14} /> Cancel this {event.type.toLowerCase()}
               </button>
             ) : (
-              <button className="dir-tool-btn" onClick={() => run({ status: 'Scheduled', changeNote: 'Back on — as originally scheduled' })}>
+              <button className="dir-tool-btn" onClick={() => run({ status: 'Scheduled', changeNote: 'Back on, as originally scheduled' })}>
                 <RotateCcw size={14} /> Un-cancel
               </button>
             )}
@@ -1552,7 +1560,7 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
           {error && <div className="dir-sc-error">⚠ {error}</div>}
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Close</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Close</button>
           <button className="dir-btn dir-btn-primary" disabled={busy} onClick={saveTimeRoom}>
             {busy ? 'Saving…' : 'Save time / room'}
           </button>

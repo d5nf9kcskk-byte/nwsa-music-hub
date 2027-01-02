@@ -50,7 +50,7 @@ export function useRosterOverrides() {
     if (gone) {
       const { id: _id, ...data } = gone;
       void _id;
-      offerUndo('rosterOverrides', id, data, `Removed schedule change — restore?`, [
+      offerUndo('rosterOverrides', id, data, `Removed schedule change. Restore?`, [
         { collection: 'rosterOverridesPublic', docId: id, data: publicOverrideFields(data) },
       ]);
     }

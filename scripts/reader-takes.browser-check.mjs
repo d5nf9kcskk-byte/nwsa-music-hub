@@ -51,13 +51,11 @@ async function chrome(profile, ...more) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return r.result.value;
     };
-    const asked = [];
-    subs.push(m => { if (m.sessionId === sessionId && m.method === 'Page.javascriptDialogOpening') { asked.push(m.params.message); void send('Page.handleJavaScriptDialog', { accept: api.yes || !/deletes/.test(m.params.message) }, sessionId); } });
     await send('Page.enable', {}, sessionId);
     await send('Page.navigate', { url }, sessionId);
     const until = async (what, ms = 15_000) => { for (let t = 0; t < ms; t += 100) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(100); } console.log(`     waited in vain for ${what}: ${await ev('document.body.innerText').catch(() => '')}`); return false; };
     await until(ready, 40_000);
-    return Object.assign(api, { ev, until, errors, asked, targetId, cdp: (m, x) => send(m, x, sessionId), click: name => ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}).click()`) });
+    return Object.assign(api, { ev, until, errors, targetId, cdp: (m, x) => send(m, x, sessionId), click: name => ev(`[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(name)}).click()`) });
   };
   return { open, send, gone: () => new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); }) };
 }
@@ -399,23 +397,25 @@ const signOut = async () => {
     await p.ev(`(async () => { const s = await ${store}; for (const [uid, at] of [['player@example.com', 1], ['player@example.com', 2], ['other@example.com', 3]]) await s.putSound({ uid, piece: 'part/a', at, type: 'audio/mp4', offsetMs: 0, ms: 9 }, 0, new ArrayBuffer(9));
       const d = await ${kept}; await new Promise(r => { const x = d.transaction('firebaseLocalStorage', 'readwrite'); x.objectStore('firebaseLocalStorage').put({ fbase_key: 'firebase:authUser:${KEY}:[DEFAULT]', value: ${JSON.stringify(user)} }); x.oncomplete = r; }); d.close(); localStorage.setItem('hub.memberUid', 'u1'); })()`);
     const button = `[...document.querySelectorAll('button')].find(b => /^Sign out/.test((b.getAttribute('aria-label') ?? b.textContent).trim()))`;
-    /** Open the Hub, press Sign out, and wait for the page to load again (or not, on Cancel). */
+    /** Open the Hub, press Sign out, answer every question of the Hub's own (#own-question), and wait for the page to load again (or not, on Cancel). */
+    let asked = [];
     const press = async (yes, before = '1') => {
       await p.ev(`location.href = ${JSON.stringify(home)}; 1`); await sleep(500);
       await p.until(button, 40_000);
-      await p.ev(`${before}; window.old = 1`);
-      p.yes = yes; p.asked.length = 0;
+      await p.ev(`${before}; window.old = 1; sessionStorage.asked = '[]'; { let was; setInterval(() => { const b = document.querySelector('.hub-ask'); if (!b || b === was) return; was = b; const w = b.getAttribute('aria-label');
+        sessionStorage.asked = JSON.stringify([...JSON.parse(sessionStorage.asked), w]); setTimeout(() => [...b.querySelectorAll('button')].at(${yes} || !/deletes/.test(w) ? -1 : 0).click(), 450); }, 50); }`);
       await p.ev(`${button}.click()`);
-      if (yes) await p.until('!window.old && document.body', 20_000); else await sleep(1500);
+      if (yes) await p.until('!window.old && document.body', 20_000); else await sleep(3000);
       await sleep(1500);
+      asked = JSON.parse(await p.ev('sessionStorage.asked'));
     };
     await press(false);
-    check(/deletes the 2 recordings/.test(p.asked.at(-1)) && await signedIn() && await left('player@example.com') === 2, `the Hub's own Sign out, Cancel at the question about recordings: still signed in, both here`);
+    check(/deletes the 2 recordings/.test(asked.at(-1)) && await signedIn() && await left('player@example.com') === 2, `the Hub's own Sign out, Cancel at the question about recordings: still signed in, both here`);
     await press(true, `{ const real = IDBObjectStore.prototype.delete; IDBObjectStore.prototype.delete = function (...a) { if (this.name === 'firebaseLocalStorage') throw new DOMException('no', 'UnknownError'); return real.apply(this, a); }; }`);
-    check(p.asked.some(w => /deletes the 2 recordings/.test(w)) && p.asked.some(w => /could not sign you out/.test(w)) && await signedIn() && await left('player@example.com') === 2, 'a sign-out the device refuses: says so, still signed in, both recordings here');
+    check(asked.some(w => /deletes the 2 recordings/.test(w)) && asked.some(w => /could not sign you out/.test(w)) && await signedIn() && await left('player@example.com') === 2, 'a sign-out the device refuses: says so, still signed in, both recordings here');
     await press(true);
-    check(p.asked.some(w => /deletes the 2 recordings/.test(w)) && !await signedIn() && await left('player@example.com') === 0 && await left('other@example.com') === 1, `Yes: signed out, both gone, somebody else's kept`);
-    check(!p.asked.some(w => /did not delete|may still be on it/.test(w)), 'and nothing is said to be left');
+    check(asked.some(w => /deletes the 2 recordings/.test(w)) && !await signedIn() && await left('player@example.com') === 0 && await left('other@example.com') === 1, `Yes: signed out, both gone, somebody else's kept`);
+    check(!asked.some(w => /did not delete|may still be on it/.test(w)), 'and nothing is said to be left');
   } finally { await c.gone(); try { process.kill(-hub.pid); } catch { /* gone */ } }
 };
 try {

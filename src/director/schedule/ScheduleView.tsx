@@ -27,7 +27,7 @@ import type { ConcertAttendance } from '../../shared/calendarView';
 import { activeCollegePreset, collegeFilterIds, type CollegeFilterPreset } from '../../shared/collegeCalendarFilter';
 import { useMonthSwipe } from '../../shared/useMonthSwipe';
 import {
-  todayStr, toDateStr, parseDate, addDays, formatTimeRange, ensembleColor, musicEnsembles, assignmentEmoji, CONCERT_COLOR, ASSIGN_COLOR, APPT_COLOR,
+  todayStr, toDateStr, parseDate, addDays, formatTimeRange, keepTimes, ensembleColor, musicEnsembles, assignmentEmoji, CONCERT_COLOR, ASSIGN_COLOR, APPT_COLOR,
 } from '../utils';
 import { formatClockMin } from '../../shared/signupSlotTimes';
 import { useSignupAppointments } from '../hooks/useSignups';
@@ -107,12 +107,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   create?: boolean;
 } = {}) {
   const { ensembles } = useEnsembles();
-  // `loading` is for personnel builds only, and is kept out of the school's
-  // line for the same reason as `create`.
-  /* eslint-disable react-hooks/rules-of-hooks -- a build-time constant: the same one call every render */
-  const live = __ORG_PERSONNEL__ ? useEvents() : null;
-  const { events, addEvent, updateEvent, deleteEvent } = live ?? useEvents();
-  /* eslint-enable react-hooks/rules-of-hooks */
+  const { events, loading, addEvent, updateEvent, deleteEvent } = useEvents();
   const { students } = useStudents();
   const { pieces, updatePiece } = useRepertoire();
   const { overrides } = useRosterOverrides();
@@ -392,17 +387,17 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               {e.status !== 'Scheduled' && <span className={`dir-event-status ${e.status}`}>{e.status}</span>}
               {e.status === 'Scheduled' && e.changeNote && <span className="dir-today-tag changed">Changed</span>}
             </div>
-            {(__ORG_PERSONNEL__ ? noteAlone(e.changeNote) : e.changeNote) && <div className="dir-today-change">⚠ {__ORG_PERSONNEL__ ? noteAlone(e.changeNote) : e.changeNote}</div>}
+            {noteAlone(e.changeNote, e.status !== 'Cancelled') && <div className="dir-today-change">⚠ {noteAlone(e.changeNote, e.status !== 'Cancelled')}</div>}
             {/* Our slot inside someone else's show — above the meta row,
                 because it changes how to read the time and venue under it. */}
             {e.slot && <div className="dir-event-slot">{e.slot}</div>}
             <div className="dir-event-meta">
               {formatTimeRange(e.startTime, e.endTime)
-                ? <span><Clock size={12} /> {formatTimeRange(e.startTime, e.endTime)}</span>
+                ? <span><Clock size={12} /> {keepTimes(formatTimeRange(e.startTime, e.endTime))}</span>
                 /* A concert with no time is one whose time isn't settled —
                    say so, rather than leaving a blank that reads the same as
                    an untimed all-day item. */
-                : (__ORG_PERSONNEL__ ? e.type === 'Concert' || e.type === 'Rehearsal' : e.type === 'Concert') && <span><Clock size={12} /> Time TBA</span>}
+                : (e.type === 'Concert' || e.type === 'Rehearsal') && <span><Clock size={12} /> Time TBA</span>}
               {e.location && <span><MapPin size={12} /> {e.location}</span>}
               {!__ORG_PERSONNEL__ && e.ensembleIds.length > 0 && <span><Users size={12} /> {expectedCount(e)} expected</span>}
             </div>
@@ -425,7 +420,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                     >
                       {p.title}
                     </a>
-                    {p.composer && <span className="dir-event-piece-by">{'\u00a0· '}{p.composer}</span>}
+                    {p.composer && <span className="dir-event-piece-by">&nbsp;· {p.composer}</span>}
                   </li>
                 ))}
               </ul>
@@ -731,7 +726,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                   className="dir-tool-btn"
                   style={{ marginLeft: 'auto' }}
                   onClick={() => onNavigate('scheduleSwap', { date: selectedDate })}
-                  title={__ORG_PERSONNEL__ ? 'Swap, shift, or cancel — everything different about this day' : 'Swap, shift, cancel, or move a student — everything different about this day'}
+                  title={__ORG_PERSONNEL__ ? 'Swap, shift, or cancel: everything different about this day' : 'Swap, shift, cancel, or move a student: everything different about this day'}
                 >
                   <CalendarClock size={14} /> Change this day
                 </button>
@@ -740,8 +735,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
             {dayEvents.length === 0
               && (assignByDate[selectedDate] ?? []).length === 0
               && (apptByDate[selectedDate] ?? []).length === 0 ? (
-              __ORG_PERSONNEL__ && live!.loading ? <p className="dir-loading" role="status">Loading…</p>
-              : <div className="dir-day-empty">No events scheduled. Tap + to add one. {dailyPun('dir-sched').en}</div>
+              loading ? <p className="dir-loading" role="status">Loading…</p> : <div className="dir-day-empty">No events scheduled. Tap + to add one. {dailyPun('dir-sched').en}</div>
             ) : (
               <>
                 {dayEvents.map(e => eventCard(e))}
@@ -749,13 +743,13 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                   <div key={a.id} className="dir-sc-ov dir-sc-ov-appt" style={{ borderLeftColor: APPT_COLOR }}>
                     <div className="dir-sc-ov-body">
                       <div className="dir-sc-ov-title">
-                        🗓 {formatClockMin(a.startMin)} · {a.studentName}
+                        🗓 {formatClockMin(a.startMin)}&nbsp;· {a.studentName}
                       </div>
                       <div className="dir-sc-ov-meta">
                         {a.formTitle}
-                        {a.grade ? ` · ${a.grade}` : ''}
-                        {a.instrument ? ` · ${a.instrument}` : ''}
-                        {a.complete ? '' : ' · paperwork not finished'}
+                        {a.grade ? `\u00a0· ${a.grade}` : ''}
+                        {a.instrument ? `\u00a0· ${a.instrument}` : ''}
+                        {a.complete ? '' : '\u00a0· paperwork not finished'}
                       </div>
                     </div>
                   </div>
@@ -764,7 +758,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                   <div key={a.id} className="dir-sc-ov" style={{ borderLeftColor: ASSIGN_COLOR }}>
                     <div className="dir-sc-ov-body">
                       <div className="dir-sc-ov-title">{assignmentEmoji(a.type)} {a.title}</div>
-                      <div className="dir-sc-ov-meta">{a.type} · due this day · grade it in Assignments</div>
+                      <div className="dir-sc-ov-meta">{a.type}&nbsp;· due this day&nbsp;· grade it in Assignments</div>
                     </div>
                   </div>
                 ))}
@@ -777,8 +771,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
            happened, so a program can still be corrected after the fact. */
         <div className="dir-list-view">
           {upcomingEvents.length === 0 && pastEvents.length === 0 ? (
-            __ORG_PERSONNEL__ && live!.loading ? <p className="dir-loading" role="status">Loading…</p>
-            : <div className="dir-empty-inline">No upcoming events.</div>
+            loading ? <p className="dir-loading" role="status">Loading…</p> : <div className="dir-empty-inline">No upcoming events.</div>
           ) : (
             <>
               {upcomingEvents.length === 0 && (

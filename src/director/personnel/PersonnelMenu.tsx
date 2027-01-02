@@ -49,7 +49,7 @@ export function PersonnelMenu({ icon, label, up, on, badge, children }: { icon: 
     }
     // The buttons can move while it is open (a list that loads late, a turned iPad): it picks its side again (#no-cut-words).
     const b = button.current, page = b?.closest('.pm') ?? b?.parentElement;
-    const moved = new ResizeObserver(() => { if (b) setRoom(roomAt(b, up)); });
+    const moved = new ResizeObserver(() => { if (b) setRoom(was => was && roomAt(b, up)); }); // never opens one that has just closed
     if (page) moved.observe(page);
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey, true);

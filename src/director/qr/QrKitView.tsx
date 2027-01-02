@@ -148,7 +148,7 @@ function LaunchPosterPage() {
       <p className="dir-qr-launch-tag">
         {__ORG_PERSONNEL__
           ? 'Schedules, parts, concerts and announcements in one place, for every player in the orchestra.'
-          : 'Schedules, parts, concerts & announcements — one place for every music student and family.'}
+          : 'Schedules, parts, concerts & announcements: one place for every music student and family.'}
       </p>
       <div className="dir-qr-launch-qr" dangerouslySetInnerHTML={{ __html: svg }} />
       <p className="dir-qr-launch-scan">{__ORG_PERSONNEL__ ? 'Scan, then sign in' : 'Scan to open'}</p>
@@ -187,7 +187,7 @@ function SlipsPage({ ensemble }: { ensemble: Ensemble }) {
   return (
     <section className="dir-qr-page dir-qr-slips">
       <div className="dir-qr-slips-head">
-        <Scissors size={12} style={{ verticalAlign: '-2px' }} /> {ensemble.name} — folder slips (cut along the dashed lines)
+        <Scissors size={12} style={{ verticalAlign: '-2px' }} /> {ensemble.name}: folder slips (cut along the dashed lines)
       </div>
       <div className="dir-qr-slip-grid">
         {Array.from({ length: 8 }, (_, i) => (
@@ -227,7 +227,7 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
     if (__ORG_PERSONNEL__) window.dispatchEvent(new CustomEvent('hub:print', { detail: 'the QR kit' })); // #history
     w.document.write(
       '<!doctype html><html><head><meta charset="utf-8">'
-      + (__ORG_PERSONNEL__ ? `<title>${ORG.appName} QR kit</title>` : `<title>${ORG.appName} — QR kit</title>`)
+      + (__ORG_PERSONNEL__ ? `<title>${ORG.appName} QR kit</title>` : `<title>${ORG.appName}: QR kit</title>`)
       + (__ORG_PERSONNEL__ ? `<style>${QR_PRINT_CSS}.dir-qr-launch{background:${ORG.themeColor}}</style></head><body>${body}</body></html>` : `<style>${QR_PRINT_CSS}</style></head><body>${body}</body></html>`),
     );
     w.document.close();
@@ -285,7 +285,7 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
           {!__ORG_PERSONNEL__ && (
             <PosterPage
               name="Find MY schedule"
-              tagline="Scan, pick your name once — every rehearsal, concert & assignment that's yours."
+              tagline="Scan, pick your name once: every rehearsal, concert & assignment that's yours."
               url={`${SITE_URL}lookup`}
               urlLabel={`${SHORT_HOST}/lookup`}
             />
@@ -305,7 +305,7 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
           ))}
 
           {ordered.length === 0 && (
-            <div className="dir-qrkit-empty">No ensembles yet — add ensembles and their posters will appear here.</div>
+            <div className="dir-qrkit-empty">No ensembles yet: add ensembles and their posters will appear here.</div>
           )}
         </div>
       </div>

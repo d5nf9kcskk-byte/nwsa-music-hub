@@ -1,3 +1,4 @@
+import '../signups/signups.css';
 import { LineBox } from '../../shared/LineBox';
 import { useState, useRef, useMemo, lazy, Suspense } from 'react';
 import { partsInScoreOrder } from '../scoreOrder';
@@ -194,13 +195,13 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
       <div className="dir-ens-info">
         <div className="dir-ens-name">
           {__ORG_PERSONNEL__ ? null : <Music size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}
-          {__ORG_PERSONNEL__ ? <button type="button" className="dir-open-title">{p.title}</button> : p.title}
+          <button type="button" className="dir-open-title">{p.title}</button>
         </div>
         <div className="dir-ens-sub">
           {__ORG_PERSONNEL__
             ? keepTimes([p.composer, musicEns.length > 1 && groupBy === 'concert' && !ensembleId && pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', '), p.duration && `${p.duration}\u00a0min`].filter(Boolean).join(' · '))
             : [p.composer, groupBy === 'concert' && !ensembleId ? pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') : null].filter(Boolean).join('\u00a0· ') || '—'}
-          {__ORG_PERSONNEL__ ? null : p.duration ? ` · ${p.duration} min` : ''}
+          {__ORG_PERSONNEL__ ? null : p.duration ? `\u00a0· ${p.duration} min` : ''}
         </div>
       </div>
       {__ORG_PERSONNEL__ && p.memberParts?.length ? (
@@ -229,7 +230,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           scrolls and contains overscroll, which strands a full tab at the top
           of its own inner box. .dir-page-body is the tab equivalent. */}
       <div className={asTab ? 'dir-page-body' : 'dir-drawer-body'}>
-        {__ORG_PERSONNEL__ && store.loading ? <p className="dir-loading" role="status">Loading…</p> : shown.length === 0 ? (
+        {store.loading ? <p className="dir-loading" role="status">Loading…</p> : shown.length === 0 ? (
           <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'No repertoire yet.' : 'No repertoire yet. Add a piece below.'}</div>
         ) : (
           groups.map(g => {
@@ -297,7 +298,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">
-            Repertoire{ensembleId ? ` · ${ensembleMap[ensembleId]?.name ?? ''}` : ''}
+            Repertoire{ensembleId ? `\u00a0· ${ensembleMap[ensembleId]?.name ?? ''}` : ''}
           </span>
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
@@ -336,7 +337,7 @@ function RepertoireForm({
   });
   /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
   const leave = () => askToClose(!!panelRef.current?.dataset.typed, onBack);
-  const panelRef = useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? leave : onBack, true, { closeOnBack: true });
+  const panelRef = useModalA11y<HTMLDivElement>(leave, true, { closeOnBack: true });
   const [title, setTitle] = useState(piece?.title ?? '');
   const [fullTitle, setFullTitle] = useState(piece?.fullTitle ?? '');
   const [composer, setComposer] = useState(piece?.composer ?? '');
@@ -558,7 +559,7 @@ function RepertoireForm({
       await Promise.race([
         onSave(buildData(), rosterChartIds),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Save timed out — check your connection')), 15_000)
+          setTimeout(() => reject(new Error('Save timed out. Check your connection')), 15_000)
         ),
       ]);
       onBack();
@@ -603,7 +604,7 @@ function RepertoireForm({
             <div className="dir-drawer-handle" />
             <div className="dir-drawer-header">
               <span className="dir-drawer-title">{label}</span>
-              <button className="dir-drawer-close" onClick={onBack} aria-label="Close">×</button>
+              <button className="dir-drawer-close" onClick={leave} aria-label="Close">×</button>
             </div>
           </>
         )}
@@ -620,7 +621,7 @@ function RepertoireForm({
                 onChange={setEnsembleIds}
                 label="Ensembles that play this piece"
               />
-              <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Pick every ensemble that plays this piece.' : 'Pick every ensemble that plays this piece — e.g. Wind Ensemble + Symphony + Choir.'}</div>
+              <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Pick every ensemble that plays this piece.' : 'Pick every ensemble that plays this piece, e.g. Wind Ensemble + Symphony + Choir.'}</div>
             </div>
           )}
 
@@ -721,7 +722,7 @@ function RepertoireForm({
                     <button
                       type="button"
                       className="dir-piece-grip"
-                      aria-label={`Reorder movement ${i + 1} — drag, or use arrow keys`}
+                      aria-label={`Reorder movement ${i + 1}: drag, or use arrow keys`}
                       onPointerDown={e => onMvtGripDown(e, i)}
                       onPointerMove={onMvtGripMove}
                       onPointerUp={onMvtGripUp}
@@ -849,7 +850,7 @@ function RepertoireForm({
 
           {__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <label className="dir-label">Legacy single parts link</label>
-            <LineBox className="dir-input" value={partsUrl} onChange={e => setPartsUrl(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Optional. Use per-instrument links below instead.' : '(optional — use per-instrument links below instead)'} inputMode="url" spellCheck={false} />
+            <LineBox className="dir-input" value={partsUrl} onChange={e => setPartsUrl(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Optional. Use per-instrument links below instead.' : '(optional, use per-instrument links below instead)'} inputMode="url" spellCheck={false} />
           </div>}
 
           {__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
@@ -909,7 +910,7 @@ function RepertoireForm({
                         <span className="dir-programmed-title">{ev.title || ev.type}</span>
                         <span className="dir-programmed-when">
                           {'\u00a0· '}{parseDate(ev.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                          {ev.startTime ? `, ${formatTime(ev.startTime)}` : ''}
+                          {ev.startTime ? `, ${keepTimes(formatTime(ev.startTime))}` : ''}
                         </span>
                       </span>
                     </label>
@@ -938,14 +939,14 @@ function RepertoireForm({
           {__ORG_PERSONNEL__ ? null : <div className="dir-form-section-label">Roster for this piece</div>}
           {__ORG_PERSONNEL__ ? null : <div className="dir-field-hint" style={{ marginBottom: 6 }}>
             Leave every box clear and this work prints under the concert's roster,
-            like everything else on the program. Tick a chart only when fewer — or
-            different — players perform this one.
+            like everything else on the program. Tick a chart only when fewer, or
+            different, players perform this one.
           </div>}
           {__ORG_PERSONNEL__ ? null : linkableCharts.length === 0 ? (
             <div className="dir-empty-inline">
               No seating charts yet for {ensembleIds.length === 1 ? 'this ensemble' : 'these ensembles'}.
-              Make one under the ensemble's Seating — seat just the players this work
-              uses — then come back. Until then it prints under the concert's roster.
+              Make one under the ensemble's Seating, seat just the players this work
+              uses, then come back. Until then it prints under the concert's roster.
             </div>
           ) : (
             <>
@@ -976,7 +977,7 @@ function RepertoireForm({
               </div>
               <div className="dir-field-hint" style={{ marginTop: 4 }}>
                 Prints as a roster page under this work's title. A chart other works
-                also use is fine — ticking it here adds this piece, it does not take
+                also use is fine: ticking it here adds this piece, it does not take
                 the chart from them. Playing this work at more than one concert? Tick
                 each concert's chart; every program prints its own.
               </div>
@@ -985,7 +986,7 @@ function RepertoireForm({
 
           {piece && onDelete && (
             confirmDelete ? (
-              <div style={__ORG_PERSONNEL__ ? { display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' } : { display: 'flex', gap: 8, marginTop: 8 }}>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                 {__ORG_PERSONNEL__ ? <>
                   <div className="dir-field-hint" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{deleteWarning(piece, callsUsingPiece(piece, events))}</div>
                   {callsUsingPiece(piece, events).length ? null : <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>Confirm Delete</button>}
@@ -1002,7 +1003,7 @@ function RepertoireForm({
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className={__ORG_PERSONNEL__ ? 'dir-assign-form-footer' : 'dir-drawer-footer'}>
-          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? leave : onBack}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={leave}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !canSave}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -1018,8 +1019,8 @@ function RepertoireForm({
       <div>{inner}</div>
     </div>
   ) : (
-    <div className="dir-drawer-overlay" {...backdropClose(onBack)}>
-      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={panelRef}>
+    <div className="dir-drawer-overlay" {...backdropClose(leave)}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={panelRef} onInput={e => { e.currentTarget.dataset.typed = '1'; }}>
         {inner}
       </div>
     </div>
@@ -1148,7 +1149,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
           <button className="dir-drawer-close" onClick={onBack} aria-label="Close">×</button>
         </div>
         <div className="dir-drawer-body">
-          {byline && <p className="dir-piece-byline">{byline}{piece.duration ? ` · ${piece.duration} min` : ''}</p>}
+          {byline && <p className="dir-piece-byline">{byline}{piece.duration ? `\u00a0· ${piece.duration} min` : ''}</p>}
           {concerts.length > 0 && (
             <p className="dir-piece-byline">{concerts.map(c => `${c.title || c.type}${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· ${__ORG_PERSONNEL__ ? parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') : parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`).join('; ')}</p>
           )}

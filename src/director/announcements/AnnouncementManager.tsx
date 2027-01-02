@@ -1,3 +1,4 @@
+import '../messages/messages.css';
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -307,7 +308,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
               onDelete={id => { dropDraft('announcement', owner, id); setDraftsRead(n => n + 1); }}
             />
           )}
-          {__ORG_PERSONNEL__ && store.loading ? <p className="dir-loading" role="status">Loading…</p> : announcements.length === 0 ? (
+          {store.loading ? <p className="dir-loading" role="status">Loading…</p> : announcements.length === 0 ? (
             <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'No announcements yet. Post one to show it to players.' : 'No announcements yet. Post one to show it on the public site.'}</div>
           ) : shown.length === 0 ? (
             <div className="dir-empty-inline">
@@ -321,13 +322,12 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                 <span className="dir-ens-swatch" style={{ background: a.ensembleId ? ensembleColor(ensembles.find(e => e.id === a.ensembleId)) : '#64748b' }} />
                 <div className="dir-ens-info">
                   <div className="dir-ens-name">
-                    {__ORG_PERSONNEL__ ? null : a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}
-                    {__ORG_PERSONNEL__ ? <button type="button" className="dir-open-title">{a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}{a.title}</button> : a.title} <PostMark priority={a.priority} />
+                    <button type="button" className="dir-open-title">{a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}{a.title}</button> <PostMark priority={a.priority} />
                   </div>
                   <div className="dir-ens-sub">
                     {a.publishAt && a.publishAt > now && (
                       <span className="dir-ann-scheduled">
-                        <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled · posts {fmtWhen(a.publishAt, TZ)}
+                        <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled&nbsp;· posts {fmtWhen(a.publishAt, TZ)}
                         {'\u00a0· '}
                       </span>
                     )}
@@ -335,9 +335,9 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                       <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{'\u00a0· '}</span>
                     )}
                     {__ORG_PERSONNEL__ ? [forSections(a), (a.ensembleId || !forSections(a)) && ensembleName(a.ensembleId)].filter(Boolean).join('\u00a0· ') : ensembleName(a.ensembleId)}
-                    {a.expiresAt ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
-                      : a.expiresOn ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
-                    {isArchived(a) && a.archivedAt ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
+                    {a.expiresAt ? `\u00a0· ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
+                      : a.expiresOn ? `\u00a0· through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
+                    {isArchived(a) && a.archivedAt ? `\u00a0· archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                   </div>
                   <PostText text={a.body} className="dir-announce-body" />
                   {/* The list is where a director checks their own post. A
@@ -581,7 +581,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
     }
     // The email's checks come before anything is written: a tax number, or a
     // No to "Email N players?", stops the Post too (#announce-email).
-    const mail = __ORG_PERSONNEL__ ? emailStep!.current?.prepare(title.trim(), body.trim()) : null;
+    const mail = __ORG_PERSONNEL__ ? await emailStep!.current?.prepare(title.trim(), body.trim()) : null;
     if (__ORG_PERSONNEL__ && mail === false) return;
     setSaving(true);
     setSaveError('');
@@ -729,7 +729,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             </button>
             <div className="dir-field-hint">
               {links.length >= MAX_ANNOUNCEMENT_LINKS
-                ? `That is the limit of ${MAX_ANNOUNCEMENT_LINKS} — remove one to add another.`
+                ? `That is the limit of ${MAX_ANNOUNCEMENT_LINKS}. Remove one to add another.`
                 : 'Shown as buttons under the message. Use these for “here is the thing I am talking about”; links inside the message itself go in with the toolbar’s link button.'}
             </div>
           </div>
@@ -745,7 +745,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             />
             <div className="dir-field-hint">
               {images.length >= MAX_ANNOUNCEMENT_IMAGES
-                ? `That is the limit of ${MAX_ANNOUNCEMENT_IMAGES} — remove one to add another.`
+                ? `That is the limit of ${MAX_ANNOUNCEMENT_IMAGES}. Remove one to add another.`
                 : 'Shown full width inside the post, tap to open the original. Good for a flyer or a screenshot of a times list. ' + (__ORG_PERSONNEL__ ? 'Players' : 'Families') + ' can read it without downloading anything.'}
             </div>
           </div>
@@ -760,7 +760,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             />
             <div className="dir-field-hint">
               {files.length >= MAX_ANNOUNCEMENT_FILES
-                ? `That is the limit of ${MAX_ANNOUNCEMENT_FILES} — remove one to add another.`
+                ? `That is the limit of ${MAX_ANNOUNCEMENT_FILES}. Remove one to add another.`
                 : __ORG_PERSONNEL__
                   ? 'A PDF or form to download. Every player can open anything you attach, the same as the post itself.'
                   : 'A PDF or form to download. Anything you attach is public, the same as the post itself.'}

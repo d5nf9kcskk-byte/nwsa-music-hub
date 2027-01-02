@@ -23,7 +23,7 @@ on:
       match:
         description: 'Only subjects containing this (blank = every failed message)'
         type: string
-        default: 'Lesson log —'
+        default: 'Lesson log'
       since:
         description: 'Only messages you pressed Send on, on or after this date (YYYY-MM-DD). Blank = no date limit.'
         type: string

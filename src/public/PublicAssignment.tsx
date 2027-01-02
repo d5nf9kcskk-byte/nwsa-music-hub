@@ -116,7 +116,7 @@ export function PublicAssignment() {
                 key={e.id}
                 to={`/ensemble/${e.id}`}
                 className="pub-assign-ens-chip"
-                style={{ borderColor: ensembleColor(e), color: ensembleColor(e) }}
+                style={{ borderColor: ensembleColor(e), color: 'var(--pub-ink)' }}
               >
                 {ensembleDisplayName(e)}
               </Link>

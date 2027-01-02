@@ -262,17 +262,18 @@ function fontPreload(): Plugin {
 }
 
 /**
- * Personnel builds only: fontsource's one-weight files carry no unicode-range,
+ * Fontsource's one-weight files carry no unicode-range,
  * so every page fetched six or seven latin-ext files (70 to 84 kB) that no
  * letter on it needed, and waited for them before the right ones. These are
  * the letters fontsource's own whole-weight files give latin-ext, so a page
- * that holds one (Dvořák) still fetches the weight it needs.
+ * that holds one (Dvořák) still fetches the weight it needs, and the other
+ * letters these files hold: Vietnamese (Phượng), and accents kept as marks of their own.
  * hub2Fonts.ts lists them; hub2.selfcheck.ts compares the range with fontsource's own.
  */
-const LATIN_EXT = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF';
+const LATIN_EXT = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0300-036F,U+1D00-1DBF,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF';
 function fontRanges(): Plugin {
   return {
-    name: 'personnel-font-ranges',
+    name: 'font-ranges',
     enforce: 'pre',
     transform: (code, id) => (/@fontsource\/[^/]+\/latin-ext-\d+\.css$/.test(id) ? code.replace(/\}\s*$/, `  unicode-range: ${LATIN_EXT};\n}\n`) : null),
   };
@@ -531,7 +532,8 @@ export default defineConfig(({ mode }) => {
     react(),
     orgStatics(),
     ...(READER_BUILT ? [pdfjsWasm()] : []),
-    ...(ORG.features.personnel ? [fontPreload(), fontRanges(), quietPages()] : []),
+    fontRanges(),
+    ...(ORG.features.personnel ? [fontPreload(), quietPages()] : []),
     VitePWA({
       // Prompt flow: the new SW installs and WAITS; src/pwa.ts shows the
       // refresh toast and only then posts SKIP_WAITING. (The old hand-rolled

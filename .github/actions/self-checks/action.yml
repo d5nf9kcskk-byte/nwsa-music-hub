@@ -492,9 +492,9 @@ runs:
     # be queued, a director's own write must never be diverted (or approving
     # would queue itself), a field the assistant CLEARED must survive the
     # JSON round trip, and an already-decided request must never apply a
-    # second time. No org import, so no defines shim needed.
+    # second time. And the director reads it in words, never in field names.
     - name: Check the assistant approval gate
-      run: npx tsx src/director/pendingActions.selfcheck.ts
+      run: npx tsx --import ./scripts/vite-defines-shim.mjs src/director/pendingActions.selfcheck.ts
       shell: bash
 
     # Read-Aloud board (#read-aloud): a group sees its own posts and the
@@ -648,6 +648,12 @@ runs:
     # it is nothing.
     - name: Check director nav intent round-trips
       run: node scripts/nav-intent.selfcheck.mjs
+      shell: bash
+
+    # A staff screen is a file of its own, so it must bring every style it wears
+    # (#screens-apart): a sheet only another screen imports is not there yet.
+    - name: Check every staff screen brings its own styles
+      run: node scripts/screen-styles.selfcheck.mjs
       shell: bash
 
     # High School lesson log (#applied): payroll defaults, initials gate,
@@ -878,6 +884,14 @@ runs:
       run: node --experimental-strip-types functions/src/memberMail.selfcheck.ts
       shell: bash
 
+    # The words of these come from files in src/, so a change to them in the app
+    # must fail here and not first in the functions deploy.
+    - name: Check the grade email and the lesson log email
+      run: |
+        node --experimental-strip-types functions/src/gradeMail.selfcheck.ts
+        node --experimental-strip-types functions/src/lessonLogMail.selfcheck.ts
+      shell: bash
+
     # The workbook's doorbell (#aiso-personnel step 4): a ring carries no
     # data, an unlinked workbook gets nothing, and the sync keeps its rhythm.
     - name: Check the sheet doorbell
@@ -961,6 +975,12 @@ runs:
 
     - name: Check the page curl
       run: node --experimental-strip-types src/director/member/pageCurl.selfcheck.ts
+      shell: bash
+
+    # Page turns that follow a recording (#reader-follow): what is kept, when a
+    # page turns, and that remembering a stretch leaves the rest alone.
+    - name: Check the page turns that follow a recording
+      run: node --experimental-strip-types src/director/member/follow.selfcheck.ts
       shell: bash
 
     # Jumps and smart buttons (#reader-jumps): what is kept of a stored list,

@@ -31,6 +31,7 @@ import { ORG } from '../../org';
 import { looksOnly, scopedLoginRole } from '../scopedRoles';
 import { HomeScreenHint } from './HomeScreenHint';
 import { EmailText } from '../../shared/EmailText';
+import { ask, mayLeave, tell } from '../../shared/overlayBack';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
 // folds, an ORG read does not.
@@ -222,7 +223,7 @@ export function AuthGate({ children }: Props) {
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
       setSignInError(__ORG_PERSONNEL__
         ? 'Sign-in did not finish. Check your connection and try again.'
-        : 'Sign-in didn’t complete — check your connection and try again.');
+        : 'Sign-in didn’t complete. Check your connection and try again.');
     });
   }, []);
 
@@ -626,8 +627,8 @@ export function AuthGate({ children }: Props) {
           ? 'Your browser blocked the Google window. Allow pop-ups for this site and try again.'
           : 'Sign-in did not finish. Check your connection and try again.')
         : code === 'auth/popup-blocked'
-          ? 'Your browser blocked the sign-in popup — allow popups for this site and try again.'
-          : 'Sign-in didn’t complete — check your connection and try again.',
+          ? 'Your browser blocked the sign-in popup: allow popups for this site and try again.'
+          : 'Sign-in didn’t complete. Check your connection and try again.',
       );
     } finally {
       recording.current = false;
@@ -653,7 +654,7 @@ export function AuthGate({ children }: Props) {
     if (__ORG_PERSONNEL__ && auth.currentUser) {
       const takes = await import('../member/takesAtSignOut').catch(() => null);
       if (takes) {
-        forgetTakes = await takes.askTakes(auth.currentUser, words => window.confirm(words));
+        forgetTakes = await takes.askTakes(auth.currentUser, words => ask(words, 'Sign out'));
         if (!forgetTakes) return;
         takesLeft = takes.TAKES_LEFT;
       } else {
@@ -673,10 +674,10 @@ export function AuthGate({ children }: Props) {
       } catch { /* treat as not flushed */ }
       // A tab in memory cannot see what the device's own store still has to send, and the clear below empties that too (#reader-saved).
       if (__ORG_PERSONNEL__ && flushed && !persisting && hasUnsent()) flushed = false;
-      if (!flushed && !window.confirm(__ORG_PERSONNEL__
+      if (!flushed && !(await ask(__ORG_PERSONNEL__
         ? 'Something you sent has not gone through yet. If you sign out now it will be lost. Sign out anyway?'
-        : 'Some changes (like roll marks) haven’t synced yet — signing out now will discard them. Sign out anyway?',
-      )) {
+        : 'Some changes (like roll marks) haven’t synced yet; signing out now will discard them. Sign out anyway?', 'Sign out',
+      ))) {
         return; // keep the session; queued writes sync when back online
       }
       if (__ORG_PERSONNEL__) agreed = !flushed;
@@ -720,7 +721,7 @@ export function AuthGate({ children }: Props) {
       // A signed-out device is a public device again. A refused sign-out
       // leaves a signed-in staff device, whose saved copy is never purged at boot.
       if (signedOut) forgetStaffDevice();
-      if (problem) window.alert(problem);
+      if (problem) await tell(problem);
       window.location.reload();
     }
   }
@@ -735,7 +736,7 @@ export function AuthGate({ children }: Props) {
     return (
       <div className="dir-auth">
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
-        <h1>{ORG.appName} — Directors</h1>
+        <h1>{ORG.appName}: Directors</h1>
         <p>Firebase setup required to get started.</p>
         <div className="dir-setup-box">
           <h3>One-time setup (~10 min)</h3>
@@ -860,13 +861,13 @@ export function AuthGate({ children }: Props) {
     return (
       <div className={PASSWORD_SIGN_IN ? 'dir-auth dir-auth-tall' : 'dir-auth'}>
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
-        <h1>{ORG.appName}{__ORG_PERSONNEL__ ? ' — Admins' : ' — Directors'}</h1>
+        <h1>{ORG.appName}{__ORG_PERSONNEL__ ? ': Admins' : ': Directors'}</h1>
         {/* What is behind the sign-in, per org kind: an adult orchestra's
             panel has no student roster, roll or progress notes. */}
         <p>
           {__ORG_PERSONNEL__
-            ? 'Personnel, schedule, library and announcements — all in one place.'
-            : 'Roster, attendance, rehearsals, and notes — all in one place.'}
+            ? 'Personnel, schedule, library and announcements all in one place.'
+            : 'Roster, attendance, rehearsals, and notes all in one place.'}
         </p>
         <button className="dir-google-btn" onClick={signIn}>
           <svg width="18" height="18" viewBox="0 0 18 18">
@@ -1126,7 +1127,7 @@ export function AuthGate({ children }: Props) {
           <button type="button" onClick={() => setTieWarning('')} aria-label="Dismiss">×</button>
         </div>
       )}
-      {children(user, handleSignOut)}
+      {children(user, () => mayLeave(() => void handleSignOut()))}
     </>
   );
 }

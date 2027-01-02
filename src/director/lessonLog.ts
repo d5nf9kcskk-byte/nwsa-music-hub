@@ -374,7 +374,7 @@ export function buildMailFields(
 }
 
 export function lessonLogMailSubject(f: LessonLogMailFields): string {
-  return `Lesson log — ${f.studentName} — ${f.date}`;
+  return `Lesson log: ${f.studentName}, ${f.date}`;
 }
 
 export function lessonLogMailBody(f: LessonLogMailFields): string {

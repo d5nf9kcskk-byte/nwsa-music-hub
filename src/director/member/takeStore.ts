@@ -15,6 +15,8 @@
  * range only, so another player on the same device never sees them.
  * Pinned by takes.selfcheck.ts and scripts/reader-takes.browser-check.mjs.
  */
+import type { Followed } from './follow.ts';
+
 export const TAKES_DB = 'hub-member-takes';
 const ROWS = 'takes';
 const SOUND = 'sound';
@@ -37,6 +39,8 @@ export interface Take {
   ms: number;
   /** The player's own name for it; without one it is called by its date and time. */
   name?: string;
+  /** Where the pages turn as it plays (#reader-follow), a part's path at a time: they stay with the take, on this device. */
+  turns?: Followed[];
 }
 
 type Key = [string, string, number];
@@ -134,9 +138,9 @@ export async function takeBlob(take: Take): Promise<Blob> {
   return new Blob(parts, { type: take.type });
 }
 
-/** An empty name puts the date and time back. False: the take is gone. */
-export async function renameTake(take: Take, typed: string): Promise<boolean> {
-  const key = takeKey(take), name = typed.replace(/\s+/g, ' ').trim().slice(0, 80);
+/** Its row changed, as it is now. False: the take is gone. */
+async function change(take: Take, to: (row: Take) => Take): Promise<boolean> {
+  const key = takeKey(take);
   let there = false;
   await run('readwrite', rows => {
     const got = rows.get(key);
@@ -144,13 +148,17 @@ export async function renameTake(take: Take, typed: string): Promise<boolean> {
       const row = got.result as Take | undefined;
       if (!row) return;
       there = true;
-      const next: Take = { ...row, name };
-      if (!name) delete next.name;
-      rows.put(next, key);
+      rows.put(to(row), key);
     };
   });
   return there;
 }
+/** An empty name puts the date and time back. */
+export const renameTake = (take: Take, typed: string): Promise<boolean> => {
+  const name = typed.replace(/\s+/g, ' ').trim().slice(0, 80);
+  return change(take, row => { const next: Take = { ...row, name }; if (!name) delete next.name; return next; });
+};
+export const keepTurns = (take: Take, turns: Followed[]): Promise<boolean> => change(take, row => ({ ...row, turns }));
 
 export async function deleteTake(take: Take): Promise<void> {
   const key = takeKey(take);

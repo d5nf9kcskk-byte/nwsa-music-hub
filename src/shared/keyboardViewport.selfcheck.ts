@@ -61,6 +61,11 @@ check(readFileSync(new URL('../director/director.css', import.meta.url), 'utf8')
   '.dir-app height follows --app-h (#keyboard-stuck, 2026-12-21)');
 check(readFileSync(new URL('../public/public.css', import.meta.url), 'utf8').includes('height: calc(var(--app-h, 100dvh) / var(--pub-zoom, 1))'),
   '.pub-app height follows --app-h (#page-fills)');
+const both = readFileSync(new URL('./bothSites.css', import.meta.url), 'utf8');
+check(/html\[data-keyboard="up"\] \.hub-ask \{[^}]*var\(--vv-top\)[^}]*var\(--vv-h\)/.test(both), 'a question that takes words stands above the keyboard: Cancel and Decline lay behind it');
+check(/@media print \{ \.hub-ask \{ display: none; \} \}/.test(both), 'a question on screen is not printed over the page');
+check(/^:where\(button\) \{ color: inherit; \}$/m.test(readFileSync(new URL('../base.css', import.meta.url), 'utf8')), 'Safari on an iPhone paints a button with no colour of its own bright blue');
+check(/^:where\(button, input, select, textarea\) \{ font-family: inherit; \}$/m.test(readFileSync(new URL('../base.css', import.meta.url), 'utf8')), 'a list or a button with no font of its own was in Arial, not the page\'s letters');
 // Large text zooms .pub-app, and zoom enlarges dvh and --app-h too.
 check(/setProperty\('--pub-zoom', String\(size\)\)/.test(readFileSync(new URL('../public/components/TextSize.tsx', import.meta.url), 'utf8')), 'the text size says how much it zooms');
 for (const f of globSync(new URL('../public/**/*.css', import.meta.url).pathname)) {

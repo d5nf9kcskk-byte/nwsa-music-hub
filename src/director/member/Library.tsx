@@ -31,6 +31,7 @@ import { getBlob, ref as storageRef } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 import { isSha256, pageBundlePath, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
 import './member.css';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * My library (#reader-library, personnel orgs only; docs/reader-library.md):
@@ -281,7 +282,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   async function remove(f: LibraryFile) {
     const heard = recs.filter(r => r.piece === `lib/${f.id}`).length + (f.audio ? 1 : 0);
     const gone = heard || (!known && !__ORG_STANDALONE__) ? `The file, your marks on it and ${!known ? 'any recordings' : heard === 1 ? 'the recording' : `the ${heard} recordings`} you added to it` : 'The file and your marks on it';
-    if (!window.confirm(`Delete “${f.title}”? ${gone} are deleted from every device. This cannot be undone.`)) return;
+    if (!(await ask(`Delete “${f.title}”? ${gone} are deleted from every device. This cannot be undone.`, 'Delete'))) return;
     setError('');
     try {
       await removeFile(f.id);

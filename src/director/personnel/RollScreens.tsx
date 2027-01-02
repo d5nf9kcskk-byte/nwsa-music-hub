@@ -1,3 +1,4 @@
+import '../signups/signups.css'; // before personnel.css, which adds to it
 import './personnel.css';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';

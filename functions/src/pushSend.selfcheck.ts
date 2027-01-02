@@ -89,7 +89,7 @@ const cancelled = {
     `ensemble change reaches only matching devices (got ${tokens.join(',')})`);
   const es = h.sent.find(m => m.token === 'tok-symEs')!;
   const en = h.sent.find(m => m.token === 'tok-symEn')!;
-  check(es.data.body.startsWith('Hoy:') && en.data.body.startsWith('Today:'), 'each device in its own language');
+  check(es.data.body.startsWith('Hoy\u00a0· ') && en.data.body.startsWith('Today\u00a0· '), 'each device in its own language');
   check(en.data.title === 'Symphony Orchestra rehearsal', `title names the group (got "${en.data.title}")`);
   check(en.data.url === 'https://example.org/hub/event/e1', 'tap opens the event page');
   const all = JSON.stringify(h.sent);
@@ -204,7 +204,7 @@ const cancelled = {
     `a cancelled concert today buzzes exactly its players (got ${tokens.join(',')})`);
   const words = JSON.stringify(h.sent.map(m => m.data)); // the token is the address, not the words
   check(!/Paidwell|25000|250\.00|Cartage|4000|named|season/.test(words), 'no name, no pay and no roster id in a player\'s alert');
-  check(h.sent.every(m => m.data.title === 'Fall Concert' && m.data.body === 'Today: Cancelled: snow'),
+  check(h.sent.every(m => m.data.title === 'Fall Concert' && m.data.body === 'Today\u00a0· Cancelled: snow'),
     'a player\'s alert is the event\'s title and the change note');
   const n = h.sent.length;
   const again = await handleEventChange('k1', concert, { ...concert, status: 'Cancelled', changeNote: 'Cancelled: snow' } as PushEventLike, deps);

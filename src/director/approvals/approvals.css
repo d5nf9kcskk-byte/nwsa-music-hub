@@ -42,7 +42,7 @@
 }
 .dir-approval-label { flex: 1 1 240px; font-weight: 600; }
 .dir-approval-who { font-size: 12px; opacity: 0.8; }
-.dir-approval-when { font-size: 12px; opacity: 0.6; white-space: nowrap; }
+.dir-approval-when { font-size: 12px; opacity: 0.75; white-space: nowrap; }
 
 .dir-approval-body { padding: 0 12px 10px; }
 .dir-approval-fields { margin: 0; display: grid; gap: 4px; }
@@ -50,7 +50,7 @@
 .dir-approval-fields dt {
   min-width: 120px;
   font-size: 12px;
-  opacity: 0.65;
+  opacity: 0.75;
   text-transform: none;
 }
 .dir-approval-fields dd {

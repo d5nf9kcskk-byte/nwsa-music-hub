@@ -35,6 +35,7 @@ import {
   type CellResult, type GradeColumn, type TableModel, type TableSpec,
 } from './gradeTable';
 import './gradebook.css';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * The Gradebook (#gradebook) — one spreadsheet per class, read at a glance.
@@ -244,7 +245,7 @@ export function GradebookView() {
   }
 
   async function removeColumn(col: GradeColumn) {
-    if (!window.confirm(`Remove the column "${col.label}"? The numbers typed into it are deleted.`)) return;
+    if (!(await ask(`Remove the column “${col.label}”? The numbers typed into it are deleted.`, 'Remove'))) return;
     const ops = Object.entries(marks)
       .filter(([, m]) => m?.scores && col.key in m.scores)
       .map(([studentId]) => ({ studentId, patch: { [col.key]: REMOVE } as CellPatch }));
@@ -415,8 +416,8 @@ export function GradebookView() {
                       {col.kind === 'tally'
                         ? `Each one takes ${col.points} point${col.points === 1 ? '' : 's'} off ${g.c.label}`
                         : col.kind === 'custom'
-                          ? `Your own column · graded ${col.graded} of ${col.of}`
-                          : `${col.date ? `${shortDate(col.date)} · ` : ''}Graded ${col.graded} of ${col.of}`}
+                          ? `Your own column\u00a0· graded ${col.graded} of ${col.of}`
+                          : `${col.date ? `${shortDate(col.date)}\u00a0· ` : ''}Graded ${col.graded} of ${col.of}`}
                     </div>
                     {hubKinds.has(col.kind) ? (
                       <label className="gb-switch">
@@ -453,7 +454,7 @@ export function GradebookView() {
                   {groups.flatMap(g => [
                     ...(g.roll ? [
                       <td key={`${g.c.id}-roll`} className="gb-roll">
-                        {r.att.absent} absent · {r.att.late} late{r.att.excused ? ` · ${r.att.excused} excused` : ''}
+                        {r.att.absent} absent&nbsp;· {r.att.late} late{r.att.excused ? `\u00a0· ${r.att.excused} excused` : ''}
                       </td>,
                     ] : []),
                     ...g.cols.map(col => (col.kind === 'tally' ? (

@@ -1,6 +1,8 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
+import { askToClose } from '../../shared/overlayBack';
+import { useBackCloses } from '../useLeaveForm';
 import { Check, ChevronDown, ChevronRight, FileText, Mail, Video } from 'lucide-react';
 import {
   rubricChangedSince, rubricScores, scoresToPicks, tallyRubric,
@@ -54,6 +56,8 @@ interface Props {
   onScore: (raw: string) => Promise<void>;
   onSetReviewed: (sub: AssignmentSubmission, reviewed: boolean) => Promise<void>;
   onDeleteTake: (sub: AssignmentSubmission) => Promise<void>;
+  /** Closes the whole sheet: Back with marks not confirmed asks once, not once a row. */
+  onLeave: () => void;
 }
 
 const shortTime = (ms: number) =>
@@ -72,7 +76,7 @@ const longDate = (ms: number) =>
  */
 export function GradeRow({
   student, result, criteria, takes, testSubmission, noSubmissionLabel, lineNotes, seedPicks,
-  gradeMail, open, onToggle, saving, onConfirm, onStatus, onScore, onSetReviewed, onDeleteTake,
+  gradeMail, open, onToggle, saving, onConfirm, onStatus, onScore, onSetReviewed, onDeleteTake, onLeave,
 }: Props) {
   const [copiedMail, setCopiedMail] = useState(false);
   const status: AssignmentResultStatus = result?.status ?? 'Pending';
@@ -107,6 +111,9 @@ export function GradeRow({
   const showing = takes.find(t => t.id === takeId) ?? newest;
 
   const hasRubric = criteria.length > 0;
+  // A plain row files its comment when you leave the box; a rubric waits for Confirm.
+  const typed = unsaved && hasRubric;
+  useBackCloses(() => askToClose(typed, onLeave), typed);
   const tally = tallyRubric(criteria, picks);
   const scores = hasRubric ? rubricScores(criteria, picks) : null;
   const changed = rubricChangedSince(result?.rubric, criteria);
@@ -127,7 +134,7 @@ export function GradeRow({
   }
 
   return (
-    <div className={`dir-grade-row dir-assign-row-${status.toLowerCase()} ${open ? 'open' : ''}`}>
+    <div data-typed={typed ? '1' : undefined} className={`dir-grade-row dir-assign-row-${status.toLowerCase()} ${open ? 'open' : ''}`}>
       <button
         type="button"
         className="dir-grade-head"
@@ -146,9 +153,9 @@ export function GradeRow({
                 {'\u00a0· '}
                 <span className="dir-grade-sub-inline">
                   <Video size={11} /> {shortDate(newest.submittedAt)}
-                  {newest.videoDurationSeconds > 0 && <> · {formatClock(newest.videoDurationSeconds)}</>}
-                  {takes.length > 1 && <> · {takes.length} takes</>}
-                  {newest.status === 'reviewed' && <> · watched</>}
+                  {newest.videoDurationSeconds > 0 && <>&nbsp;· {formatClock(newest.videoDurationSeconds)}</>}
+                  {takes.length > 1 && <>&nbsp;· {takes.length} takes</>}
+                  {newest.status === 'reviewed' && <>&nbsp;· watched</>}
                 </span>
               </>
             ) : testSubmission ? (
@@ -159,12 +166,12 @@ export function GradeRow({
                 </span>
               </>
             ) : noSubmissionLabel ? (
-              <> · <span className="dir-grade-nosub">{noSubmissionLabel}</span></>
+              <>&nbsp;· <span className="dir-grade-nosub">{noSubmissionLabel}</span></>
             ) : null}
           </span>
         </span>
         <span className="dir-grade-mark">
-          {unsaved && hasRubric && <span className="dir-grade-unsaved">Not saved</span>}
+          {typed && <span className="dir-grade-unsaved">Not saved</span>}
           {result?.score ? (
             <span className={`dir-grade-score dir-grade-score-${status.toLowerCase()}`}>{result.score}</span>
           ) : status !== 'Pending' ? (
@@ -209,7 +216,7 @@ export function GradeRow({
                       className={`dir-tool-btn ${t.id === showing.id ? 'dir-grade-take-on' : ''}`}
                       onClick={() => setTakeId(t.id)}
                     >
-                      {i === 0 ? 'Latest' : `Take ${takes.length - i}`} · {shortDate(t.submittedAt)}
+                      {i === 0 ? 'Latest' : `Take ${takes.length - i}`}&nbsp;· {shortDate(t.submittedAt)}
                     </button>
                   ))}
                 </div>
@@ -228,8 +235,8 @@ export function GradeRow({
                 </div>
               )}
               <div className="dir-grade-video-meta">
-                Sent {longDate(showing.submittedAt)} · {formatFileSize(showing.fileSize)}
-                {showing.videoDurationSeconds > 0 && <> · {formatClock(showing.videoDurationSeconds)}</>}
+                Sent {longDate(showing.submittedAt)}&nbsp;· {formatFileSize(showing.fileSize)}
+                {showing.videoDurationSeconds > 0 && <>&nbsp;· {formatClock(showing.videoDurationSeconds)}</>}
               </div>
               {showing.notes && <div className="dir-submission-notes">“{showing.notes}”</div>}
             </div>
@@ -245,7 +252,7 @@ export function GradeRow({
               )}
               {autoStale && !dirty && (
                 <div className="dir-rubric-stale">
-                  The answer key changed after this was graded — the scored part now comes to a
+                  The answer key changed after this was graded. The scored part now comes to a
                   different number. The grade below is what was filed; re-score to bring it up to date.
                 </div>
               )}
@@ -314,7 +321,7 @@ export function GradeRow({
                       A zero on the screen next to a student's name is a grade
                       somebody gave, and nobody has given one yet. */}
                   <strong>{tally.scored === 0 ? '—' : tally.points}</strong> / {tally.max}
-                  {tally.complete && tally.max !== 100 && <> · {tally.percent}%</>}
+                  {tally.complete && tally.max !== 100 && <>&nbsp;· {tally.percent}%</>}
                 </span>
                 <button
                   type="button"
@@ -391,7 +398,7 @@ export function GradeRow({
                 )}
                 {gradeMail.overLong && (
                   <span className="dir-grade-mail-warn">
-                    Long for a mail link — if the window opens empty, paste instead.
+                    Long for a mail link: if the window opens empty, paste instead.
                   </span>
                 )}
               </span>

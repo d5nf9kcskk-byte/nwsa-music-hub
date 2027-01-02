@@ -3,9 +3,9 @@ import { RefreshCw } from 'lucide-react';
 import { BUILD_ID, checkForUpdate, type UpdateCheck } from '../../pwa';
 
 const MESSAGE: Record<UpdateCheck, string> = {
-  downloading: 'Update found — the Refresh button will appear in a moment.',
+  downloading: 'Update found. The Refresh button will appear in a moment.',
   current: 'Up to date.',
-  failed: 'Could not check — no connection?',
+  failed: 'Could not check. No connection?',
   unsupported: 'This browser is not running the installed app.',
 };
 
@@ -39,7 +39,7 @@ export function AppVersionRow({ rail = false }: { rail?: boolean } = {}) {
   return (
     <>
       <button className={rail ? 'dir-rail-item' : 'dir-menu-item'} onClick={check} disabled={status === 'checking'}>
-        <RefreshCw size={rail ? 18 : 19} /> App version · {BUILD_ID}
+        <RefreshCw size={rail ? 18 : 19} /> App version&nbsp;· {BUILD_ID}
       </button>
       <div style={{ padding: rail ? '0 12px 10px 40px' : '0 16px 10px 50px', fontSize: 13, lineHeight: 1.45, opacity: 0.85 }}>
         {status === null ? 'Tap to check for updates.'

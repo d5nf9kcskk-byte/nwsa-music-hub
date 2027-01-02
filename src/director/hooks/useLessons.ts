@@ -174,7 +174,7 @@ export function useLessons(opts: {
       // Its files go only once the undo window lapses: deleting them now
       // would hand a restored lesson links to nothing (audit rec #6).
       const paths = lessonAttachmentsOf(gone).map(a => a.path);
-      offerUndo('lessons', id, data, `Deleted lesson — restore?`, [
+      offerUndo('lessons', id, data, `Deleted lesson. Restore?`, [
         { collection: 'lessonsPublic', docId: id, data: publicLessonFields(data) },
       ], paths.length ? () => { void deleteStoredPaths(paths); } : undefined);
     }
@@ -253,7 +253,7 @@ export function useLessons(opts: {
     await updateLesson(l.id, { status: 'Cancelled' });
     const { id: _id, ...data } = l;
     void _id;
-    offerUndo('lessons', l.id, data, 'Cancelled — undo?', [
+    offerUndo('lessons', l.id, data, 'Cancelled. Undo?', [
       { collection: 'lessonsPublic', docId: l.id, data: publicLessonFields(data) },
     ]);
   }

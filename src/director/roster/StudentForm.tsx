@@ -1,9 +1,10 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { Student, StudentContact, Guardian, Ensemble } from '../types';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { useLeaveForm } from '../useLeaveForm';
 import { isAdultStudent, musicEnsembles } from '../utils';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
@@ -75,21 +76,15 @@ const BLANK: Omit<Student, 'id'> = {
 const BLANK_CONTACT: ContactDraft = { email: '', studentPhone: '', guardians: [], extra: {} };
 
 export function StudentForm({ student, contact, ensembles, onSave, onDelete, onClose }: Props) {
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const [form, setForm] = useState<Omit<Student, 'id'>>(BLANK);
   const [contactForm, setContactForm] = useState<ContactDraft>(BLANK_CONTACT);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  useEffect(() => {
-    if (student) {
-      const { id: _id, ...rest } = student;
-      setForm({ ...BLANK, ...rest });
-    } else {
-      setForm(BLANK);
-    }
-    setContactForm({
+  const opened = useMemo(() => {
+    const { id: _id, ...rest } = student ?? { id: '' };
+    const contactForm: ContactDraft = {
       email: contact?.email ?? '',
       studentPhone: contact?.studentPhone ?? '',
       // Prefer the imported guardians[]; fall back to synthesizing one guardian
@@ -100,8 +95,12 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
           ? [{ email: contact.parentEmail ?? '', phone: contact.phone ?? '' }]
           : [],
       extra: contact?.extra ? { ...contact.extra } : {},
-    });
+    };
+    return { form: { ...BLANK, ...rest }, contactForm };
   }, [student, contact]);
+  useEffect(() => { setForm(opened.form); setContactForm(opened.contactForm); }, [opened]);
+  const { typed, leave } = useLeaveForm({ form, contactForm }, opened);
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
 
   function set<K extends keyof typeof form>(k: K, v: typeof form[K]) {
     setForm(f => ({ ...f, [k]: v }));
@@ -174,12 +173,12 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={student ? 'Edit student' : 'New student'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{student ? 'Edit Student' : 'Add Student'}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field">
@@ -259,7 +258,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
               onChange={e => set('adult', e.target.checked)}
             />
             <span>
-              Adult student — their own contact
+              Adult student, their own contact
               <span className="dir-field-hint" style={{ display: 'block', marginTop: 2 }}>
                 {form.adult === undefined
                   ? 'Ticked automatically for anyone in a college group. Tick or untick to decide it yourself.'
@@ -283,7 +282,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
               onChange={e => setContactForm(f => ({ ...f, studentPhone: e.target.value }))}
               placeholder="optional"
             />
-            <div className="dir-field-hint">Theirs, not a parent's — this is the number a text to the class goes to.</div>
+            <div className="dir-field-hint">Theirs, not a parent's: this is the number a text to the class goes to.</div>
           </div>
 
           {/* An adult has no guardian section. Records already on the doc stay
@@ -292,7 +291,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
             <label className="dir-label">Parents / Guardians</label>
             {isAdult && contactForm.guardians.length > 0 && (
               <div className="dir-field-hint" style={{ marginBottom: 6 }}>
-                Not used for an adult student — nothing here is written to. Remove any that
+                Not used for an adult student: nothing here is written to. Remove any that
                 aren't theirs.
               </div>
             )}
@@ -367,7 +366,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !form.name.trim()}>
             {saving ? 'Saving…' : 'Save'}
           </button>

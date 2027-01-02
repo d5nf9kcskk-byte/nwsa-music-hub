@@ -16,7 +16,7 @@ type Draft = Omit<SignupForm, 'id'>;
  */
 export function allStateTemplate(deadline: string): Draft {
   return {
-    title: 'All-State auditions — who’s in?',
+    title: 'All-State auditions: who’s in?',
     intro:
       'All-State auditions are coming up. If you want to audition, sign up here so I '
       + 'can register you before the deadline.\n\n'

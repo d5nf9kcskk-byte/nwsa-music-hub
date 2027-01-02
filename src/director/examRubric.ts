@@ -204,7 +204,7 @@ export function rubricProblem(criteria: RubricCriterion[]): string | null {
     if (!Number.isInteger(c.max) || c.max < 1 || c.max > MAX_CRITERION_POINTS) {
       return `"${c.label.trim()}" needs a whole number of points, 1–${MAX_CRITERION_POINTS}.`;
     }
-    if (seen.has(c.id)) return 'Two lines share an id — remove one and add it again.';
+    if (seen.has(c.id)) return 'Two lines share an id: remove one and add it again.';
     seen.add(c.id);
   }
   return null;

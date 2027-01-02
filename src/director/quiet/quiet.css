@@ -131,3 +131,20 @@ a.dir-more-row { text-decoration: none; }
 /* Each row inside shows its own count once the fold is open. */
 .dir-fold[open] > .dir-fold-head > .dir-nav-badge { display: none; }
 @media (hover: hover) { :is(.dir-rail, .dir-menu-panel) .dir-fold-head:not([aria-current]):hover { background: var(--dir-bg); border-radius: 9px; } }
+/* An icon beside words stands on the middle of their capitals (.36em above the line), at every text size. Each screen nudges its own by a
+   fixed 1 to 3px, which is right at 14px and low in a heading. --half is half the icon. In a flex row none of this counts. */
+.dir-app svg.lucide[style*="vertical-align"] { vertical-align: calc(.36em - var(--half, 7px)) !important; }
+.dir-app svg.lucide:is([width="10"], [width="11"], [width="12"]) { --half: 5.5px; }
+.dir-app svg.lucide:is([width="16"], [width="17"], [width="18"]) { --half: 8px; }
+.dir-app svg.lucide:is([width="20"], [width="22"]) { --half: 10.5px; }
+/* A row that is a button gave its arrow the browser's black, lost on a dark page. */
+.dir-app button.dir-ens-row { color: var(--dir-text); }
+/* The tint says which; the words were 2:1 to 3.4:1 on it. */
+.dir-app :is(.dir-detail-att-chip, .dir-detail-att-status) { color: var(--dir-text); }
+/* "All present" was 2:1 on a light card; white on the red of Delete was 3.7:1. */
+.dir-app:not([data-dir-theme="dark"]) .dir-att-allpresent { color: #15803d; }
+.dir-app .dir-btn-danger { background: var(--dir-absent-fill); }
+/* A seat's note is a finger's height where fingers are used. */
+@media (max-width: 1023px) { .dir-app .dir-seat-note { min-height: 44px; padding-block: 12px; } }
+/* Red words on a light button: 3.5:1 in the fill's red, over 5:1 in this one. Dark has its own (bothSites.css). */
+.dir-app:not([data-dir-theme="dark"]) :is(.dir-tool-btn:not(.dir-btn-danger), .dir-sc-pick, .dir-pull-btn, .dir-menu-signout, .dir-attach-error) { --dir-danger: #b91c1c; }

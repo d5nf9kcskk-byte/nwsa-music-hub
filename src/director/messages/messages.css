@@ -40,6 +40,7 @@
 .dir-msg-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dir-msg-actions .dir-tool-btn { max-width: 100%; white-space: normal; text-decoration: none; }
 .dir-msg-delete { color: #b91c1c; }
+.dir-app[data-dir-theme="dark"] .dir-msg-delete { color: #fca5a5; }
 
 /* On a phone the topic chip (an absence's kind and date, #requests) would
    ellipsize down to one letter; wrap the head instead. */

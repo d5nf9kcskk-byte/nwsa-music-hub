@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { MapPin, Music, ExternalLink, ScrollText, ChevronDown, ChevronRight, StickyNote, BookOpen, Armchair } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import type { CalendarEvent, Ensemble, RepertoirePiece } from '../../director/types';
-import { formatTime, ensembleColor, ensembleDisplayName, findPartForInstrument, CONCERT_COLOR, eventPieceMovements } from '../../director/utils';
+import { formatTime, keepTimes, ensembleColor, ensembleDisplayName, findPartForInstrument, CONCERT_COLOR, eventPieceMovements } from '../../director/utils';
 import { t, tType, useLang } from '../../shared/i18n';
 import { fmtShortDate, formatLang } from '../../shared/dates';
 import { changeNoteBesideStatus, noteAlone } from '../../shared/changeNoteEs';
@@ -142,7 +142,7 @@ export function PubEventCard({
           {endLabel && <span className="pub-ev2-end">– {endLabel}</span>}
           {/* A personnel rehearsal has a call time and a dress too (#rehearsal-call). */}
           {(__ORG_PERSONNEL__ || e.type === 'Concert') && e.callTime && (
-            <span className="pub-ev2-call">{t('card.call')} {formatTime(e.callTime)}</span>
+            <span className="pub-ev2-call">{t('card.call')} {keepTimes(formatTime(e.callTime))}</span>
           )}
           {e.location && <span className="pub-ev2-room"><MapPin size={12} /> <LocationText room={e.location} /></span>}
         </div>
@@ -164,7 +164,7 @@ export function PubEventCard({
           : e.slot && <div className="pub-event-slot">{e.slot}</div>}
 
         {/* A personnel build shows a call's note only when it is cancelled: never what an updated call used to be (#player-no-history). */}
-        {__ORG_PERSONNEL__ && !cancelled ? null : changeNoteBesideStatus(e, formatLang()) && <div className="pub-event-change">⚠ {__ORG_PERSONNEL__ ? noteAlone(e.changeNote) : changeNoteBesideStatus(e, formatLang())}</div>}
+        {__ORG_PERSONNEL__ && !cancelled ? null : noteAlone(changeNoteBesideStatus(e, formatLang()), !cancelled) && <div className="pub-event-change">⚠ {noteAlone(changeNoteBesideStatus(e, formatLang()), !cancelled)}</div>}
 
         {/* One orchestra: its name on every titled call says nothing. */}
         {__ORG_PERSONNEL__ && Object.keys(ensembleMap).length < 2 ? null : e.title && ensembleObjs.length > 0 && (
@@ -231,7 +231,7 @@ export function PubEventCard({
                       {/* Title and composer in ONE text run: as two flex
                           items a long title and its composer wrapped into
                           two side-by-side columns. */}
-                      <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by">{'\u00a0· '}{p.composer}</span> : ''}</span>
+                      <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by">&nbsp;· {p.composer}</span> : ''}</span>
                     </Link>
                     {myPart && (
                       <a className="pub-event-mypart" {...linkAttrs(myPart.url)}>

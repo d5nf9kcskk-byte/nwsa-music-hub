@@ -7,7 +7,7 @@ import { usePublicEvents } from './hooks/usePublicEvents';
 import { useCheckinSettings } from './hooks/useCheckinSettings';
 import { PageHeader, EmptyState, SkeletonCards } from './components/PageHeader';
 import { receiptForEvent } from './checkinReceipt';
-import { addDays, ensembleDisplayName, formatTime, todayStr } from '../director/utils';
+import { addDays, ensembleDisplayName, formatTime, keepTimes, todayStr } from '../director/utils';
 import { fmtLongDate, fmtLongDateInline } from '../shared/dates';
 import { t, tType, useLang } from '../shared/i18n';
 import { clockAt } from './checkinClock';
@@ -100,7 +100,7 @@ function When({ event }: { event: CalendarEvent }) {
   return (
     <div className="pub-checkin-row-meta">
       <span>{fmtLongDate(event.date)}</span>
-      {event.startTime && <span>{formatTime(event.startTime)}</span>}
+      {event.startTime && <span>{keepTimes(formatTime(event.startTime))}</span>}
       {event.location && <span>{event.location}</span>}
     </div>
   );
