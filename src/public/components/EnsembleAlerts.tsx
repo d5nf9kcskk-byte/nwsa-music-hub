@@ -85,8 +85,8 @@ export function EnsembleAlerts({
                   {': '}
                   {e.title || e.type}
                 </strong>
-                {' · '}{fmtShortDate(e.date)}
-                {e.startTime ? ` · ${__ORG_PERSONNEL__ ? keepTimes(formatTime(e.startTime)) : formatTime(e.startTime)}` : ''}
+                {__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}{fmtShortDate(e.date)}
+                {e.startTime ? (__ORG_PERSONNEL__ ? keepTimes(` · ${formatTime(e.startTime)}`) : ` · ${formatTime(e.startTime)}`) : ''}
                 {/* AISO: no dash, and not "Cancelled" a second time. */}
                 {__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus(e, formatLang()) ? (__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : ` — ${changeNoteBesideStatus(e, formatLang())}`) : ''}
               </span>

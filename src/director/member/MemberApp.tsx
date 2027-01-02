@@ -1184,7 +1184,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
           {state !== 'parts' ? <span className="dir-line-tag">{PIECE_MARK[state]}</span>
             : <>
               {top.isNew ? <><span style={pill}>{top.updated}</span>{topOpened && <span style={ownLine}>{topOpened}</span>}</>
-                : (top.updated || topOpened) && <span>{[top.updated, topOpened].filter(Boolean).join(' · ')}</span>}
+                : (top.updated || topOpened) && <span>{[top.updated, topOpened].filter(Boolean).join('\u00a0· ')}</span>}
               {tick && kept.every(k => k === 'saved') && <span className="dir-line-tag" title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span>}
             </>}
         </span>
@@ -1436,7 +1436,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
             {/* The orchestra's name, small, once the page knows who this is. */}
             {name ? <div className="dir-header-sub dir-member-org"><span className="dir-member-org-full">{ORG.brandName}</span><span className="dir-member-org-short">{ORG.orgShortName}</span></div> : null}
             <h1 className="dir-header-title">{name || ORG.appName}</h1>
-            <div className="dir-header-sub">{[person?.concertmaster ? 'Concertmaster' : '', person ? chairLine(person) : ''].filter(Boolean).join(' · ') || (name ? '' : ORG.orgShortName)}</div>
+            <div className="dir-header-sub">{keepTimes([person?.concertmaster ? 'Concertmaster' : '', person ? chairLine(person) : ''].filter(Boolean).join(' · ')) || (name ? '' : ORG.orgShortName)}</div>
           </div>
         </div>
         <div className="dir-member-header-acts">
@@ -1541,7 +1541,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
                 <div key={e.id} className="dir-member-row" role="note">
                   <div>
                     <div className="dir-member-row-title"><s>{e.title || e.type}</s><CallMarks e={e} /></div>
-                    <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? ` · ${keepTimes(callTimes(e))}` : ''}</div>
+                    <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? keepTimes(` · ${callTimes(e)}`) : ''}</div>
                   </div>
                 </div>
               ))}
@@ -1555,7 +1555,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
                     {/* "December 19" stays together: at Largest the day wrapped to "19" alone. */}
                     <span style={{ display: 'block' }}>{dayLabel(rehearsal.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
                     {callTimes(rehearsal).split(' · ').filter(Boolean).map((t, i, all) => (
-                      <Fragment key={t}>{i ? ' · ' : ''}<span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
+                      <Fragment key={t}>{i ? '\u00a0· ' : ''}<span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
                     ))}
                   </p>
                   {/* Excused first: a player who is not coming need not read on. */}
@@ -1614,7 +1614,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
                     <li key={e.id} className="dir-member-row">
                       <Link className="dir-member-after" to={`/event/${e.id}`}>
                         <span className="dir-member-row-title">{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
-                        <span style={muted}>{[shortDay(e.date), keepTimes(callTimes(e)), e.location].filter(Boolean).join(' · ')}</span>
+                        <span style={muted}>{keepTimes([shortDay(e.date), callTimes(e), e.location].filter(Boolean).join(' · '))}</span>
                       </Link>
                       {timeOffBit(e)}
                     </li>

@@ -112,6 +112,7 @@ const DEEP = AISO ? [
   // The contract form, the player's full form, and a contract not yet sent.
   [P, '.pm-row-btn', 't:Pay', 't:New contract'],
   [P, '.pm-row-btn', 't:More details'],
+  [P, 's:Whole roster', 't:Feldstein, Micah', 't:More details', 't:Delete person'],
   [P, `${ST}[aria-label^="Contract: Not sent"]`],
   [P, `${ST}[aria-label^="Contract: Not sent"]`, 't:Pay', '.dir-pers-contract-open'],
   [P, 'input.tick'],
@@ -137,10 +138,15 @@ const DEEP = AISO ? [
   ['/director/schedule', 't:More', 't:Quick Add'],
   ['/director/roll', 't:Other dates'],
   ['/director/history?role=owner', '?t:Filter'],
+  ['/director/directors?role=owner', 't:Edit renata'],
+  ['/director/directors?role=owner', 't:Edit theodora'],
+  ['/director/directors?role=owner', 't:Remove'],
+  ['/director/directors?role=owner', 't:Add an admin'],
   // The musicians' page as the office opens it: its two lists, and what it opens.
   ['/director?role=owner', 't:Player view'],
   ['/director?role=owner', 't:Player view', 's:By instrument, score order'],
   ['/director/concerts', '.dir-open-title'],
+  ['/director/repertoire', 't:Edit', 't:Delete'],
   ['/director/documents', 't:New'],
   ['/director/announcements', 't:New'],
   ['/director/signups', 't:New'],
@@ -221,19 +227,27 @@ function measure(previews, wide) {
   // One lies over the other on purpose: from either up to what holds both, there is a layer (a drawer, a bar that sticks).
   const layered = (a, b) => [[a, b], [b, a]].some(([x, y]) => { for (let e = x; e && !e.contains(y); e = e.parentElement) { const s = getComputedStyle(e); if (/fixed|sticky|absolute/.test(s.position) || (s.position === 'relative' && s.zIndex !== 'auto')) return true; } return false; });
   const spans = [], range0 = document.createRange(), seenCut = new Set();
+  // The box a word's line belongs to, and the word before it in that box.
+  const blockOf = el => { let b = el; while (getComputedStyle(b).display === 'inline' && b.parentElement) b = b.parentElement; return b; };
+  let before = null;
   const words0 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = words0.nextNode());) {
     const el = n.parentElement;
     if (!n.data.trim() || el.closest(SKIP) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const size = parseFloat(getComputedStyle(el).fontSize), h = held(el);
     if (size < 2 || h.gone) continue;
-    let cut = 0, off = 0, side = 0, split = '';
+    let cut = 0, half = 0, off = 0, side = 0, split = '', dot = '';
+    const block = blockOf(el);
     for (const m of n.data.matchAll(/[^\s]+/g)) {
       range0.setStart(n, m.index); range0.setEnd(n, m.index + m[0].length);
       const rects = [...range0.getClientRects()].filter(q => q.width > 0.5);
+      // The dot between two facts ends a line (keepTimes), and never starts one.
+      if (m[0][0] === '·' && rects[0] && before?.block === block && rects[0].top > before.bottom - 3) dot = n.data.slice(m.index);
+      if (rects.length) before = { block, bottom: rects.at(-1).bottom };
       for (const q of rects) {
         if (q.right < -500) continue; // parked far off the screen: the print sheets
         const t = q.top + Math.max(0, (q.height - size) / 2), b = t + Math.min(q.height, size);
+        if (b - h.b > 2 && h.b - t > 2) half = Math.max(half, h.b - t);
         cut = Math.max(cut, h.l - q.left - 1.5, q.right - h.r - 1.5, (h.t - t) - size * 0.25, (b - h.b) - size * 0.25);
         if (!h.scrollX) off = Math.max(off, q.right - wide, -q.left);
         else if (h.scrollX.clientHeight > innerHeight * 0.6 && h.scrollX.clientWidth > wide * 0.5) side = Math.max(side, h.scrollX.scrollWidth - h.scrollX.clientWidth);
@@ -256,6 +270,8 @@ function measure(previews, wide) {
       }
     }
     if (cut > 0 && !(previews && el.closest(previews))) { const key = el; if (!seenCut.has(key)) { seenCut.add(key); named(el, 'cut', n.data, `${px(cut)} hidden`); } }
+    if (half && previews && el.closest(previews)) named(el, 'half a line', n.data, `${px(half)} of it in sight`);
+    if (dot) named(el, 'dot', dot, 'a line starts with the dot');
     if (off > 1.5) named(el, 'past edge', n.data, `${px(off)} off the screen`);
     if (side > 1 && !h.scrollX.matches('.gb-scroll')) { // the gradebook is a sheet of columns: it scrolls on purpose
       const end = h.scrollX.getBoundingClientRect().right + 1, wider = [...h.scrollX.querySelectorAll('*')].filter(e => !e.closest('svg, [aria-hidden="true"]') && e.checkVisibility() && e.getBoundingClientRect().right + h.scrollX.scrollLeft > end).at(-1);
@@ -320,7 +336,8 @@ function measure(previews, wide) {
     if (clip && /(hidden|clip)/.test(clip.s.overflowX)) { const c = clip.e.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1) add('past edge', `${px(Math.max(r.right - c.right, c.left - r.left))} past its row`); }
     else if (clip && r.width > clip.e.clientWidth + 1) add('past edge', `${px(r.width - clip.e.clientWidth)} wider than the box it scrolls in`);
     else if (!clip && (r.right > wide + 1 || r.left < -1)) add('past edge', `${px(Math.max(r.right - wide, -r.left))} off the screen`);
-    else if (tag === 'BUTTON' && !/absolute|fixed/.test(s.position)) { const c = el.parentElement.getBoundingClientRect(); if (c.width > 0 && r.right > c.right + 1 && !/(auto|scroll)/.test(getComputedStyle(el.parentElement).overflowX)) add('past edge', `${px(r.right - c.right)} wider than its place`); }
+    // A margin below 0 is a text link's touch area, over the edge on purpose.
+    else if (tag === 'BUTTON' && !/absolute|fixed/.test(s.position)) { const c = el.parentElement.getBoundingClientRect(), over = r.right + Math.min(0, parseFloat(s.marginRight) || 0) - c.right; if (c.width > 0 && over > 1 && !/(auto|scroll)/.test(getComputedStyle(el.parentElement).overflowX)) add('past edge', `${px(over)} wider than its place`); }
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let worst = null, cornerWorst = null, pastWorst = 0;
     const range = document.createRange();
@@ -506,16 +523,21 @@ async function selfTest() {
     ['off the screen', 'past edge', '<p style="white-space:nowrap">A long line that says where to park and when to load in, with no place to turn</p>'],
     ['words on words', 'overlap', '<div style="position:relative;height:30px"><div>Downbeat 7:30 PM</div><div style="margin-top:-14px">Rehearsal Hall</div></div>'],
     ['a name under a button', 'overlap', '<div style="display:flex;width:200px"><div style="flex:1;min-width:0;width:0">Villavicencio</div><button style="flex:none;width:150px;border:1px solid;background:#fff;padding:8px 40px">Edit</button></div>'],
+    ['a shortened post cut through a line', 'half a line', '<div style="max-height:50px;overflow:hidden;line-height:20px;width:120px">One line, and two, and three, and a fourth one</div><button class="clamped-text-toggle">Read more</button>'],
+    ['good: cut between two lines', null, '<div style="max-height:40px;overflow:hidden;line-height:20px;width:120px">One line, and two, and three, and a fourth one</div><button class="clamped-text-toggle">Read more</button>'],
+    ['a line that starts with a dot', 'dot', '<div style="width:58px">Principal<span> · Flute</span></div>'],
+    ['good: a line that ends with one', null, '<div style="width:66px">Principal<span>\u00a0· Flute</span></div>'],
     ['a field shorter than its value', 'cut', '<input style="width:80px" value="amaranthine.okwuosa@example.org">'],
     ['an address split inside a word', 'broken', '<div style="width:110px;overflow-wrap:anywhere">amaranthine.okwuosa@example.org</div>'],
     ['good: an address that turns after a dot', null, '<div style="width:110px;overflow-wrap:anywhere">amaranthine.<wbr>okwuosa@<wbr>example.<wbr>org</div>'],
     ['a fold that is shut', null, '<div style="height:0;overflow:hidden"><p>Shut, so nothing here is cut</p></div>'],
+    ['good: a link whose touch area goes past its place', null, '<div style="width:max-content">Google account <button style="background:none;border:0;padding:8px 6px;margin:-8px -6px;font:inherit">Reset</button></div>'],
     ['good: a name that wraps', null, '<div style="width:120px">Villanueva-Castellanos, Rafael</div>'],
     ['good', null, '<button style="padding:10px 16px;border:1px solid;border-radius:999px">Signed by both</button>'],
   ];
   let failed = 0;
   for (const [label, kind, html] of bad) {
-    await t.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(`<meta name="viewport" content="width=device-width"><body style="margin:20px;font:14px sans-serif">${html}`)}` });
+    await t.send('Page.navigate', { url: `data:text/html;charset=utf-8,${encodeURIComponent(`<meta name="viewport" content="width=device-width"><body style="margin:20px;font:14px sans-serif">${html}`)}` });
     await sleep(200);
     const got = [...new Set((await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, 375)`)).map(f => f.kind))];
     const ok = kind ? got.includes(kind) : got.length === 0;
@@ -577,7 +599,8 @@ async function sweep() {
     for (const w of ws) {
       await t.size(w);
       await sleep(ws.length > 1 ? 180 : 60);
-      const faults = await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, ${w})`);
+      // With --text the boxes keep their size, a shortened post's too, so a cut through its line says nothing there.
+      const faults = (await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, ${w})`)).filter(f => TEXT === 100 || f.kind !== 'half a line');
       for (const f of faults) {
         const key = `${f.kind}|${f.where}|${f.words}|${w}`;
         if (!found.has(key)) found.set(key, { screen, width: w, ...f, at });

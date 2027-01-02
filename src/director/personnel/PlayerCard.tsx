@@ -1,7 +1,7 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { NotesText } from '../../public/components/NotesText';
-import { useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ClipboardSignature, KeyRound, Mail, Pencil, Phone } from 'lucide-react';
 import type { MemberEntry } from '../hooks/useMemberEntries';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod, RepertoirePiece } from '../types';
@@ -119,6 +119,8 @@ export interface PlayerCardProps {
   usualFeeCents?: number;
   /** Their extra seats on this concert (#doubling). */
   extraSeats: DoubleSeat[];
+  /** The same seats once a principal has taken chair 1, as the list shows them. */
+  movedSeats: DoubleSeat[];
   onAddSeat: (section: string) => void;
   onChangeSeat: (d: DoubleSeat, patch: { section?: string; seat?: number }) => void;
   onRemoveSeat: (d: DoubleSeat) => void;
@@ -203,9 +205,7 @@ export function PlayerCard(props: PlayerCardProps) {
   const sectionOptions = [...new Set([...props.sections, person.section ?? ''].filter(Boolean))];
   /** A chair for this concert only (#concert-chair): Section and Chair then edit it, not the roster. */
   const here = concert ? props.concertChair : undefined;
-  /** The list shows the chair they sit in once a principal takes chair 1, so the card says why its own number is another. */
-  const moved = concert && props.concertSeat != null && props.concertSeat !== (here ? here.seat : person.seat)
-    ? <p className="pc-note pc-only-here">On this concert they sit in chair {props.concertSeat}, because a principal takes chair 1.</p> : null;
+  const moved = concert ? <Moved from={here ? here.seat : person.seat} to={props.concertSeat} where="On this concert" /> : null;
   const { first, last } = parseName(person.name);
   /** Program pieces that give them no part on this concert (a book they only bow is not one, #concertmaster). */
   const unheld = props.program.filter(p => !props.parts.some(x => x.pieceId === p.id && !x.bowing));
@@ -226,7 +226,7 @@ export function PlayerCard(props: PlayerCardProps) {
               </div>
               {here && <p className="pc-note pc-only-here">Their usual chair is <b>{person.section || 'no section'}{person.seat != null ? `, chair ${person.seat}` : ''}</b>.</p>}
               {moved}
-              {concert && contract && props.extraSeats.map(d => <Fact key={d.n} label="Also plays in">{d.section}{d.seat != null ? `, chair ${d.seat}` : ''}</Fact>)}
+              {concert && contract && props.extraSeats.map(d => <Fragment key={d.n}><Fact label="Also plays in">{d.section}{d.seat != null ? `, chair ${d.seat}` : ''}</Fact><MovedSeat {...props} d={d} /></Fragment>)}
             </> : <>
             <div className="pc-names">
               <AutoField label="First name" className="pc-name" value={first}
@@ -292,12 +292,12 @@ export function PlayerCard(props: PlayerCardProps) {
                   : <>
                     {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet.{edits ? ' Mark it as sent first.' : ''}</p>}
                     {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · chair ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (${person.seat != null ? `chair ${person.seat}` : 'no chair'} on the roster; a chair for this concert or a principal mark moves it)` : ''}.{edits ? ' Change the section or chair above, and this list and the player’s own page change with it.' : ''}</p>}
-                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> ({person.concertmaster === true && isStringBook(p) ? 'for bowing, as concertmaster' : 'to mark for the section, as principal'})</small> : null}</li>)}</ul>
+                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b>&nbsp;· {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> ({person.concertmaster === true && isStringBook(p) ? 'for bowing, as concertmaster' : 'to mark for the section, as principal'})</small> : null}</li>)}</ul>
                   </>}
                 {/* The rest of the program, as their page shows it (pieceState): nothing posted yet, or nothing for their chair. */}
                 {unheld.length > 0 && <>
                   <p className="pc-note">No part for them on {unheld.length === 1 ? 'this piece' : 'these pieces'} of the program. Their page says so too.</p>
-                  <ul className="pc-list">{unheld.map(p => <li key={p.id}><b>{p.title}</b> · {pieceState(p, 0) === 'unposted' ? 'no parts posted yet' : `parts are posted, none for their chair.${edits ? ' If they play it, give them one under Parts.' : ''}`}</li>)}</ul>
+                  <ul className="pc-list">{unheld.map(p => <li key={p.id}><b>{p.title}</b>&nbsp;· {pieceState(p, 0) === 'unposted' ? 'no parts posted yet' : `parts are posted, none for their chair.${edits ? ' If they play it, give them one under Parts.' : ''}`}</li>)}</ul>
                 </>}
               </>
           )}
@@ -309,6 +309,12 @@ export function PlayerCard(props: PlayerCardProps) {
   );
 }
 
+/** The list shows the chair they sit in once a principal takes chair 1, so the card says why its own number is another. */
+const Moved = ({ from, to, where }: { from?: number; to?: number; where: string }) => (to != null && to !== from
+  ? <p className="pc-note pc-only-here">{where} they sit in chair {to}, because a principal takes chair 1.</p> : null);
+const MovedSeat = ({ d, movedSeats }: PlayerCardProps & { d: DoubleSeat }) =>
+  <Moved from={d.seat} to={movedSeats.find(x => x.n === d.n)?.seat} where={`In ${d.section} on this concert`} />;
+
 /** "Also plays in": a second (or third) seat on this concert, in another
  *  section (#doubling). Each counts in that section's chairs; the doubling fee
  *  is on the Pay tab. */
@@ -318,8 +324,8 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
   const free = props.sectionOptions.filter(s => !taken.has(s));
   return (
     <div className="pc-seats">
-      {extraSeats.map(d => (
-        <div key={d.n} className="pc-where">
+      {extraSeats.map(d => (<Fragment key={d.n}>
+        <div className="pc-where">
           <label className="pc-field">
             <span className="pc-field-label">Also plays in</span>
             <Pick className="dir-select" value={d.section} onChange={e => props.onChangeSeat(d, { section: e.target.value })}>
@@ -331,7 +337,8 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
             onSave={v => props.onChangeSeat(d, { seat: v ? Number(v) : undefined })} />
           <button className="dir-tool-btn" onClick={() => props.onRemoveSeat(d)} aria-label={`Take ${displayName(person.name)} out of ${d.section}`} title={`Out of ${d.section}`}>×</button>
         </div>
-      ))}
+        <MovedSeat {...props} d={d} />
+      </Fragment>))}
       {free.length > 0 && (
         <label className="pc-field">
           <span className="pc-field-label">{extraSeats.length ? 'And also plays in' : 'Also plays in (doubling)'}</span>
@@ -543,7 +550,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
               <span className="pc-field-label">Fee for this concert</span>
               <b>
                 {formatCents(contract.baseRateCents)}{basisSuffix(contract.baseRateBasis)}
-                {contract.baseRateQuantity != null && ` × ${contract.baseRateQuantity}`}
+                {contract.baseRateQuantity != null && `\u00a0×\u00a0${contract.baseRateQuantity}`}
                 {contract.baseRateBasis !== 'flat' && contract.baseRateQuantity != null && ` = ${formatCents(contract.baseRateCents * contract.baseRateQuantity)}`}
               </b>
               {edits && <span className="pc-note">{editable ? 'Change a per-service rate in the contract.' : 'A signed contract cannot be edited. To change it, void it and send a new one.'}</span>}
@@ -560,7 +567,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
               onSave={v => props.onCartage(parseCentsInput(v)!)} />
           )}
           {(contract.lineItems ?? []).filter(li => !editable || !(li.type === 'Doubling' && props.extraSeats.some(d => li.id === `double-${d.n}`)) && !(li.type === 'Cartage' && cartageIsOneAmount(contract.lineItems))).map(li => (
-            <div key={li.id} className="pc-note">Extra: {li.type}{li.label ? ` (${li.label})` : ''}: {formatCents(li.amountCents)}{basisSuffix(li.basis)}{li.quantity != null ? ` × ${li.quantity}` : ''}</div>
+            <div key={li.id} className="pc-note">Extra: {li.type}{li.label ? ` (${li.label})` : ''}: {formatCents(li.amountCents)}{basisSuffix(li.basis)}{li.quantity != null ? `\u00a0×\u00a0${li.quantity}` : ''}</div>
           ))}
           {total != null && (contract.lineItems ?? []).length > 0 && <b>Total {formatCents(total)}</b>}
           <div className="pc-paid">
@@ -579,7 +586,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           {noPaymentNote(contract) && <p className="pc-note">{noPaymentNote(contract, edits)}</p>}
           {mine.map(p => (
             <div key={p.id} className="pc-row pc-payment">
-              <span>{formatCents(p.amountCents)} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })} · {PAY_METHOD_LABEL[p.method]}</span>
+              <span>{formatCents(p.amountCents)}&nbsp;· {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}&nbsp;· {PAY_METHOD_LABEL[p.method]}</span>
               {!edits ? null : removingPay !== p.id ? <button className="dir-tool-btn" onClick={() => setRemovingPay(p.id)}>Remove</button> : (
                 <>
                   <span className="pc-note">{removePaymentQuestion(p.amountCents, formatDate(p.paidOn, { month: 'long', day: 'numeric' }), displayName(props.person.name))}</span>
@@ -615,7 +622,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           <button key={c.id} className="dir-pers-contract dir-pers-contract-open" onClick={() => props.onOpenContract(c)}>
             <div className="dir-pers-contract-head">
               <span className={`dir-contract-pill ${c.status}`}>{contractPill(c.status)}</span>
-              <span>{c.eventIds?.length ? c.eventIds.map(id => props.eventTitle(id) ?? 'A call no longer on the calendar').join(', ') : 'Season'}{c.startDate ? ` · ${formatDate(c.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
+              <span>{c.eventIds?.length ? c.eventIds.map(id => props.eventTitle(id) ?? 'A call no longer on the calendar').join(', ') : 'Season'}{c.startDate ? `\u00a0· ${formatDate(c.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
             </div>
             {props.reachNote(c) && <span className="pc-field-err">{props.reachNote(c)}</span>}
           </button>
@@ -646,7 +653,7 @@ function HistoryTab({ person, contracts, payments, signIns }: PlayerCardProps) {
   if (!rows.length) return <p className="pc-note">Nothing recorded yet.</p>;
   return (
     <ul className="pc-list pc-history">
-      {rows.map((r, i) => <li key={i}><b><EmailText>{r.what}</EmailText></b><span>{[r.who, dateOf(r.at)].filter(Boolean).join(' · ')}</span></li>)}
+      {rows.map((r, i) => <li key={i}><b><EmailText>{r.what}</EmailText></b><span>{[r.who, dateOf(r.at)].filter(Boolean).join('\u00a0· ')}</span></li>)}
     </ul>
   );
 }

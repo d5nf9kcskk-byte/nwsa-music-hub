@@ -806,6 +806,12 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
 check(/onClick=\{reload\}>Try again<\/button>/.test(app) && /window\.addEventListener\('online', reload\)/.test(app), 'a failed load has Try again, and reloads when back online');
 check(!/#b91c1c|#b45309/.test(app), 'the page\'s error and warning colours are tokens with a dark value (member.css)');
 check(/<ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{rehearsal\.notes\} \/>/.test(app), 'the rehearsal\'s notes are written through NotesText (links, lists), two lines then More');
+{
+  const [part, look] = ['../../shared/ClampedText.tsx', '../../shared/personnelLook.css'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8'));
+  check(/clamp \? `\$\{className\} clamped` : className/.test(part) && /new ResizeObserver\(measure\)/.test(part) && look.includes('.clamped .rt { line-height: 1.55em; }')
+    && look.includes('.clamped .rt > * { line-height: inherit; margin-block: 0; padding-block: 0; }') && look.includes('.clamped .rt-blank { display: none; }'),
+    'a shortened post or note is cut between two lines: one line height, no typed blank line, asked again when the phone turns');
+}
 check(/if \(!uid \|\| !window\.confirm\([^)]*\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
 check(/<h1 className="dir-header-title">/.test(app), 'the player\'s name is the page\'s h1');
 check(!app.includes('{!view ? null') && /\{!view \|\| previewLoading \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone (in Player view, on the contracts)');
@@ -2283,7 +2289,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /What do you need\? \(required\)/.test(reqSrc), 'the app issue\'s extra questions are optional; Something else needs its box');
   check(/const nowHere = \(\) => \{ const c = orgClock\(ORG\.timezone\);/.test(reqSrc), 'when it happened starts at now, on the orchestra\'s clock');
   const office = readFileSync(new URL('../requests/MemberRequestsView.tsx', import.meta.url), 'utf8');
-  check(/\.sort\(\(a, b\) => Number\(isBlocking\(b\)\) - Number\(isBlocking\(a\)\)/.test(office) && /\{isBlocking\(r\) \? 'Stopping them · ' : ''\}/.test(office),
+  check(/\.sort\(\(a, b\) => Number\(isBlocking\(b\)\) - Number\(isBlocking\(a\)\)/.test(office) && /\{isBlocking\(r\) \? 'Stopping them\\u00a0· ' : ''\}/.test(office),
     'an app issue that stops the player is first in the office\'s list, and marked');
   check(/Which page were you on\? \(required\)/.test(reqSrc) && /What were you doing, and what do you see on the page\? \(required\)/.test(reqSrc)
     && /const ready = !!chosen && \(sick \|\| !!note\.trim\(\)\);/.test(reqSrc), 'an app issue needs the page and the words');

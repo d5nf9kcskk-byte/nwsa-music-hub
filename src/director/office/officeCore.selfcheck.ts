@@ -7,8 +7,8 @@ import { messageQuestion, chosenPlayers, inboxRows, onlyBroadcasts, type Broadca
   BODY_MAX, DAILY_MAIL_CAP, STALE_MS, SUBJECT_MAX, announcementLink, announcementMail, askedAlready, postMailId, sendQuestion, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
   lapsedWord, sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
-import { MAIL_LINE, capDay, isDocId, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
-import { mailCapDay, mailLeft } from './officeCore.ts';
+import { MAIL_LINE, capDay, isDocId, parseRequest, planRecipients, preview } from '../../../functions/src/memberMail.ts';
+import { mailCapDay, mailLeft, newestLine } from './officeCore.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
 
@@ -324,6 +324,13 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   'Delete and Archive cancel the waiting email');
   assert(form.includes('at={isScheduling ? scheduledPreview : undefined} postId={announcement?.id} postAt={announcement?.publishAt}'),
     'the box is told when the post goes up and which saved post it is');
+}
+
+// A conversation's newest line is kept to 140 letters: one that was cut ends between two words, and says there is more.
+{
+  const long = preview('Could you tell me which door is open before the dress rehearsal, and whether the harp can come in through the loading dock at half past five, or later?');
+  assert(long.length === 140 && /^Could you .*\S…$/.test(newestLine(long)) && long.startsWith(newestLine(long).slice(0, -1)) && long[newestLine(long).length - 1] === ' ', `a cut line ends at a whole word and "…": ${newestLine(long)}`);
+  assert(newestLine('Thank you.') === 'Thank you.', 'a short one is as it was written');
 }
 
 // Nobody is emailed without a tick (#email-opt-in): every box starts off, a

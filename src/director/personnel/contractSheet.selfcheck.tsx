@@ -481,15 +481,19 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
 // section and chair are named, not edited ──
 {
   const noop = () => {};
-  const card = (concertChair?: { section: string; seat?: number }) => textOf(renderToStaticMarkup(
+  const card = (concertChair?: { section: string; seat?: number }, more: object = {}) => textOf(renderToStaticMarkup(
     <PlayerCard {...({ person: { id: 'p1', name: 'Chen, Grace', section: 'Flute', seat: 1, status: 'Contracted' }, contact: null, paperCalls: [], signIns: [], office: true,
       concert: { id: 'e1', date: '2027-01-03', title: 'Winter' }, contract: null, contracts: [], payments: [], extraSeats: [], parts: [], program: [], principalOf: [], sections: ['Flute', 'Piccolo'],
-      partChanges: 0, eventTitle: () => undefined, reachNote: () => null, concertChair, onUsualChair: noop, onConcertChair: noop, onClose: noop } as unknown as PlayerCardProps)} />));
+      partChanges: 0, eventTitle: () => undefined, reachNote: () => null, concertChair, onUsualChair: noop, onConcertChair: noop, onClose: noop, ...more } as unknown as PlayerCardProps)} />));
   const here = card({ section: 'Piccolo', seat: 2 });
   assert(/Section on this concert/.test(here) && /Chair on this concert/.test(here) && /These two change this concert only\. Their usual chair stays Flute, chair 1 ?\./.test(here),
     `with a concert chair the fields say they change this concert, and name the usual chair: ${here.slice(0, 300)}`);
   const usual = card();
   assert(!/on this concert|change this concert only/.test(usual) && /Section/.test(usual), 'without one they are the roster\'s Section and Chair');
+  // Principal of a section they only double in: the list seats them in chair 1, and the card's own number is another.
+  const doubling = (seat: number) => card(undefined, { edits: false, contract: { ...BASE, status: 'Signed' }, extraSeats: [{ personnelId: 'p1', n: 2, section: 'Oboe', seat: 2 }], movedSeats: [{ personnelId: 'p1', n: 2, section: 'Oboe', seat }] });
+  assert(/In Oboe on this concert they sit in chair 1, because a principal takes chair 1\./.test(doubling(1)), `an extra chair a principal moves says so: ${doubling(1).slice(0, 400)}`);
+  assert(!/they sit in chair/.test(doubling(2)), 'and says nothing when it is the same chair');
   const src = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
   assert(/onChange=\{e => \(here \? props\.onConcertChair\(\{ section: e\.target\.value \}\) : props\.onSection\(e\.target\.value\)\)\}/.test(src)
     && /onSave=\{v => \(here \? props\.onConcertChair\(\{ seat: v \? Number\(v\) : undefined \}\) : props\.onPerson\(\{ seat: v \? Number\(v\) : undefined \}\)\)\}/.test(src),

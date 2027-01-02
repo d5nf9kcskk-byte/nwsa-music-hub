@@ -63,6 +63,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Take Roll shows the calls around today. Other dates opens the rest.',
       'Player view: pick the player and the order from two lists. Back closes it.',
       'A form asks before it throws away what you typed, and Back closes what is open.',
+      'History names a posted part, and no longer lists what the Hub did by itself.',
     ],
   }, {
     id: '2027-01-02-hub-check-players',
@@ -204,7 +205,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-31',
     bullets: [
-      'Tuner, Settings, Transposition now lists instruments by key and name, such as A · clarinet or F · horn.',
+      'Tuner, Settings, Transposition now lists instruments by key and name, such as A\u00a0·\u00a0clarinet or F\u00a0·\u00a0horn.',
     ],
   }] : []),
   // A recording and a take are renamed and deleted in their own card (#reader-no-popups). Personnel orgs only.
