@@ -1,5 +1,6 @@
 import { LineBox } from '../../shared/LineBox';
 import { Pick } from '../../shared/Pick';
+import { EmailText } from '../../shared/EmailText';
 import './personnel.css';
 import { lazy, Suspense, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
@@ -1170,7 +1171,7 @@ function SheetLink({ link, onLink, shown, onShow, onClose }: {
       <ol className="pc-note pm-sheet-steps">
         <li>
           In Google Sheets, share the sheet as an Editor with {shareWith ? (
-            <><code className="pm-sheet-addr">{shareWith}</code> <button type="button" className="dir-tool-btn" onClick={copyShareWith}>{copied ? 'Copied' : 'Copy'}</button></>
+            <><code className="pm-sheet-addr"><EmailText>{shareWith}</EmailText></code> <button type="button" className="dir-tool-btn" onClick={copyShareWith}>{copied ? 'Copied' : 'Copy'}</button></>
           ) : "the Hub's Google account"}
         </li>
         <li>Open the concert's tab and copy the web address from the top of the browser.</li>

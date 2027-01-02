@@ -25,6 +25,31 @@ row in the piece's recordings (#reader-recordings).
 - **Pushed off the side it pauses; pulled back it goes on** if it was playing
   (Grant chose this). Pushed is decided by where it is let go (`PUSHED`),
   never by speed: a hard throw at a corner lands in the corner (`landing()`).
+- **Any size from 222 to all the width there is, and then the large one** (#reader-tube-size; Grant, 2027-01-01: "a very, very small
+  size so we can stay out of the way, or pinch and zoom in so that it can get bigger"). Every width is the WHOLE
+  window's; `highOf` gives the video's height and is the one place that holds it to 200. 222 is 200 and the edge, and it cannot
+  go lower. Never a CSS `scale` or `zoom` to get under it: YouTube counts what is seen.
+  - **An iPad gives a whole pinch to the page under its FIRST finger** (measured in the Simulator, iOS 27.2). Begun on the picture it is
+    YouTube's and nothing of it is heard here, and no layer may be laid over the picture to hear it. Begun on the strip or the
+    gold edge, both fingers come here, wherever the second is. So the edge stays, toward the middle of the page, 20 points wide,
+    and the pinch begins there or on the strip.
+  - **A finger on the page just before the one on the window** (120 ms, 100 points) joins it: `setPointerCapture`
+    takes it from the page, whose `end` drops a finger's line or turn at a lost hold. The page strip and the piano hear no such thing: they are told it was cancelled. Two in one and the same instant come as one on each, in
+    either order (Chrome hides a break there: only the iPad Simulator showed it). With one on the picture in that instant the iPad may give both to YouTube. Two fingers on the page are the page's. A new first finger clears what was heard before.
+  - **The next finger on the page is heard on `window`, never by a layer over the page**: with one, a hand that rested on the window took the
+    Pencil's lines, and nothing said so. While a Pencil writes, and `PALM_MS` after, no finger moves, sizes or presses anything
+    (`writes`), and what one had begun is let go (`wrote`) and counted no more, also where the Pencil is on the window: a new handle asks the same,
+    after `preventDefault()`, or a palm gives it the keys and a pedal sizes the window. A third finger is never put in `fingers`: its lift
+    would not be heard, and every touch after it would be the window's.
+  - **One width is kept, the one asked for** (`size`, `hub.partReader.tube`, this device only). What is drawn (`room.wide`) is
+    the widest up to it with a free corner (`widest`), so a menu or a turn makes it smaller for a while and it comes back. Never
+    write `room.wide` back into `size` but from a hand, a key or the button, and asked for larger it never ends smaller than it was
+    (`asks`). The large one's height is kept the same way (`asksTall`): a lower screen draws it shorter and keeps what was asked. 0 is never set, and only the handle, its keys or a pinch sets it: until then it goes with the page's width (`fullTall`).
+    What went wrong, said above the video, is measured at each width tried (`more`): at today's, the window went to and fro without end.
+  - **Nothing is laid out under a hand** that moves it, has the gold edge, or pinches (`lay()` leaves at once): the page under a large one moves at the lift. (Its handle moves the page as it is pulled.) So every such lift ends in `layNow` (in `rest`, before it slides), or what opened meanwhile lies under the video.
+  - The narrowest strip holds the grip, YouTube's mark, Larger and Close, 44 points each at least. While something was just said, its
+    button stands there in place of the mark and Larger.
+  - After a change here: `node scripts/reader-sounds.browser-check.mjs --only sizes`, and two fingers in the iPad Simulator.
 - **The frame is never moved in the page tree.** Moved, a frame loads again
   and stops. Another video goes into the same frame.
 - **The way to YouTube is a real link, never `window.open`** (#tube-link). In
@@ -47,8 +72,10 @@ row in the piece's recordings (#reader-recordings).
   or something plays unseen. After concert mode it waits for a tap.
 - **One thing sounds at a time** (`soundsNow` in `takePlayer.ts`): the window
   takes its turn there, also when YouTube's own button starts it, and stops
-  when the microphone opens. A video found by search has no player bar, so
-  nothing else would stop it.
+  when the microphone opens.
+- **A video found by search has the player bar too** (#reader-found-video): `found` hands it to `ReaderSounds`, which
+  opens it with nothing awaited before `play()`, since this is still the tap. Adding it comes after, as before. It is known
+  there by the video (`isIt`), so the row it becomes is shown as the one that is loaded. Its title is only shown, never stored.
 - **It stands clear of what the reader has at the foot** (the foot, the page
   strip, the piano, and the floating pills where the reader is 900 points
   tall), read by class name from the reader's own children. Rename one and it
@@ -60,7 +87,8 @@ row in the piece's recordings (#reader-recordings).
   piano and its cards, notes with their buttons, and Crop, which has the whole
   screen. Its tab, when it is put away, keeps off menus too. It takes a free corner, or with none it is out of sight and paused.
   A tool's card (`data-tool`) under it is made shorter (`--tube-cap`), no
-  shorter than `CARD_LEAST`. A new thing that opens over the page is one
+  shorter than `CARD_LEAST`. Not a finished take's, which stands in the middle (#reader-rec-screen):
+  the window steps aside for that one. A new thing that opens over the page is one
   of those class names, or it is added to `lay()`.
   A note alone never keeps a video away: with no room clear of it, the
   window lies over the note. (Under the row over the marking tools on a
@@ -69,12 +97,15 @@ row in the piece's recordings (#reader-recordings).
   an iPad ends the drag part way (#reader-ink-ipad). The list of videos has
   none, so a finger scrolls it. Chrome shows neither: check in the iPad
   Simulator, where the window works though YouTube plays nothing.
+- **A sheet slides up as it opens** (#reader-search-slide; 330 ms, none with reduced motion), and goes at once. The layer is
+  `overflow: clip`, never only `hidden`: the keys go into the sheet while it is still below the screen, and that would scroll it.
 - **On a phone the list of recordings goes when a video is asked to play**
   (`clearTheWay()`): the timeline, the page strip and the list leave the window
   no corner, so it would be hidden and paused with nothing said. In the same
   tap, before `play()`, or YouTube may refuse to start. "Bring the video back"
   does the same. A phone on its side counts between its notches. A tablet keeps
-  the list.
+  the list where the window has a place, and a large one on its side has none (the list needs `CARD_LEAST`): then it goes too, also as Larger is pressed or a
+  large one is made taller (`setTall`).
 - **Put away it is never large** (`&& !away`, drawn and measured alike): the
   score beside it may go meanwhile, and a large window has no way back in.
 - **A large window's room (`onRoom`) changes only when its own size does**: not

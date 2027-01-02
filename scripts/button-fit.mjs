@@ -9,13 +9,15 @@
  *                               [--dark] [--text 130] [--names] [--long] [--json <file>] [--shots <folder> [--every]] [--jobs 6] [--dist <folder>]
  *                               [--again <a --json file>, to look again only where it found a fault]
  *                               [--part 1/4, to share the walk between four runs]
+ *                               [--notes, every error, banner, question and "saved" line drawn at once, with long words in it]
  *   node scripts/button-fit.mjs --self-test    one bad example of each kind, to see that each is caught
  *
  * Without --url it builds the site twice and serves it: with the fixtures, and with a made-up Firebase setup for the
  * sign-in screen. --dist <folder> keeps the two builds there and uses them again (remove it after a change). Without --route it walks every screen: each page, its folds, one button of each kind pressed, and the
  * deep places listed in DEEP. --text 130 draws every word at 130% in boxes of the same size. --names gives the made-up
  * people and concerts long real-world names. --long puts a much longer label into one of each kind of button.
- * A preview (cut-words.mjs) may end in "…".
+ * A preview (cut-words.mjs) may end in "…". An email address may turn only after its @ or a dot (EmailText).
+ * --notes needs a --dist folder of its own. It says at the end which messages no screen of the walk showed.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -30,11 +32,14 @@ const has = name => argv.includes(`--${name}`);
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const WIDTHS = (arg('widths') ?? '320,375,440,768,1024,1280').split(',').map(Number);
 const JOBS = Number(arg('jobs') ?? 6);
-const DARK = has('dark'), LONG = has('long'), NAMES = has('names'), TEXT = Number(arg('text') ?? 100);
+const DARK = has('dark'), LONG = has('long'), NAMES = has('names'), NOTES = has('notes'), TEXT = Number(arg('text') ?? 100);
 const ORG = arg('org') ?? 'aiso', AISO = ORG === 'aiso';
 const SHOTS = arg('shots');
 const [SHARE, SHARES] = (arg('part') ?? '1/1').split('/').map(Number);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// The sign-in screen, and an invitation's own page before and after its link (#first-sign-in).
+const SIGN_IN = AISO ? [['/director'], ['/director', 't:Set up or reset'], ['/first-sign-in.html'], ['/first-sign-in.html#setup=abcdefghijklmnopqrstuvwx&for=amara.okwuosa@example.org']] : [['/director']];
 
 const PREVIEWS = ALLOWED.flatMap(p => p.css ?? []).join(', ');
 const STAFF = ['', '/roll', '/requests', '/schedule', '/whosOut', '/ensembles', '/concerts', '/repertoire', '/documents', '/signups', '/announcements', '/messages', '/directors', '/setup'];
@@ -82,6 +87,9 @@ const DEEP = AISO ? [
   [P, 't:More'],
   [P, 't:More', 't:Take Roll'],
   [P, 't:More', 't:Add a person'],
+  [P, 't:More', 't:Add a person', 't:New instrument'],
+  // The executive director: the same screens, to read.
+  ...[['t:View'], ['t:Export'], ['t:More'], ['.pm-row-btn'], ['.pm-row-btn', 't:Parts'], ['.pm-row-btn', 't:Pay'], ['.pm-row-btn', 't:History'], [SENT], ['s:Whole roster']].map(s => ['/director?role=executive', ...s]),
   [P, 't:More', 't:Contract templates'],
   [P, 't:More', 't:Contract templates', 's:Blank'],
   [P, 't:More', 't:Google Sheet'],
@@ -231,9 +239,16 @@ function measure(previews, wide) {
         const seen = { n, el, l: Math.max(q.left, h.sl), r: Math.min(q.right, h.sr), t: Math.max(t, h.st), b: Math.min(b, h.sb), w: m[0] };
         if (seen.r - seen.l > 1 && seen.b - seen.t > 3) spans.push(seen);
       }
-      // An address or a link has no place to break; an ordinary word does not break at all.
-      if (!/:\/\/|@|www\./.test(m[0])) for (const k of m[0].matchAll(/[^\s/\-–—\u00ad\u200b]+/g)) {
+      // A link has no place to break; an address turns after its @ and its dots; an ordinary word does not break at all.
+      const mail = /\w@/.test(m[0]);
+      if (!/:\/\/|www\./.test(m[0])) for (const k of m[0].matchAll(mail ? /[^\s@.\-]+/g : /[^\s/\-–—\u00ad\u200b]+/g)) {
         if (/[@_]|\.\w+[./]|^\W*$/.test(k[0]) || k[0].length < 3) continue;
+        if (mail) { // one piece of it longer than the whole line has to turn somewhere
+          let box = el; while (box.clientWidth === 0 && box.parentElement) box = box.parentElement;
+          const s = getComputedStyle(el), b = getComputedStyle(box);
+          canvas.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+          if (canvas.measureText(k[0]).width > box.clientWidth - parseFloat(b.paddingLeft) - parseFloat(b.paddingRight) - 2) continue;
+        }
         range0.setStart(n, m.index + k.index); range0.setEnd(n, m.index + k.index + k[0].length);
         const lines = new Set([...range0.getClientRects()].filter(q => q.width > 0.5).map(q => Math.round(q.top / (size * 0.6))));
         if (lines.size > 1) split = k[0];
@@ -356,6 +371,20 @@ function longer() {
   }
 }
 
+/** --notes: every message on the page gets long words. Gives back which ones are on it. */
+function wordy() {
+  const seen = [];
+  for (const el of document.querySelectorAll('[data-note]:not(.dir-save-cue)')) { // "Saved" and "Saving" are all that one ever says
+    if (el.closest('[inert]') || !el.checkVisibility() || el.getBoundingClientRect().width < 4) continue;
+    seen.push(el.dataset.note);
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), words = 'Hernández-Montenegro de la Vega, Isabella Guadalupe: that did not reach the Hub, so nothing was changed. Check the internet, then try again.';
+    let first = null;
+    for (let n; !first && (n = walk.nextNode());) if (n.data.trim() && !n.parentElement.closest('button, a, .dir-sr, .dir-tray, .app-status-strip')) first = n;
+    if (first) first.data += ` ${words}`; else if (!el.children.length) el.append(words);
+  }
+  return seen;
+}
+
 const STEP = `(function step(want) {
   const vis = e => e.checkVisibility() && e.getBoundingClientRect().width > 0 && !e.closest('[inert]') && !e.disabled;
   let el;
@@ -474,6 +503,8 @@ async function selfTest() {
     ['words on words', 'overlap', '<div style="position:relative;height:30px"><div>Downbeat 7:30 PM</div><div style="margin-top:-14px">Rehearsal Hall</div></div>'],
     ['a name under a button', 'overlap', '<div style="display:flex;width:200px"><div style="flex:1;min-width:0;width:0">Villavicencio</div><button style="flex:none;width:150px;border:1px solid;background:#fff;padding:8px 40px">Edit</button></div>'],
     ['a field shorter than its value', 'cut', '<input style="width:80px" value="amaranthine.okwuosa@example.org">'],
+    ['an address split inside a word', 'broken', '<div style="width:110px;overflow-wrap:anywhere">amaranthine.okwuosa@example.org</div>'],
+    ['good: an address that turns after a dot', null, '<div style="width:110px;overflow-wrap:anywhere">amaranthine.<wbr>okwuosa@<wbr>example.<wbr>org</div>'],
     ['a fold that is shut', null, '<div style="height:0;overflow:hidden"><p>Shut, so nothing here is cut</p></div>'],
     ['good: a name that wraps', null, '<div style="width:120px">Villanueva-Castellanos, Rafael</div>'],
     ['good', null, '<button style="padding:10px 16px;border:1px solid;border-radius:999px">Signed by both</button>'],
@@ -497,7 +528,7 @@ async function site(env, keep) {
   const dir = keep && existsSync(join(keep, 'index.html')) ? keep : keep ?? mkdtempSync(join(tmpdir(), 'fit-site-'));
   if (!keep) temps.push(dir);
   if (!existsSync(join(dir, 'index.html'))) {
-    const p = spawn('npx', ['vite', 'build', '--outDir', dir, '--emptyOutDir', '--logLevel', 'error'], { env: { ...process.env, ...(AISO ? { VITE_ORG: 'aiso' } : {}), ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
+    const p = spawn('npx', ['vite', 'build', ...(NOTES ? ['--config', 'scripts/notes.vite.mjs'] : []), '--outDir', dir, '--emptyOutDir', '--logLevel', 'error'], { env: { ...process.env, ...(AISO ? { VITE_ORG: 'aiso' } : {}), ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
     if (await new Promise(ok => p.on('exit', ok))) throw new Error('the site did not build');
   }
   const server = createServer((q, r) => {
@@ -526,11 +557,13 @@ async function sweep() {
   const visits = [WIDTHS.filter(w => w < 768), WIDTHS.filter(w => w >= 768 && w < 1024), WIDTHS.filter(w => w >= 1024)].filter(v => v.length);
   // --again: only the places a run before this one found at fault.
   const again = arg('again') && [...new Map(JSON.parse(readFileSync(arg('again'), 'utf8')).map(f => [JSON.stringify(f.at), f.at])).values()];
-  const queue = again ? visits.flatMap(ws => again.map(a => ({ ws, base: a.label ? signIn : base, ...a, press: a.press ?? null }))) : visits.flatMap(ws => [...pages.map(p => ({ ws, base, p })), ...(signIn ? [{ ws, base: signIn, p: ['/director'], label: 'sign in' }] : [])]);
-  const found = new Map(), skipped = new Set();
+  const queue = again ? visits.flatMap(ws => again.map(a => ({ ws, base: a.label ? signIn : base, ...a, press: a.press ?? null }))) : visits.flatMap(ws => [...pages.map(p => ({ ws, base, p })), ...(signIn ? SIGN_IN.map(p => ({ ws, base: signIn, p, label: ['sign in', ...p].join(' > ') })) : [])]);
+  const found = new Map(), skipped = new Set(), shown = new Set();
   let done = 0, broke = 0, busy = 0;
   const look = async (t, ws, screen, at) => {
+    if (await t.ev(`/This page could not open|Something went wrong/.test(document.body.innerText)`)) throw new Error('the page did not open');
     await t.ev(OPEN_FOLDS);
+    if (NOTES) for (const n of await t.ev(`(${wordy})()`)) shown.add(n);
     if (LONG) await t.ev(`(${longer})()`);
     for (const w of ws) {
       await t.size(w);
@@ -599,6 +632,7 @@ async function sweep() {
   }
   if (skipped.size) console.error(`Not reached (no such button at some width):\n  ${[...skipped].join('\n  ')}`);
   console.log(`${lines.size} places do not hold their words${DARK ? ' (dark)' : ''}${LONG ? ' (with longer labels)' : ''}${NAMES ? ' (with long names)' : ''}${TEXT === 100 ? '' : ` (text at ${TEXT}%)`}`);
+  if (NOTES) console.log(`Messages shown (${shown.size}):\n  ${[...shown].sort().join('\n  ')}`);
   if (arg('json')) writeFileSync(arg('json'), JSON.stringify(list, null, 1));
   if (skipped.size || broke) console.log(`${skipped.size + broke} screens were not checked`);
   return lines.size + skipped.size + broke;

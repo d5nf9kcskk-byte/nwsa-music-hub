@@ -73,6 +73,7 @@ import { recordActivity } from '../hooks/useActivityLog';
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { playerHashTarget } from '../../shared/playerLinks';
 import { useSystemDark } from '../../public/theme';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * A player's own home (#member-sign-in, personnel orgs only): the next rehearsal,
@@ -142,7 +143,7 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
 /** `spans`: which part's copy each page is, for the day it was opened (#part-dates); `marks` has the same only once the page knows whose they are. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; set?: OnSet };
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; /** A score's: it has no row to take it from. */ composer?: string; set?: OnSet };
 /** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and their parts of it: the first is the one it opens. */
 type SetPiece = { no?: number; title: string; by?: string; composer?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
 type OnSet = { rows: SetPiece[]; at: Where };
@@ -335,7 +336,8 @@ function useMemberView(preview?: MemberView) {
     if (!res.ok || !data?.ok) throw new Error(data?.message ?? 'Not saved. Try again.');
     reload();
   }, [reload]);
-  return { view, error, ended, reload, markSigned, assignChair };
+  // The Player view's rows come in after the page opens: always the newest, never the first copy.
+  return { view: preview ?? view, error, ended, reload, markSigned, assignChair };
 }
 
 /** "Ana Ruiz" from "Ruiz, Ana" or "Ruiz,Ana" (the app's one name parser). */
@@ -367,8 +369,10 @@ function CallMarks({ e }: { e: CalendarEvent }) {
  * message read stamps (Messages is left out), no parts kept on this device,
  * and the exit button goes back to the Admin Panel without clearing anything.
  */
-export default function MemberApp({ user, signOut, preview, staff }: {
+export default function MemberApp({ user, signOut, preview, previewLoading, staff }: {
   user: User; signOut: () => void; preview?: MemberView;
+  /** Player view only: the contracts or the concert records have not answered, so nothing here is "none" yet. */
+  previewLoading?: boolean;
   /** Player view only (#one-destination): the office member's own marks (staff:<uid>, the Music Library's) and, if
    *  they write it, the Orchestra layer. A part there opens with the same tools as everywhere, and writes nothing of the player's. */
   staff?: { owner: string; seat?: LayerSeat };
@@ -406,7 +410,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const forms = useMemo(() => playerForms(allForms, today, tick), [allForms, today, tick]);
   // "No calls" and "No parts" are answers, so they wait for the calendar and
   // the library as well as memberHome; until then the skeleton shows.
-  const callsReady = !!view && !eventsLoading;
+  const callsReady = !!view && !previewLoading && !eventsLoading;
   const partsReady = callsReady && !piecesLoading;
   const [opening, setOpening] = useState('');
   // The share of the part downloaded so far, while it comes in (readPart).
@@ -717,7 +721,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   /** A score to study (#study-scores): asked of the Hub at every open and
    *  shown view only. Never kept on this device (no putPart), never noted for
    *  a resume, never handed over, so it ends with the player's call. */
-  async function openScore(part: { path: string; label: string }, pieceTitle: string, at: Where, opener?: HTMLElement) {
+  async function openScore(part: { path: string; label: string }, pieceTitle: string, at: Where, opener?: HTMLElement, composer?: string) {
     const gen = ++openGen.current;
     if (blockedParts.has(part.path)) { setPartError({ text: HIRE_BLOCKED, at }); return; }
     setPartError(null);
@@ -725,7 +729,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label} (view only) · ${thisDevice()}`);
     try {
       const bytes = await download(part.path, part.label, pieceTitle);
-      show(gen, { bytes, title: `${part.label}, ${pieceTitle}`, fileName: partFileName(pieceTitle, part.label), opener, place: { kind: 'part', path: part.path, label: part.label, pieceTitle }, viewOnly: true });
+      show(gen, { bytes, title: `${part.label}, ${pieceTitle}`, fileName: partFileName(pieceTitle, part.label), opener, place: { kind: 'part', path: part.path, label: part.label, pieceTitle }, viewOnly: true, composer });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
     } finally {
@@ -1220,7 +1224,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
               {/* The score, to read here only (#study-scores): never saved, printed or shared. */}
               {scores.map(score => (
                 <li key={score.path}>
-                  <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget); }} disabled={opening === score.path}>
+                  <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget, piece.composer); }} disabled={opening === score.path}>
                     <BookOpen aria-hidden />
                     <span className="dir-line-text">
                       <span className="dir-line-name">{opening === score.path ? openingLabel(progress) : score.label}</span>
@@ -1518,7 +1522,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             {settled && tour.intro}
             {error && (
               <div role="alert" className="dir-member-error dir-member-error-box">
-                <p>{error} {ended ? 'If that is a mistake' : 'If it keeps happening'}, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.</p>
+                <p>{error} {ended ? 'If that is a mistake' : 'If it keeps happening'}, email <a href={`mailto:${ORG.contactEmail}`}><EmailText>{ORG.contactEmail}</EmailText></a>.</p>
                 {!ended && <button className="dir-tool-btn" onClick={reload}>Try again</button>}
               </div>
             )}
@@ -1744,7 +1748,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             <div className="dir-member-group">
             <h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>
             <section aria-labelledby="m-pay">
-              {!view ? null : contracts.length === 0 ? (
+              {!view || previewLoading ? null : contracts.length === 0 ? (
                 <p style={muted}>No contract yet. The office will send it.</p>
               ) : contractOrder(contracts, events).map(c => {
                 const mine = payments.filter(p => p.contractId === c.id);
@@ -1812,7 +1816,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                     ))}
                     {acceptNote?.id === c.id && (
                       <p role="alert" className="dir-member-error" style={{ marginTop: 8 }}>
-                        {acceptNote.text} If it keeps happening, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+                        {acceptNote.text} If it keeps happening, email <a href={`mailto:${ORG.contactEmail}`}><EmailText>{ORG.contactEmail}</EmailText></a>.
                       </p>
                     )}
                     {canPrintContract(c) && (
@@ -1863,6 +1867,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             setlist={reading.set?.rows.map(({ mine, ...row }) => ({ ...row, here: isHere({ mine, ...row }), open: isOpen(mine) ? undefined : openOf(mine[0], row.title) }))}
             parts={reading.set?.rows.filter(isHere).flatMap(r => r.mine.map(p => ({ title: p.label, here: isOpen([p]), open: isOpen([p]) ? undefined : openOf(p, r.title) })))}
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
+            sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle, composer: reading.composer } : undefined}
             {...(uid && !reading.viewOnly ? { pageImages: (path: string, sha256: string, size: PageSize) => partPages(uid, path, sha256, size) } : {})}
             startPage={reading.startPage} onTurned={page => {
               if (!uid || reading.viewOnly) return;

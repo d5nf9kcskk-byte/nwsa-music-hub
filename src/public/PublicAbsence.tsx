@@ -24,6 +24,7 @@ import './components/plannedAbsence.css';
 import './checkin.css';
 import './absence.css';
 import { GrowTextarea } from '../shared/GrowTextarea';
+import { EmailText } from '../shared/EmailText';
 
 /**
  * Rehearsal Absence & Early Dismissal Report (#absence-report). A public,
@@ -186,7 +187,7 @@ export function PublicAbsence() {
       <div className="pub-page">
         <BackLink fallback="/" label={t('nav.home')} />
         <div className="pub-card pub-muted">
-          {t('abs.unpublished', { email: ORG.contactEmail })}
+          <EmailText>{t('abs.unpublished', { email: ORG.contactEmail })}</EmailText>
         </div>
       </div>
     );
@@ -265,7 +266,7 @@ export function PublicAbsence() {
                 </button>
               ))}
               {folded && matches.length === 0 && (
-                <div className="pub-muted">{t('abs.noMatch', { email: ORG.contactEmail })}</div>
+                <div className="pub-muted"><EmailText>{t('abs.noMatch', { email: ORG.contactEmail })}</EmailText></div>
               )}
             </div>
           </>
@@ -393,7 +394,7 @@ export function PublicAbsence() {
               maxLength={500} value={notes} onChange={e => setNotes(e.target.value)} />
           </div>
 
-          {error && <div className="pub-absence-error">⚠ {error}</div>}
+          {error && <div className="pub-absence-error">⚠ <EmailText>{error}</EmailText></div>}
 
           <button className="pub-signup-send" disabled={!valid || state === 'saving'} onClick={submit}>
             {state === 'saving' ? t('vid.sending') : t('abs.send')}

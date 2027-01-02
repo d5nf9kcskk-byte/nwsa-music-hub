@@ -41,6 +41,7 @@ import type { PdfMark } from '../shared/pdfStamp';
 import './signup.css';
 import { linkAttrs } from '../shared/richTextParse';
 import { GrowTextarea } from '../shared/GrowTextarea';
+import { EmailText } from '../shared/EmailText';
 
 /**
  * The student side of a sign-up (#signups): "I want to do this — here's my
@@ -458,7 +459,7 @@ export function PublicSignup() {
               ? t('su.closed.after', { date: fmtLongDateInline(form.deadline) })
               : t('su.closed.byDirector')}
             {' '}{t('su.closed.emailPre')}{' '}
-            <a href={`mailto:${ORG.contactEmail}?subject=${encodeURIComponent(form.title)}`}>{ORG.contactEmail}</a>.
+            <a href={`mailto:${ORG.contactEmail}?subject=${encodeURIComponent(form.title)}`}><EmailText>{ORG.contactEmail}</EmailText></a>.
           </p>
         </div>
       ) : !openMode && !PUBLIC_STUDENT_INFO ? (

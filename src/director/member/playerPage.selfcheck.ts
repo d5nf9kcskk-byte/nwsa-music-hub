@@ -736,7 +736,13 @@ check(app.split('PART_NO_SIGNAL').length === 4, 'the connection wording is used 
 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and
 // the library, not only memberHome ──
-check(/const callsReady = !!view && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
+check(/const callsReady = !!view && !previewLoading && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
+{ // Player view: the roster and the contracts pick the player, the other lists answer before the page says "none", and what comes in later shows.
+  const office = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8'), concerts = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
+  check(/const picking = rosterLoading \|\| contractsLoading;\s*const id = picking \? '' :/.test(office) && /previewLoading=\{concertsLoading \|\| contactsLoading \|\| paymentsLoading \|\| marksLoading\}/.test(office) && /return \{ view: preview \?\? view, /.test(app)
+    && /gate !== 'blocked' && !settled/.test(concerts) && /\(\) => setSettled\(true\)\)/.test(concerts),
+  'Player view never says "none" while a list it reads is loading, and a blocked or failed load ends the wait');
+}
 check(/\{!callsReady \? null : !rehearsal \?/.test(app) && /\{callsReady && ahead\.map/.test(app), 'the Next rehearsal says nothing until the calls are known');
 check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says nothing until the parts are known');
 check(/<main className="dir-member-main">\s*(?:\{\/\*[^]*?\*\/\}\s*)?\{!settled && !error && \(?\s*<div id="m-next" className="dir-member-skel"/.test(app) && /const settled = callsReady && !postsLoading;/.test(app)
@@ -796,7 +802,7 @@ check(!/#b91c1c|#b45309/.test(app), 'the page\'s error and warning colours are t
 check(/<ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{rehearsal\.notes\} \/>/.test(app), 'the rehearsal\'s notes are written through NotesText (links, lists), two lines then More');
 check(/if \(!uid \|\| !window\.confirm\([^)]*\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
 check(/<h1 className="dir-header-title">/.test(app), 'the player\'s name is the page\'s h1');
-check(app.split('{!view ? null').length === 2 && /\{!view \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone');
+check(!app.includes('{!view ? null') && /\{!view \|\| previewLoading \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone (in Player view, on the contracts)');
 
 // ── Office messages: open at the newest message's start, links tappable
 // through the app's one linkifier ──
@@ -1668,7 +1674,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
   check(/if \(g\.spot\) \{ lastTap\.current = null; g\.spot\.click\(\); return; \}/.test(reader) && /if \(spot && g\?\.kind === 'ink' && !g\.rub\) g\.over = spot;/.test(reader) && reader.includes(`.closest('button:not([data-side]):not(.spot-on), a')`) && !/onPointer/.test(readFileSync(new URL('./MusicSpots.tsx', import.meta.url), 'utf8')),
     'a touch on a spot reaches the page: a tap presses it, and a pinch, a swipe or a line may begin there');
-  check(/here && prefs\.has\(here\.path\)\s*\? <>\s*<Row word="Jump"/.test(reader) && /const place = \(kind[^\n]*\n\s*closeSheet\(\);\n\s*if \(!spotsKnown\.has\(at\.path\)\) \{ setInkNote\([^\n]*\); return; \}\n\s*setAuto\(false\); setLanding\(null\); stillPage\(\); setPlacing\(/.test(reader)
+  check(/here && prefs\.has\(here\.path\)\s*\? <>\s*<Row word="Jump"/.test(reader) && /const place = \(kind[^\n]*\n\s*if \(recording\) \{ closeSheet\(\); setInkNote\(STOP_FIRST\); return; \}\n\s*closeSheet\(\);\n\s*if \(!spotsKnown\.has\(at\.path\)\) \{ setInkNote\([^\n]*\); return; \}\n\s*setAuto\(false\); setLanding\(null\); stillPage\(\); setPlacing\(/.test(reader)
     && /whenKnown\(marks\.ownerId, key, 'btn', \(\) => setSpotsKnown\(withIt\)\)/.test(reader) && reader.match(/setPlacing\(\{/g)?.length === 1, 'Jump and Smart buttons wait for the saved list, or their tick would write over it');
   check(/const SmartMode = lazy\(\(\) => import\('\.\/SmartMode'\)/.test(reader) && !/^import .*'\.\/SmartMode'/m.test(reader), 'the Smart buttons screen is loaded when asked');
   check(/const go = !\(metroOn && bpm === s\.bpm\);\s*ask\(\{ what: 'metro', bpm: s\.bpm, \.\.\.\(s\.k === 'metro' \? \{ go \} : \{\}\) \}\);/.test(reader), 'a metronome button starts it and, pressed again, stops it; a tempo button never starts or stops it');
@@ -1695,7 +1701,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
       && /\.dir-part-reader-float \{ position: relative; z-index: 1; flex: none; height: 0; pointer-events: none; \}/.test(css)
       && right.indexOf(": 'Tuner'}") > 0 && /: 'Tuner'\} title="Tuner"><TuningFork \/>/.test(right) && (right.match(/openTool\('tuner'\)/g) ?? []).length === 1 && right.indexOf('beats a minute') > right.indexOf(": 'Tuner'}") && right.indexOf('role="switch"') > right.indexOf('beats a minute')
       && /openTool\('metro'\)/.test(right) && /ask\(\{ what: 'metro', go: !metroOn \}\)/.test(right)
-      && /<Metronome shown=\{tool === 'metro'\} onRunning=\{onRunning\} onBpm=\{onBpm\} cue=\{cue\} \/>/.test(readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8'))
+      && /<Metronome shown=\{tool === 'metro'\} onRunning=\{onRunning\} onBpm=\{onBpm\} onCount=\{setCount\} recording=\{recording\} cue=\{cue\} \/>/.test(readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8'))
       && !/^import ReaderTools|import ReaderTools from/m.test(reader) && /const ReaderTools = lazy\(/.test(reader),
       'the page number and the tools float over the page, from holders with no height (#reader-pills). The tools (#reader-foot-right) are Newzik\'s: one tuner button, drawn as a tuning fork (Grant, 2026-12-20: one button, not two), metronome with its tempo and an on/off switch, only while reading (the concert-mode foot has none, and entering it still stops the click), all through the lazy practice chunk');
   }
@@ -2530,7 +2536,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<Row Icon=\{Share\}/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
     && (reader.match(/void hand\(savePart\)/g) ?? []).length === 2
-    && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => e\.preventDefault\(\) : undefined\}/.test(reader),
+    && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => \{ if \(!\(e\.target as Element\)\.closest\('input, textarea'\)\) e\.preventDefault\(\); \} : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),
     'the browser\'s own Print prints a blank page for a view-only score, and a long press offers no Save Image');
@@ -2661,6 +2667,10 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'only a principal of the open part\'s concert (or the open book\'s) gets it, from memberHome\'s own desks, never in the Player view');
   check(app.includes('{...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}'),
     'a view-only score is handed no Principal panel');
+  // Its piece's recordings come by a door of their own (#reader-bar-start), so it never gets marks for their sake.
+  check(app.includes("sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle, composer: reading.composer } : undefined}")
+    && /const heard = marks \? \{[^}]*\}\s*: sounds && \{/.test(reader) && /\{pages > 0 && heard && !__ORG_STANDALONE__ && \(/.test(reader) && /\{ReaderYouTube && soundsUsed && heard && \(/.test(reader),
+    'a score to study has its piece\'s recordings without marks, and YouTube is loaded only once recordings are used');
   check(/onSave=\{assignChair\}/.test(opts) && /<SectionChairs key=\{on\.piece\.id\} piece=\{on\.piece\} desks=\{on\.desks\} when=\{when\} onSave=\{onSave\} open \/>/.test(chairs),
     'the panel is the page\'s own SectionChairs with the page\'s own save (memberPart { assign }), no second path');
 }

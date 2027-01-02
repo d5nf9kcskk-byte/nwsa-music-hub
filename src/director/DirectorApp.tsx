@@ -807,7 +807,7 @@ export default function DirectorApp() {
               <div>
                 <div className="dir-header-title">{title}</div>
                 <div className="dir-header-sub">
-                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag" onClick={onPanelTap}>Director Panel</span>} {ORG.appName}
+                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag" onClick={onPanelTap}>Director Panel</span>} <span style={{ display: 'inline-block' }}>{ORG.appName}</span>
                 </div>
               </div>
             </div>

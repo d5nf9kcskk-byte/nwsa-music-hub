@@ -14,6 +14,7 @@ import { writeImport } from './importWrite';
 import { formatCents } from './contractMoney';
 import { usableEmail } from './concertRoster';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * Bring a spreadsheet of players in (#personnel): personnel doc, private
@@ -147,13 +148,13 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
                 {plan.people.map(p => (
                   <li key={p.name}>
                     <strong>{p.name}</strong>
-                    {' · '}{[
+                    {' · '}<EmailText>{[
                       p.section || 'no section',
                       p.seat ? `Chair ${p.seat}` : null,
                       p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : null,
                       p.email ? (usableEmail(p.email) ? p.email : `${p.email} (not an email address, so no invitation can go out)`) : 'no email',
                       p.feeCents != null ? `${formatCents(p.feeCents)}${p.services ? ` × ${p.services}` : ''}` : 'no fee',
-                    ].filter(Boolean).join(' · ')}
+                    ].filter(Boolean).join(' · ')}</EmailText>
                   </li>
                 ))}
               </ul>

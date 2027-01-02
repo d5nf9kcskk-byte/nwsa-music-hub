@@ -21,6 +21,7 @@ import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPl
 import { usableEmail, invitable, contractPill, rowStatus } from './concertRoster';
 import { emailToConfirm } from './emailFromSheet';
 import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from './doubling';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * One player's card (#aiso-personnel, docs/aiso-personnel-screen.md): slides
@@ -75,7 +76,7 @@ function AutoField({ label, value, onSave, type = 'text', check = noTaxId, class
 
 /** A field as words, for someone who only looks (#executive-view). Nothing on file, nothing shown. */
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (children === '' || children == null ? null
-  : <div className="pc-field"><span className="pc-field-label">{label}</span><b className="pc-fact">{children}</b></div>);
+  : <div className="pc-field"><span className="pc-field-label">{label}</span><b className="pc-fact">{typeof children === 'string' ? <EmailText>{children}</EmailText> : children}</b></div>);
 
 export interface PlayerCardProps {
   /** The tab it opens on: a row's status opens Pay or History (#row-status). */
@@ -395,12 +396,12 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         // #sheet-email: an address the sheet sent waits here; nothing is sent to it until someone chooses.
         <div className="pc-block pc-confirm" role="group" aria-label="Email from the personnel sheet">
           <p className="pc-confirm-ask">
-            The sheet says <b>{waiting}</b>{contact?.emailFromSheetAt ? ` (${dateOf(contact.emailFromSheetAt)})` : ''}. Use it?
+            The sheet says <b><EmailText>{waiting}</EmailText></b>{contact?.emailFromSheetAt ? ` (${dateOf(contact.emailFromSheetAt)})` : ''}. Use it?
             {!usableEmail(waiting) && ' It is not an email address.'}
           </p>
           <div className="pc-row">
             <button className="dir-tool-btn" onClick={() => props.onContact({ email: waiting })}>Use it</button>
-            <button className="dir-tool-btn" onClick={() => props.onContact({ emailFromSheet: '' })}>{email ? `Keep ${email}` : 'Dismiss'}</button>
+            <button className="dir-tool-btn" onClick={() => props.onContact({ emailFromSheet: '' })}><EmailText>{email ? `Keep ${email}` : 'Dismiss'}</EmailText></button>
           </div>
           <p className="pc-note">Nothing is sent to it, and no invitation goes out, until you choose. {email ? 'Keeping the old one puts it back on the sheet.' : 'Dismissing clears it from the sheet.'}</p>
         </div>
@@ -463,14 +464,14 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         <div className="pc-block-title"><KeyRound size={13} /> Hub sign-in</div>
         {!props.office ? <p className="pc-note">An Admin invites players to the Hub and sees who has signed in.</p> : <>
         <p className="pc-note">
-          {!member ? 'Not invited yet. Once invited they see their calls, their parts, their contract and whether they have been paid.'
+          <EmailText>{!member ? 'Not invited yet. Once invited they see their calls, their parts, their contract and whether they have been paid.'
             : member.googleSub ? `Signs in as ${member.email} with Google.`
             : member.passwordSet ? `Signs in as ${member.email} with a password of their own.`
-            : `Invited as ${member.email}${member.invitedAt ? ` on ${dateOf(member.invitedAt)}` : ''}. Waiting for them to choose a password.`}
+            : `Invited as ${member.email}${member.invitedAt ? ` on ${dateOf(member.invitedAt)}` : ''}. Waiting for them to choose a password.`}</EmailText>
         </p>
         {signIns.length > 1 && (
           <p className="pc-field-err" role="alert">
-            This player has {signIns.length} sign-ins: {signIns.map(m => m.email).join(', ')}. Invite again from the right address to remove the others, or Remove sign-in to remove them all.
+            This player has {signIns.length} sign-ins: <EmailText>{signIns.map(m => m.email).join(', ')}</EmailText>. Invite again from the right address to remove the others, or Remove sign-in to remove them all.
           </p>
         )}
         <div className="pc-row">
@@ -483,7 +484,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
           {member && !confirmRemove && !ownerOnly && <button className="dir-tool-btn" onClick={() => setConfirmRemove(true)}>Remove sign-in</button>}
           {member && confirmRemove && (
             <>
-              <span className="pc-note">Remove the sign-in for {signIns.map(m => m.email).join(' and ')}? Their roster row and contracts stay.</span>
+              <span className="pc-note">Remove the sign-in for <EmailText>{signIns.map(m => m.email).join(' and ')}</EmailText>? Their roster row and contracts stay.</span>
               <button className="dir-tool-btn" disabled={busy} onClick={async () => { setBusy(true); setNote(await props.onRemoveSignIn()); setBusy(false); setConfirmRemove(false); }}>Remove</button>
               <button className="dir-tool-btn" onClick={() => setConfirmRemove(false)}>Cancel</button>
             </>
@@ -492,14 +493,14 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         {ownerOnly && <p className="pc-note">Only the Owner can remove or replace a sign-in that is in use.</p>}
         {replaceAsk && (
           <div className="pc-block pc-confirm" role="alertdialog" aria-label="Replace their sign-in">
-            <p className="pc-confirm-ask">Invite {typed} instead? {displayName(person.name)} signs in as {replaced.map(m => m.email).join(' and ')}, and that sign-in is removed once the invitation is sent.</p>
+            <p className="pc-confirm-ask">Invite <EmailText>{typed}</EmailText> instead? {displayName(person.name)} signs in as <EmailText>{replaced.map(m => m.email).join(' and ')}</EmailText>, and that sign-in is removed once the invitation is sent.</p>
             <div className="pc-row">
               <button className="dir-tool-btn" disabled={busy} onClick={() => void sendInvite()}>Invite and replace the sign-in</button>
               <button className="dir-tool-btn" onClick={() => setReplaceAsk(false)}>Cancel</button>
             </div>
           </div>
         )}
-        {note && <p className="pc-note" role="status">{note}</p>}
+        {note && <p className="pc-note" role="status"><EmailText>{note}</EmailText></p>}
         </>}
       </div>
 
@@ -645,7 +646,7 @@ function HistoryTab({ person, contracts, payments, signIns }: PlayerCardProps) {
   if (!rows.length) return <p className="pc-note">Nothing recorded yet.</p>;
   return (
     <ul className="pc-list pc-history">
-      {rows.map((r, i) => <li key={i}><b>{r.what}</b><span>{[r.who, dateOf(r.at)].filter(Boolean).join(' · ')}</span></li>)}
+      {rows.map((r, i) => <li key={i}><b><EmailText>{r.what}</EmailText></b><span>{[r.who, dateOf(r.at)].filter(Boolean).join(' · ')}</span></li>)}
     </ul>
   );
 }

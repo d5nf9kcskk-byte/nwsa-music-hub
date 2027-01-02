@@ -102,7 +102,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `Cache-Control: private, no-store`. The reader's `viewOnly` hides the File
   group (Save, Print, Share), makes Cmd/Ctrl+P do nothing and blocks the
   right-click menu, and member.css prints a blank page and blocks the iPhone
-  long-press save. "Score + <part>" opens `StudyView.tsx`: the score and the
+  long-press save. The piece's own recordings are in its foot all the same
+  (`sounds`, `aiso-reader-sound.md`). "Score + <part>" opens `StudyView.tsx`: the score and the
   player's own part in two panes (columns when wider than tall, rows when
   taller), each with its own page turn and zoom, view only the same way. A
   screenshot cannot be stopped, and the bytes reach the browser, so this keeps

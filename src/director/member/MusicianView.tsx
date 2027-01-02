@@ -60,14 +60,12 @@ export function MusicianViewButton({ user, className }: { user: User; className?
 
 function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   const [MemberApp] = useState<Page | typeof LazyMemberApp>(() => here ?? LazyMemberApp);
-  const { personnel, loading: waitPeople } = usePersonnel();
-  const { contacts, loading: waitContacts } = usePersonnelContacts();
-  const { contracts, loading: waitContracts } = useContracts();
-  const { payments, loading: waitPayments } = usePayments();
-  const { concertDocs, loading: waitConcerts } = useConcertPersonnel();
-  const { records, loading: waitMarks } = useServiceAttendance();
-  // Every list first: the page keeps the view it opened with, and the first player is chosen from all of them.
-  const waiting = waitPeople || waitContacts || waitContracts || waitPayments || waitConcerts || waitMarks;
+  const { personnel, loading: rosterLoading } = usePersonnel();
+  const { contacts, loading: contactsLoading } = usePersonnelContacts();
+  const { contracts, loading: contractsLoading } = useContracts();
+  const { payments, loading: paymentsLoading } = usePayments();
+  const { concertDocs, loading: concertsLoading } = useConcertPersonnel();
+  const { records, loading: marksLoading } = useServiceAttendance();
   // Your own marks on a part, as in the Music Library, and the Orchestra layer if you write it (#one-destination).
   const me = useCurrentDirector();
   const may = writesOrchestraLayer(me), name = me?.name && !me.name.includes('@') ? me.name : ''; // never an email: every player reads this name
@@ -101,7 +99,9 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
     (order === 'score' ? scoreOrderRank(a.section) - scoreOrderRank(b.section) : 0)
     || (a.section ?? '\uffff').localeCompare(b.section ?? '\uffff', 'en', { numeric: true })
     || byLastName(a.name, b.name)), [people, order]);
-  const id = waiting ? '' : picked || sample?.id || '';
+  // The roster and the contracts first, or the view opened on one player and jumped to the next.
+  const picking = rosterLoading || contractsLoading;
+  const id = picking ? '' : picked || sample?.id || '';
 
   const seen = people.find(p => p.id === id)?.name;
   useEffect(() => { if (id && seen) recordActivity('playerview.open', displayName(seen), `personnel/${id}`); }, [id, seen]);
@@ -141,9 +141,9 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
       }}>
         {view ? (
           <Suspense fallback={<p className="dir-loading" role="status">Loading…</p>}>
-            <MemberApp key={id} user={user} signOut={onExit} preview={view} staff={staff} />
+            <MemberApp key={id} user={user} signOut={onExit} preview={view} previewLoading={concertsLoading || contactsLoading || paymentsLoading || marksLoading} staff={staff} />
           </Suspense>
-        ) : <p className="dir-loading" role="status">{waiting ? 'Loading…' : 'No players on the roster yet.'}</p>}
+        ) : <p className="dir-loading" role="status">{picking ? 'Loading…' : 'No players on the roster yet.'}</p>}
       </div>
     </div>
   );

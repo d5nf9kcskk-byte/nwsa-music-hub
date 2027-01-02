@@ -156,7 +156,7 @@ export function PublicProgram() {
         <div className="pub-program-piece-composer">
           {p.composer}
           {p.composerDates && <span className="pub-program-piece-dates"> ({p.composerDates})</span>}
-          {p.arranger && <span> · arr. {p.arranger}</span>}
+          {p.arranger && <span>{p.composer ? ' · ' : ''}arr. {p.arranger}</span>}
         </div>
         {soloistLine(p) && (
           <div className="pub-program-soloist">{soloistLine(p)}</div>

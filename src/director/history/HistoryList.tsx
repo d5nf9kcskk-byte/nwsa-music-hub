@@ -1,4 +1,5 @@
 import { sentence, fieldWord, whoWords, type HistoryChange } from '../../shared/history';
+import { EmailText } from '../../shared/EmailText';
 import { ORG } from '../../org';
 import { PAY_METHOD_LABEL, type PayMethod } from '../types';
 import { keepTimes } from '../utils';
@@ -22,9 +23,9 @@ function Change({ c: { now, was, ...c }, act }: { c: HistoryChange; act: Shown['
     <li>
       <b>{fieldWord(c.f)}</b>{' '}
       {c.hushed ? 'changed. What it says is not kept here.'
-        : act === 'create' || act === 'did' ? now
-          : act === 'delete' ? <>was {was}</>
-            : <>{now || 'nothing'} <span>(was: {was || 'nothing'})</span></>}
+        : act === 'create' || act === 'did' ? <EmailText>{now}</EmailText>
+          : act === 'delete' ? <>was <EmailText>{was}</EmailText></>
+            : <><EmailText>{now || 'nothing'}</EmailText> <span>(was: <EmailText>{was || 'nothing'}</EmailText>)</span></>}
     </li>
   );
 }
@@ -46,9 +47,9 @@ export function HistoryList({ rows, onOnly }: { rows: Shown[]; onOnly?: (r: Show
           const cs = rest(r);
           return (
             <li key={r.id} className="hist-row">
-              <p><time dateTime={new Date(r.at).toISOString()}>{timeOf(r.at)}</time> <strong>{whoWords(r)}</strong>{r.by === 'person' ? ' ' : ': '}{keepTimes(sentence(r))}.</p>
+              <p><time dateTime={new Date(r.at).toISOString()}>{timeOf(r.at)}</time> <strong><EmailText>{whoWords(r)}</EmailText></strong>{r.by === 'person' ? ' ' : ': '}<EmailText>{keepTimes(sentence(r))}</EmailText>.</p>
               {r.col === 'serviceAttendance' && r.act === 'create' && <p className="hist-was">was: no mark</p>}
-              {r.claim && <p className="hist-was">The record itself names {r.claim}. That is not proven.</p>}
+              {r.claim && <p className="hist-was">The record itself names <EmailText>{r.claim}</EmailText>. That is not proven.</p>}
               {r.tappedAt && <p className="hist-was">Done {dayOf(r.tappedAt)}, {timeOf(r.tappedAt)}, with no signal. It reached the Hub at the time above.</p>}
               {cs.length > 0 && <ul className="hist-changes">{cs.slice(0, SHOWN).map(c => <Change key={c.f} c={c} act={r.act} />)}</ul>}
               {(cs.length > SHOWN || !!r.more) && (

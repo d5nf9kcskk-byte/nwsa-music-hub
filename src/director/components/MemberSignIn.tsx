@@ -9,6 +9,7 @@ import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClie
 import '../member/memberScale.css';
 import { TextSizeChoice } from '../member/TextSize';
 import { A_PERSON, PASSWORD_SAVED, PASSWORD_SET_RELOADED } from '../member/helpWords';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * The signed-out screen of a PERSONNEL org (#member-sign-in): players sign in
@@ -138,7 +139,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
   const form: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 340, textAlign: 'left' };
   const text: React.CSSProperties = { fontSize: 'var(--m-15)', maxWidth: 340, textAlign: 'center' };
   // .dir-btn is flex: 1 for button rows; in this column it must keep its own height.
-  const btn: React.CSSProperties = { flex: 'none' };
+  const btn: React.CSSProperties = { flex: 'none', paddingInline: 12 };
   // 16px or larger, or an iPhone zooms the page when a box is tapped.
   const box: React.CSSProperties = { fontSize: 'max(16px, var(--m-16))' };
   const alertText: React.CSSProperties = { ...text, color: '#b91c1c', margin: 0 };
@@ -171,7 +172,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
       )}
 
       {openInLine}
-      {note && <p role="status" style={{ ...text, color: 'var(--dir-text)', fontWeight: 600 }}>{note}</p>}
+      {note && <p role="status" style={{ ...text, color: 'var(--dir-text)', fontWeight: 600 }}><EmailText>{note}</EmailText></p>}
 
       {mode === 'choose' && link ? (
         <form style={form} onSubmit={choosePassword}>
@@ -227,7 +228,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         </div>
       )}
       <p style={text}>
-        Stuck, or have a question? Email the office at <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)', overflowWrap: 'anywhere' }}>{ORG.contactEmail}</a>. {A_PERSON}
+        Stuck, or have a question? Email the office at <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)', overflowWrap: 'anywhere' }}><EmailText>{ORG.contactEmail}</EmailText></a>. {A_PERSON}
       </p>
       <p style={{ ...text, fontSize: 'var(--m-13)' }}>
         <Link to={`/${PRIVACY_PATH}`} style={{ color: 'var(--dir-text)' }}>What the Hub keeps about you</Link>

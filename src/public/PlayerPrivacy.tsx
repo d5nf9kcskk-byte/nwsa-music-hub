@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { ORG } from '../org';
 import { BackLink } from './components/BackLink';
+import { EmailText } from '../shared/EmailText';
 
 /** Only a build with YouTube in the reader says so (#reader-youtube). */
 declare const __ORG_YOUTUBE__: boolean;
@@ -114,7 +115,7 @@ export default function PlayerPrivacy() {
             <h2 className="pub-section-title">Questions</h2>
             <p style={{ marginBottom: 0 }}>
               To ask what we hold about you, or to have something corrected or removed, write to the office
-              at <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+              at <a href={`mailto:${ORG.contactEmail}`}><EmailText>{ORG.contactEmail}</EmailText></a>.
             </p>
           </div>
           <div style={{ display: 'grid', justifyContent: 'center', marginTop: 16 }}>{back}</div>
