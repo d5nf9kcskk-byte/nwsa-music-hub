@@ -5,9 +5,9 @@ import { AlertTriangle, Siren } from 'lucide-react';
 import type { Announcement, CalendarEvent } from '../../director/types';
 import { useEnsembles } from '../../director/hooks/useEnsembles';
 import { fmtShortDate, formatLang } from '../../shared/dates';
-import { changeNoteBesideStatus } from '../../shared/changeNoteEs';
+import { changeNoteBesideStatus, noteAfterWord } from '../../shared/changeNoteEs';
 import { t, useLang } from '../../shared/i18n';
-import { formatTime } from '../../director/utils';
+import { formatTime, keepTimes } from '../../director/utils';
 import { groupScheduleAlerts, groupUrgentAnnouncements } from '../../shared/groupAlerts';
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import { publicAlertGroupTitle, publicMoreLabels } from '../alertGroupTitle';
@@ -44,9 +44,9 @@ export function EnsembleAlerts({
         <AlertTriangle size={14} style={{ verticalAlign: '-2px', marginRight: 5 }} />
         {t('alert.sectionTitle')}
       </h2>
-      <p className="pub-ens-alerts-lead">
+      {__ORG_PERSONNEL__ ? null : <p className="pub-ens-alerts-lead">
         {t('alert.sectionLead', { ensemble: ensembleName })}
-      </p>
+      </p>}
 
       <AlertGroupSections
         groups={urgentGroups}
@@ -55,12 +55,12 @@ export function EnsembleAlerts({
           const everyone = a.ensembleId == null;
           return (
             <Link key={a.id} to="/announcements" className="pub-ens-alert-row urgent">
-              <span className={`pub-ens-alert-scope ${everyone ? 'everyone' : 'ensemble'}`}>
+              {__ORG_PERSONNEL__ && !forSections(a) ? null : <span className={`pub-ens-alert-scope ${everyone ? 'everyone' : 'ensemble'}`}>
                 {(__ORG_PERSONNEL__ ? forSections(a) : '') || (everyone ? t('alert.scopeEveryone') : ensembleName)}
-              </span>
+              </span>}
               <span className="pub-ens-alert-body">
                 <Siren size={14} /> <strong>{a.title}</strong>
-                {a.body ? ` — ${preview(a.body, 100)}` : ''}
+                {a.body ? (__ORG_PERSONNEL__ ? `: ${preview(a.body, 100)}` : ` — ${preview(a.body, 100)}`) : ''}
               </span>
             </Link>
           );
@@ -75,9 +75,9 @@ export function EnsembleAlerts({
           const cancelled = e.status === 'Cancelled';
           return (
             <Link key={e.id} to={`/event/${e.id}`} className={`pub-ens-alert-row ${cancelled ? 'cancelled' : 'changed'}`}>
-              <span className={`pub-ens-alert-scope ${forThis ? 'ensemble' : 'everyone'}`}>
+              {__ORG_PERSONNEL__ ? null : <span className={`pub-ens-alert-scope ${forThis ? 'ensemble' : 'everyone'}`}>
                 {forThis ? ensembleName : t('alert.scopeEveryone')}
-              </span>
+              </span>}
               <span className="pub-ens-alert-body">
                 <AlertTriangle size={14} />
                 <strong>
@@ -86,8 +86,9 @@ export function EnsembleAlerts({
                   {e.title || e.type}
                 </strong>
                 {' · '}{fmtShortDate(e.date)}
-                {e.startTime ? ` · ${formatTime(e.startTime)}` : ''}
-                {__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus(e, formatLang()) ? ` — ${changeNoteBesideStatus(e, formatLang())}` : ''}
+                {e.startTime ? ` · ${__ORG_PERSONNEL__ ? keepTimes(formatTime(e.startTime)) : formatTime(e.startTime)}` : ''}
+                {/* AISO: no dash, and not "Cancelled" a second time. */}
+                {__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus(e, formatLang()) ? (__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : ` — ${changeNoteBesideStatus(e, formatLang())}`) : ''}
               </span>
             </Link>
           );

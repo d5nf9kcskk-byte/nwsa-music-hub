@@ -1,6 +1,8 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { Lightbulb } from 'lucide-react';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 const KEY = 'hub.tipsHidden';
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
@@ -29,7 +31,8 @@ export function Tip({ children }: { children: ReactNode }) {
   if (useTipsHidden()) return null;
   return (
     <div className="dir-page-hint dir-tip no-print">
-      {children}
+      {/* A real space, so the link stands off the sentence and still starts a line of its own at the edge. */}
+      {__ORG_PERSONNEL__ ? <>{children} </> : children}
       <button type="button" className="dir-inline-link" onClick={() => { setTipsHidden(true); document.getElementById('main')?.focus(); }}>Hide tips</button>
     </div>
   );

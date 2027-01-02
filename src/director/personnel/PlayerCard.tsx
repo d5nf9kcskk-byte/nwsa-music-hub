@@ -1,7 +1,7 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { NotesText } from '../../public/components/NotesText';
-import { useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ClipboardSignature, KeyRound, Mail, Pencil, Phone } from 'lucide-react';
 import type { MemberEntry } from '../hooks/useMemberEntries';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod, RepertoirePiece } from '../types';
@@ -12,12 +12,13 @@ import { displayName, firstName, parseName } from '../../shared/personName';
 import { PaperCopy } from './PaperCopy';
 import { telHref } from './paperCalls';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { leaveOverlays } from '../../shared/overlayBack';
 import { backdropClose } from '../../shared/backdropClose';
 import { isStringBook } from '../../shared/memberView';
 import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { ORG } from '../../org';
 import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPlan';
-import { usableEmail, invitable, contractPill } from './concertRoster';
+import { usableEmail, invitable, contractPill, rowStatus } from './concertRoster';
 import { emailToConfirm } from './emailFromSheet';
 import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from './doubling';
 import { EmailText } from '../../shared/EmailText';
@@ -174,10 +175,19 @@ const TABS = [['info', 'Info'], ['pay', 'Pay'], ['parts', 'Parts'], ['history', 
 export function PlayerCard(props: PlayerCardProps) {
   const { person, contact, concert, contract, saidYes, onClose, edits = true } = props;
   const [tab, setTab] = useState<Tab>(props.initialTab ?? 'info');
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, props.active ?? true);
+  // A box saves when the focus leaves it, and Back moves no focus: what is half typed is saved first, as a tap on the × saves it.
+  const panelRef = useModalA11y<HTMLDivElement>(() => { (document.activeElement as HTMLElement | null)?.blur(); onClose(); }, props.active ?? true, { closeOnBack: true });
+  useEffect(() => {
+    const page = window.location.pathname;
+    // Left by a link in a note, not closed: the new page is already on top, and taking Back's entry away would pop that page.
+    return () => { if (window.location.pathname !== page) leaveOverlays(); };
+  }, []);
   const email = contact?.email ?? '';
   const total = contract ? contractTotalCents(contract) : null;
-  const paid = contract ? paidCents(props.payments.filter(p => p.contractId === contract.id)) : 0;
+  const mine = contract ? props.payments.filter(p => p.contractId === contract.id) : [];
+  const paid = paidCents(mine);
+  /** The word on their row in the list, so the card never says another. */
+  const payWord = rowStatus(contract, mine, saidYes).paid;
   const initials = initialsOf(person.name);
   /** Arrow keys move between the tabs, and focus moves with them. */
   function tabKeys(e: KeyboardEvent<HTMLDivElement>) {
@@ -193,6 +203,9 @@ export function PlayerCard(props: PlayerCardProps) {
   const sectionOptions = [...new Set([...props.sections, person.section ?? ''].filter(Boolean))];
   /** A chair for this concert only (#concert-chair): Section and Chair then edit it, not the roster. */
   const here = concert ? props.concertChair : undefined;
+  /** The list shows the chair they sit in once a principal takes chair 1, so the card says why its own number is another. */
+  const moved = concert && props.concertSeat != null && props.concertSeat !== (here ? here.seat : person.seat)
+    ? <p className="pc-note pc-only-here">On this concert they sit in chair {props.concertSeat}, because a principal takes chair 1.</p> : null;
   const { first, last } = parseName(person.name);
   /** Program pieces that give them no part on this concert (a book they only bow is not one, #concertmaster). */
   const unheld = props.program.filter(p => !props.parts.some(x => x.pieceId === p.id && !x.bowing));
@@ -212,6 +225,7 @@ export function PlayerCard(props: PlayerCardProps) {
                 <Fact label={here ? 'Chair on this concert' : 'Chair'}>{here ? here.seat : person.seat}</Fact>
               </div>
               {here && <p className="pc-note pc-only-here">Their usual chair is <b>{person.section || 'no section'}{person.seat != null ? `, chair ${person.seat}` : ''}</b>.</p>}
+              {moved}
               {concert && contract && props.extraSeats.map(d => <Fact key={d.n} label="Also plays in">{d.section}{d.seat != null ? `, chair ${d.seat}` : ''}</Fact>)}
             </> : <>
             <div className="pc-names">
@@ -242,6 +256,7 @@ export function PlayerCard(props: PlayerCardProps) {
                 {' '}<button type="button" className="dir-link-btn" onClick={props.onUsualChair}>Back to their usual chair</button>
               </p>
             )}
+            {moved}
             {concert && contract && <ExtraSeats {...props} sectionOptions={sectionOptions} />}
             </>}
           </div>
@@ -251,7 +266,7 @@ export function PlayerCard(props: PlayerCardProps) {
           {concert && <span className={`pc-pill ${saidYes ? 'ok' : ''}`}>{saidYes ? 'Said yes' : 'Has not said yes'}</span>}
           {person.concertmaster && <span className="pc-pill ok">Concertmaster</span>}
           {concert && props.principalOf.map(s => <span key={s} className="pc-pill ok">Principal, {s}</span>)}
-          {contract && total != null && <span className={`pc-pill ${paid >= total && total > 0 ? 'ok' : ''}`}>{paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Part paid' : 'Unpaid'}</span>}
+          {contract && <span className={`pc-pill ${payWord === 'Paid' ? 'ok' : ''}`}>{payWord}</span>}
           {edits && <span className={`pc-pill ${signedIn ? 'ok' : invitable(contact) ? '' : 'warn'}`}>
             {signedIn ? 'Signs in' : props.office && props.signIns.length ? 'Invited, not signed in yet'
               : emailToConfirm(contact) ? 'Email to confirm' : usableEmail(email) ? 'Can be invited' : 'No email we can use'}
@@ -262,7 +277,7 @@ export function PlayerCard(props: PlayerCardProps) {
         <div className="dir-tabs pc-tabs" role="tablist" aria-label="Player card" onKeyDown={tabKeys}>
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} className={`dir-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
-              {l}{k === 'pay' && <small className="pc-staff"> staff</small>}
+              {l}
             </button>
           ))}
         </div>
@@ -273,10 +288,10 @@ export function PlayerCard(props: PlayerCardProps) {
           {tab === 'parts' && (
             !concert ? <p className="pc-note">Pick a concert to see the parts it gives them.</p>
               : <>
-                {props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
+                {props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` chair ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their chair.</p>
                   : <>
                     {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet.{edits ? ' Mark it as sent first.' : ''}</p>}
-                    {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}.{edits ? ' Change the section or seat above and this list, and their phone, change with it.' : ''}</p>}
+                    {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · chair ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (${person.seat != null ? `chair ${person.seat}` : 'no chair'} on the roster; a chair for this concert or a principal mark moves it)` : ''}.{edits ? ' Change the section or chair above, and this list and the player’s own page change with it.' : ''}</p>}
                     <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> ({person.concertmaster === true && isStringBook(p) ? 'for bowing, as concertmaster' : 'to mark for the section, as principal'})</small> : null}</li>)}</ul>
                   </>}
                 {/* The rest of the program, as their page shows it (pieceState): nothing posted yet, or nothing for their chair. */}
@@ -288,7 +303,7 @@ export function PlayerCard(props: PlayerCardProps) {
           )}
           {tab === 'history' && <>{props.history}<HistoryTab {...props} /></>}
         </div>
-        {edits && <p className="pc-saved">Saves as you type: press Enter, or move to the next field.</p>}
+        {edits && <p className="pc-saved">Each box saves when you press Enter or leave it.</p>}
       </div>
     </div>
   );
@@ -531,7 +546,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
                 {contract.baseRateQuantity != null && ` × ${contract.baseRateQuantity}`}
                 {contract.baseRateBasis !== 'flat' && contract.baseRateQuantity != null && ` = ${formatCents(contract.baseRateCents * contract.baseRateQuantity)}`}
               </b>
-              {edits && <span className="pc-note">{editable ? 'Change a per-service rate in the contract.' : 'A signed contract cannot be edited. To change it, cancel it and send a new one.'}</span>}
+              {edits && <span className="pc-note">{editable ? 'Change a per-service rate in the contract.' : 'A signed contract cannot be edited. To change it, void it and send a new one.'}</span>}
             </div>
           )}
           {props.extraSeats.map(d => (editable ? (

@@ -5,7 +5,7 @@ import type { CalendarEvent, Ensemble, RepertoirePiece } from '../../director/ty
 import { formatTime, ensembleColor, ensembleDisplayName, findPartForInstrument, CONCERT_COLOR, eventPieceMovements } from '../../director/utils';
 import { t, tType, useLang } from '../../shared/i18n';
 import { fmtShortDate, formatLang } from '../../shared/dates';
-import { changeNoteBesideStatus } from '../../shared/changeNoteEs';
+import { changeNoteBesideStatus, noteAlone } from '../../shared/changeNoteEs';
 import { EnsembleLink, EnsembleLinks } from './EnsembleLink';
 import { Linkify } from '../../director/components/Linkify';
 import { NotesText } from './NotesText';
@@ -83,7 +83,7 @@ export function PubEventCard({
     ? eventPieces(e, piecesById).filter(p => !onlyPieceIds || onlyPieceIds.has(p.id))
     : [];
   // A long program shows its first few and a See more that grows the card.
-  const [piecesOpen, setPiecesOpen] = useState(false);
+  const [piecesOpen, setPiecesOpen] = useState(__ORG_PERSONNEL__ && !detailLink);
   // Read the clock once, not on every render: "Updated" means the last 5 days.
   const [mountedAt] = useState(() => Date.now());
   const shownPieces = cardPieces(pieces, piecesOpen);
@@ -160,13 +160,14 @@ export function PubEventCard({
             the Concert Season sheet prints; it lives on the event, not in
             two places that can drift. */}
         {__ORG_PERSONNEL__
-          ? (e.slot || (e.dress && e.type !== 'Concert')) && <div className="pub-event-slot">{[e.slot, e.type !== 'Concert' && e.dress && `${t('event.dress')}: ${e.dress}`].filter(Boolean).join(' · ')}</div>
+          ? (e.slot || (detailLink && e.dress && e.type !== 'Concert')) && <div className="pub-event-slot">{[e.slot, detailLink && e.type !== 'Concert' && e.dress && `${t('event.dress')}: ${e.dress}`].filter(Boolean).join(' · ')}</div>
           : e.slot && <div className="pub-event-slot">{e.slot}</div>}
 
         {/* A personnel build shows a call's note only when it is cancelled: never what an updated call used to be (#player-no-history). */}
-        {__ORG_PERSONNEL__ && !cancelled ? null : changeNoteBesideStatus(e, formatLang()) && <div className="pub-event-change">⚠ {changeNoteBesideStatus(e, formatLang())}</div>}
+        {__ORG_PERSONNEL__ && !cancelled ? null : changeNoteBesideStatus(e, formatLang()) && <div className="pub-event-change">⚠ {__ORG_PERSONNEL__ ? noteAlone(e.changeNote) : changeNoteBesideStatus(e, formatLang())}</div>}
 
-        {e.title && ensembleObjs.length > 0 && (
+        {/* One orchestra: its name on every titled call says nothing. */}
+        {__ORG_PERSONNEL__ && Object.keys(ensembleMap).length < 2 ? null : e.title && ensembleObjs.length > 0 && (
           <div className="pub-tag-row pub-tag-row-sm">
             {ensembleObjs.map(en => (
               <span key={en.id} className="pub-ens-tag" style={{ background: ensembleColor(en) }}>
@@ -219,7 +220,7 @@ export function PubEventCard({
         )}
 
         {pieces.length > 0 && (
-          <div className="pub-event-pieces">
+          <div className="pub-event-pieces" {...(__ORG_PERSONNEL__ && !detailLink ? { 'data-head': t('nav.repertoire') } : {})}>
             {shownPieces.map(p => {
               const myPart = findPartForInstrument(p, studentInstrument);
               const mvts = eventPieceMovements(e, p).map(m => m.title).filter(Boolean);
@@ -248,7 +249,7 @@ export function PubEventCard({
                 </div>
               );
             })}
-            {pieces.length > CARD_PIECES_SHOWN + 1 && (
+            {(!__ORG_PERSONNEL__ || detailLink) && pieces.length > CARD_PIECES_SHOWN + 1 && (
               <button
                 type="button"
                 className="pub-see-more"

@@ -173,7 +173,7 @@ assert(isRollMark('Late') && isRollMark('Absent') && isRollMark('Excused') && !i
   assert(JSON.stringify(bare) === `{"${ROLL_CALL_KEY}":{"at":3}}` && rollStamp({ rollTaken: bare })?.at === 3,
     'a call with no ensembles still keeps its stamp, under one key of its own');
   const sheet = readFileSync(new URL('./ServiceAttendanceSheet.tsx', import.meta.url), 'utf8');
-  assert(/const canFinish = runsTheOffice\(useCurrentDirector\(\)\);/.test(sheet) && /\{canFinish && \(\s*<button[^>]*onClick=\{\(\) => void finishRoll\(\)\}/.test(sheet),
+  assert(/const canFinish = runsTheOffice\(useCurrentDirector\(\)\);/.test(sheet) && /\{canFinish && !ahead && \(\s*<button[^>]*onClick=\{\(\) => void finishRoll\(\)\}/.test(sheet),
     'Finish roll shows only to an Owner or Admin: the rules let only them change an event');
   assert(/\$\{n\('Absent'\)\} absent/.test(sheet) && !/stamp\.absent/.test(sheet), 'the absences shown are counted from the roll records');
 }

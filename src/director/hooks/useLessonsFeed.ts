@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { plainError } from '../../shared/plainError';
 
 /**
  * The unguessable token in the private lessons calendar's URL (#lessons-feed).
@@ -67,7 +68,7 @@ export function useLessonsFeed() {
       // Rules deploy in their own workflow, so there is a window where this
       // write is refused. Surfacing it beats a button that silently does
       // nothing and a link that never resolves.
-      setError(e instanceof Error ? e.message : 'Could not save the link — try again.');
+      setError(plainError(e, 'Could not save the link. Try again.'));
     } finally {
       setBusy(false);
     }

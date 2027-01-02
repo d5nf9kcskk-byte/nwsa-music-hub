@@ -44,7 +44,7 @@
 .dir-quiz-del { margin-top: 6px; font-size: 12px; }
 
 /* Choosing what is on the test (#online-test). */
-.dir-quiz-picker-bar { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.dir-quiz-picker-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .dir-quiz-warn { font-size: 13px; font-weight: 700; color: var(--dir-danger); }
 .dir-quiz-picker { margin-top: 10px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius-sm); padding: 8px 10px; max-height: 420px; overflow-y: auto; }
 .dir-quiz-picker-sec + .dir-quiz-picker-sec { margin-top: 12px; }

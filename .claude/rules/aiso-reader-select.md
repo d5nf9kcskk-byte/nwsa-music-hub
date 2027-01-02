@@ -13,6 +13,8 @@ paths:
 
 How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on the page" and "Snippets and pictures".
 
+- **Any part of a mark takes all of it** (#reader-select-part). `lassoed` asks the ink as `drawStroke` draws it, so a
+  new way of drawing a line needs nothing more, and the eraser is not the same question (`rubsOut`).
 - **The menu stands beside the marks** (#reader-select-menu, 2026-12-31, after Newzik). `SelectMenu.tsx` places itself
   on the element; `menuPlace` and `clearOf` say where: on the screen, clear of the marks, of the room two fingers need
   (`TWIST_ROOM`) and of the marking bar. It is

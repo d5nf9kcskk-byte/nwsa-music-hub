@@ -38,6 +38,34 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The look pass over every AISO screen (#hub-check). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-hub-check-office',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Fewer buttons in the office',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Calendar: Import and Quick Add are now under More.',
+      'Forms: New form opens at once, and a form keeps its less used buttons under More.',
+      'Contract templates: one list says what a new template starts from.',
+      'Take Roll shows the calls around today. Other dates opens the rest.',
+      'Player view: pick the player and the order from two lists. Back closes it.',
+      'A form asks before it throws away what you typed, and Back closes what is open.',
+    ],
+  }, {
+    id: '2027-01-02-hub-check-players',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Your page: one list for requests, and Back keeps your place',
+    audience: 'public' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Under Requests, choose what it is about from one list.',
+      'Open a rehearsal or a concert and go back: your page is where you left it.',
+    ],
+  }] : []),
   // The layer's name on the marking bar alone (#reader-layer-name). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-layer-name',
@@ -47,6 +75,24 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-31',
     bullets: ['The row about layers at the top of the page is gone. The marking bar names the layer you are writing on. Tap the name to change it. A layer everyone sees fills the button with its color.'],
+  }] : []),
+  {
+    id: '2027-01-01-sign-on-phone',
+    date: '2027-01-01',
+    title: 'Field trip forms: signing works again, and long answers fit their lines',
+    audience: 'staff',
+    expires: '2027-01-15',
+    bullets: ['The box to sign in now opens in the middle of the screen.'],
+  },
+  // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-white-out-sepia',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'White-out matches the Sepia page',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['With Sepia on, white-out is now cream like the page. Turn Sepia off and it is white again, at once. Saved and printed copies stay white.'],
   }] : []),
   {
     id: '2027-01-01-gradebook-sideways',
@@ -59,6 +105,29 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On a phone, the student\'s name stays in view while you swipe.',
     ],
   },
+  // Rename a posted part (#part-rename). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-part-rename',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Parts: a posted part can be renamed',
+    audience: 'staff' as const,
+    expires: '2027-01-16',
+    bullets: [
+      'Owners, Admins and Librarians have a Rename button beside each part, in Repertoire and in My parts in Player view.',
+      'The name decides who gets the part: "Trumpet 2 & 3" goes to both chairs. The music and everyone\'s marks stay as they are.',
+    ],
+  }] : []),
+  // Select takes a whole mark by any part of it (#reader-select-part). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-select-part',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Select: touch any part of a mark',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['In the reader, a loop that catches any part of a line, shape, stamp, words or picture now takes the whole thing.'],
+  }] : []),
   // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-sent-shows',
@@ -81,7 +150,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Long email addresses are easier to read',
     audience: 'staff' as const,
     expires: '2027-01-15',
-    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address.'],
+    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address. A box you type one in does the same, where it fits.'],
   }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
@@ -959,7 +1028,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'When the office posts an announcement, phones with alerts turned on get it right away. Tap the alert to read the post.',
       'A post can be for one or more sections, such as Violin I. Only those players get the alert, and everyone can still read it.',
-      'To turn alerts on, go to your own page in the Hub and find Alerts on this phone.',
+      'To turn alerts on, go to your own page in the Hub and find Alerts on this device.',
       'Edits to a post do not buzz anyone again.',
     ],
   }] : []),

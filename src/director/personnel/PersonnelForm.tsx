@@ -10,11 +10,14 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { musicEnsembles } from '../utils';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
+import { askToClose } from '../../shared/overlayBack';
+import { formChanged } from '../schedule/formGuards';
 import { GroupPicker } from '../components/GroupPicker';
 import { displayName, parseName } from '../../shared/personName';
 import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPlan';
 import { usableEmail } from './concertRoster';
 import { InstrumentFields, type AddingInstrument } from './InstrumentFields';
+import { plainError } from '../../shared/plainError';
 
 /** The player card's own sentences, so both doors refuse a value the same way. */
 const TAX_ID = 'That looks like a Social Security or employer id number. The Hub never stores those.';
@@ -130,7 +133,7 @@ function draftFromContact(contact: PersonnelContact | null): PersonnelContactDra
 }
 
 export function PersonnelForm({ person, contact, ensembles, hasContracts, sections, instruments, hasSignIn, findSame, onOpenExisting, onSave, onDelete, onClose }: Props) {
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(), true, { closeOnBack: true });
   // The drawer mounts fresh each time it opens (the manager renders it
   // conditionally), so props seed lazy initializers — no state-syncing
   // effect (react-hooks/set-state-in-effect, the same discipline as the
@@ -159,6 +162,9 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
     setContactForm(draftFromContact(contact));
   }
   const [adding, setAdding] = useState<AddingInstrument>(null);
+  const [opened] = useState(form);
+  /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
+  function leave() { askToClose(formChanged({ ...form, ...contactForm, adding: adding?.text }, { ...opened, ...draftFromContact(contact) }), onClose); }
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -214,7 +220,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
+      setSaveError(plainError(e, 'Could not save. Try again.'));
     }
   }
 
@@ -227,17 +233,17 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not delete. Try again.');
+      setSaveError(plainError(e, 'Could not delete. Try again.'));
     }
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={person ? 'Edit person' : 'New person'} tabIndex={-1} ref={panelRef}>
+    <div className="dir-drawer-overlay" {...backdropClose(leave)}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={person ? 'Edit person' : 'Add a person'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">{person ? 'Edit Person' : 'Add Person'}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <span className="dir-drawer-title">{person ? 'Edit person' : 'Add a person'}</span>
+          <button className="dir-drawer-close" aria-label="Close" onClick={leave}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field-row">
@@ -297,6 +303,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
                 value={form.ensembleIds}
                 onChange={ids => setForm(f => ({ ...f, ensembleIds: ids }))}
                 label="Ensembles and series they play"
+                emptyLabel="None chosen. Tap to pick."
               />
             </div>
           )}
@@ -401,7 +408,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
                 </div>
               ) : (
                 <button className="dir-btn dir-btn-danger" onClick={() => setConfirmDelete(true)}>
-                  Delete Person
+                  Delete person
                 </button>
               )
             ) : hasContracts ? (
@@ -434,7 +441,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           </div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={leave}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={() => void handleSave()} disabled={saving || !joinName(form.first, form.last)}>
             {saving ? 'Saving…' : 'Save'}
           </button>

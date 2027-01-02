@@ -38,6 +38,7 @@ import { servePart, MAX_PART_BYTES, assignChair, principalDesks } from './member
 import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
 import { callRow, OFFICE_CALL_KEYS } from './officeCalls.ts';
 import { addPart } from './partAdd.ts';
+import { movedHolders } from './partRename.ts';
 import type { EntryLock } from './entryLock.ts';
 import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
 import { rowId } from './memberRows.ts';
@@ -751,7 +752,7 @@ for (const [label, existing] of [
   check(squash(handler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(handler),
     'callers are counted by callerAddress, never by req.ip');
   const logged = [...index.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
-  check(logged.length === 12 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberCalendar(?: POST)?|memberPart|memberLibrary|youtubeSearch|replacePart|addPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
+  check(logged.length === 13 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberCalendar(?: POST)?|memberPart|memberLibrary|youtubeSearch|replacePart|renamePart|addPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
     'it logs an error code and nothing else: no address, token, password or raw error');
   const send = squash(handler.slice(handler.indexOf("action === 'staff-send'"), handler.indexOf("action === 'request'")));
   check(/const staff = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => staffFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(send)
@@ -1348,6 +1349,26 @@ for (const [label, existing] of [
     'Add a part is off unless the reader add-on is on, and writes nothing unless the caller is an Owner, Admin or Librarian');
   check(handler.indexOf("const adding = req.get('X-Part-Add');") > handler.indexOf('staffFromToken(') && handler.indexOf("const adding") > handler.indexOf("req.get('content-length')"),
     'and only after the staff sign-in and the 9 MB header check');
+}
+
+// ── A part is renamed (#part-rename, partRename.ts; the save itself is proved in recording-share.emulator-check.mjs) ──
+{
+  const h = (label: string, pieceId = 'pc') => ({ pieceId, label, personnelIds: [label] });
+  const after = (held: string[], was: string, now: string, others: string[] = []) => movedHolders(held.map(l => h(l)), 'pc', was, now, [now, ...others]).map(x => x.label).join();
+  check(after(['Trumpet 2', 'Trumpet 1'], 'Trumpet 2', 'Trumpet 2 & 3', ['Trumpet 1']) === 'Trumpet 2,Trumpet 1',
+    'a name that gains a chair leaves who plays the chair it had: Trumpet 2 stays Trumpet 2 under "Trumpet 2 & 3"');
+  check(after(['Flute 1'], 'Flute 1', 'Flute') === 'Flute' && after(['Horn 1-3', 'Horn 1', 'Horn 3'], 'Horn 1-3', 'Horns 1-3') === 'Horns 1-3,Horns 1,Horns 3',
+    'a choice for the whole part, and for each chair of it, goes to the new name');
+  check(after(['Trumpet 3'], 'Trumpet 2 & 3', 'Trumpet 2') === 'Trumpet 3' && after(['Flute 1', 'Flute'], 'Flute 1', 'Flute') === 'Flute 1,Flute',
+    'a chair the new name has not got is left to be taken off, and a choice already made for the new name is never written over');
+  check(JSON.stringify(movedHolders([h('Flute 1', 'other')], 'pc', 'Flute 1', 'Flute', ['Flute'])) === JSON.stringify([h('Flute 1', 'other')]),
+    'another piece\'s choices never move');
+  const index = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  const at = (t: string) => index.indexOf(t, index.indexOf('export const replacePart'));
+  check(at('staffFromToken(') > 0 && at('staffFromToken(') < at("req.get('X-Part-Rename')") && at("refuse(403, 'Only an Owner, Admin or Librarian can rename a part.'); return;") > at("req.get('X-Part-Rename')")
+    && at('await renamePart(') > at("refuse(403, 'Only an Owner, Admin or Librarian can rename a part.'); return;")
+    && index.includes("if (!isStaffDoc(staff.director) && !(Array.isArray(roles) && roles.includes('librarian'))) { refuse(403, 'Only an Owner, Admin or Librarian can rename a part.'); return; }"),
+    'Rename writes nothing until the caller is an Owner, Admin or Librarian signed in on their tied Google account');
 }
 
 // ── A principal assigns their own section's chairs (#principal-assign) ──

@@ -202,7 +202,11 @@ shared layers treat them as they treat a stroke.
   UNDER all ink, the player's and every shared layer's, and that canvas is
   not multiplied over the page (the ink canvases are, which is why a
   highlighter never hides a note; white multiplied over a page is nothing).
-  It is white whatever colour is picked, and on a shared layer too. The
+  It is the page's colour whatever colour is picked, and on a shared layer
+  too: white, or cream with Sepia on (`paperNow` reads the page's own
+  background, and the switch draws the marks again at once). Nothing of that
+  is stored, and it is for the screen alone: Save, Print and the marked copy
+  are white, as are Crop and the Jump screens, which show no Sepia. The
   eraser takes it off and the print is back: the file is never changed.
 
 A build that does not know `tx` or `wo` skips the entry (`isStroke`).
@@ -243,8 +247,13 @@ blue menu beside them, as in Newzik. Then:
 - On a keyboard: Delete, and Cmd or Ctrl with C, X, V, D. A paste by key on
   the page it came from lands 12 points lower right.
 
-A lasso takes a mark when at least half its points are inside it
-(`lassoed`). Every change writes only the fields it changes, merged by stroke
+A lasso takes a mark when the loop encloses or touches any part of it, and
+then the whole mark (#reader-select-part, Grant, 2 Jan 2027). A line or a shape
+by its ink as drawn, width and curves counted; a stamp and typed words by their
+box; a picture as it lies. A loop in the empty middle of a drawn circle touches
+no ink and takes nothing; inside a filled shape or a picture it does. A quick
+slash takes what it crosses. One mark is one thing: strokes are never grouped
+by guessing (`lassoed`). Every change writes only the fields it changes, merged by stroke
 id like any other write, with ONE Undo that puts back what each mark had
 (`change` in `PartReader.tsx`); Delete is the eraser's tombstone; Paste and
 Duplicate place new marks with room (`placeStroke`), with one Undo. The

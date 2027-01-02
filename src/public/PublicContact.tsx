@@ -1,6 +1,6 @@
 import { Pick } from '../shared/Pick';
 import { LineBox } from '../shared/LineBox';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mail, Send } from 'lucide-react';
 import { Link } from 'react-router';
 import { collection, addDoc } from 'firebase/firestore';
@@ -54,15 +54,20 @@ function cooledDown(): boolean {
   } catch { return true; }
 }
 
+/** AISO: what was typed and not sent yet, kept while another page is looked at (never on the device). */
+const UNSENT = { parentName: '', email: '', message: '' };
+
 export function PublicContact() {
   useLang();
-  const [parentName, setParentName] = useState('');
-  const [email, setEmail] = useState('');
+  const [parentName, setParentName] = useState(__ORG_PERSONNEL__ ? UNSENT.parentName : '');
+  const [email, setEmail] = useState(__ORG_PERSONNEL__ ? UNSENT.email : '');
   const [studentName, setStudentName] = useState('');
   const [topic, setTopic] = useState<ParentMessageTopic>('other');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(__ORG_PERSONNEL__ ? UNSENT.message : '');
   const honeypot = useHoneypot();
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useEffect(() => { Object.assign(UNSENT, { parentName, email, message: state === 'done' ? '' : message }); }, [parentName, email, message, state]);
   const [error, setError] = useState('');
 
   const valid = parentName.trim().length >= 2
@@ -95,7 +100,7 @@ export function PublicContact() {
       setState('done');
     } catch {
       setState('error');
-      setError(`Could not send right now — check your connection and try again, or email ${ORG.contactEmail}.`);
+      setError(__ORG_PERSONNEL__ ? `Could not send right now. Check your connection and try again, or email ${ORG.contactEmail}.` : `Could not send right now — check your connection and try again, or email ${ORG.contactEmail}.`);
     }
   }
 
@@ -106,9 +111,9 @@ export function PublicContact() {
           <div className="pub-contact-done-mark">✓</div>
           <h1>Message sent</h1>
           <p>
-            Thanks, {parentName.trim().split(' ')[0]} — your message is in the
+            Thanks, {parentName.trim().split(' ')[0]}{__ORG_PERSONNEL__ ? '. Your message is in the' : ' — your message is in the'}
             {' '}{ORG.orgShortName} inbox. Someone will reply to{' '}
-            <strong>{email.trim()}</strong> if a response is needed.
+            <strong><EmailText>{email.trim()}</EmailText></strong> if a response is needed.
           </p>
           <button
             className="pub-contact-send"
@@ -179,7 +184,7 @@ export function PublicContact() {
         <GrowTextarea id="pc-message" className="pub-absence-input pub-contact-textarea"
           value={message} onChange={e => setMessage(e.target.value)}
           maxLength={1000} rows={6}
-          placeholder="At least a sentence or two, so staff can help without a round trip." />
+          placeholder={__ORG_PERSONNEL__ ? 'A sentence or two is enough.' : 'At least a sentence or two, so staff can help without a round trip.'} />
         <div className="pub-contact-count">{message.trim().length}/1000</div>
 
         {/* Honeypot — hidden from humans (and from assistive tech). */}
@@ -190,9 +195,9 @@ export function PublicContact() {
         <button className="pub-contact-send" disabled={!valid || state === 'saving'} onClick={submit}>
           <Send size={16} /> {state === 'saving' ? 'Sending…' : 'Send message'}
         </button>
-        <p className="pub-contact-privacy">
+        {__ORG_PERSONNEL__ && !valid ? <p className="pub-contact-privacy">To send, fill in your name, your email and a sentence or two.</p> : <p className="pub-contact-privacy">
           Your message is only visible to {ORG.orgShortName} staff.
-        </p>
+        </p>}
       </div>
     </div>
   );

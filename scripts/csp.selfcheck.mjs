@@ -376,6 +376,8 @@ if (personnelShipped) {
     const school = /\.m?js$/.test(name) && text.match(SCHOOL_JS);
     if (school) fail(`${name} carries "${school[0]}": a school gesture joke or the event page's second calendar button`);
     if (MDCPS_DAYS.test(text)) fail(`${name} carries the school's no-school calendar: a personnel build follows none (academicCalendars.ts)`);
+    // Only the school's attendance Tracker draws a chart. One line run as its file loads brings all 150 kB of it back.
+    if (/\.m?js$/.test(name) && text.includes('doughnut')) fail(`${name} carries chart.js, which no personnel screen draws with (TrackerView.tsx)`);
   }
 }
 

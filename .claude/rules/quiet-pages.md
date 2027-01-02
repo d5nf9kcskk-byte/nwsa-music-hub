@@ -27,7 +27,9 @@ paths:
 
 Grant, 2026-11-10: "I can barely understand what all of these buttons are for."
 The approved design is `docs/superpowers/specs/2026-11-11-hub2-integrated-design.md`,
-section 4. School builds only.
+section 4. School builds only, except that AISO draws `Fold` too: on Take Roll
+(Other dates) and on History (Filter). `quiet.css` is empty there, so each is
+styled in its screen's own sheet (`personnel.css`, `history.css`).
 
 A page gets loud one button and one paragraph at a time. So:
 

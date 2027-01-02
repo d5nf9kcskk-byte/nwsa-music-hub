@@ -16,6 +16,8 @@
  * mount → cleanup → mount dance in dev nets out to a single push, and the
  * router's own `idx` bookkeeping is preserved by copying + incrementing it.
  */
+declare const __ORG_PERSONNEL__: boolean | undefined;
+
 type Close = () => void;
 
 const stack: Close[] = [];
@@ -31,6 +33,8 @@ function sync() {
     sentinelOn = true;
   } else if (stack.length === 0 && sentinelOn) {
     sentinelOn = false;
+    // Left by the menu, not closed: the new page is already on top, and taking our entry away would pop that page.
+    if (typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ && !window.history.state?.__nwsaOverlay) return;
     ignoreNextPop = true;
     window.history.back();
   }

@@ -20,7 +20,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
-  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, partAnswerError, partRefusal, playerEnsembleIds, playerForms, rehearsalPieces, signOutQuestion,
+  contractTap, contractWords, feeWords, isChanged, partAnswerError, partRefusal, playerEnsembleIds, playerForms, rehearsalPieces, signOutQuestion,
   pageContractCalls, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PIECE_MARK, playerSections, deviceWords,
 } from './playerPage';
@@ -31,6 +31,7 @@ import { addFrontPage } from './frontPage';
 import { concertSheet, numbered } from './playerPage';
 import { PLAYER_LINKS, playerHashTarget, playerLink, playerLinkFor } from '../../shared/playerLinks';
 import { forSections } from '../../shared/postAudience';
+import { noteAlone } from '../../shared/changeNoteEs';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { partBookEntries } from '../personnel/concertRoster';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
@@ -55,7 +56,7 @@ check(plan.live.map(e => e.id).join() === 'b,d', 'parts and requests get live ca
 const allOff = callPlan([tonightOff, satOff]);
 check(!allOff.rehearsal && allOff.ahead.length === 0 && allOff.after.length === 2 && allOff.live.length === 0, 'with every call cancelled, all of them still show, under Coming up');
 check(callPlan([fri, sun]).ahead.length === 0, 'nothing cancelled, nothing above the next rehearsal');
-check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 5, 'five calls, the next rehearsal first');
+check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 9, 'every coming call is known, the next rehearsal first');
 // Concerts (Grant, 2026-12-19: "We just call it a rehearsal"): never the Next rehearsal, never lost from Coming up.
 const concertFirst = ev('k1', '2026-12-10', { type: 'Concert' });
 const dress = ev('k2', '2026-12-11', { type: 'Sectional' });
@@ -90,6 +91,7 @@ check(callPlan([early], '2026-12-09', '13:00').rehearsal?.id === 't1', 'only tod
 check(callTimes(sun) === 'Call 6:30 PM · Starts 7:30 PM', `concert times are labelled (${callTimes(sun)})`);
 check(callTimes(fri) === '7:00 PM – 9:30 PM', `a rehearsal with no call keeps its range (${callTimes(fri)})`);
 check(callTimes({ callTime: '18:00' }) === 'Call 6:00 PM', 'a call time alone still says Call');
+check(callTimes({ type: 'Rehearsal' }) === 'Time TBA' && callTimes({ type: 'Event' }) === '', 'a rehearsal with no time set says so, an untimed event does not');
 
 // ── Updated: marked, never what it was (#player-no-history) ──
 const moved = ev('m', '2026-12-11', { startTime: '18:00', endTime: '20:30', location: 'Fellowship Hall',
@@ -109,7 +111,7 @@ check(!isChanged(fri), 'an untouched call is not marked');
   // "Updated", no office note, no old day, time or room. Cancelled keeps its note.
   const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
   const marks = app.slice(app.indexOf('function CallMarks('), app.indexOf('\n}\n', app.indexOf('function CallMarks(')));
-  check(marks.includes("const tag = off ? 'Cancelled' : 'Updated';") && /\{off && e\.changeNote\?\.trim\(\)/.test(marks)
+  check(marks.includes("const tag = off ? 'Cancelled' : 'Updated';") && /\{off && noteAlone\(e\.changeNote\)/.test(marks)
     && !/changeFrom|wasLine|Was /.test(app) && !marks.includes("'Changed'"),
     'the player page marks an updated call "Updated" and never shows its note or what it was');
   const pub = (f: string) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8');
@@ -119,7 +121,7 @@ check(!isChanged(fri), 'an untouched call is not marked');
     'a personnel event card says Updated, with no note and no change log');
   check(/\{!cancelled && event\.changeNote && \(__ORG_PERSONNEL__ \? \(\s*<div className="pub-alert-banner changed">[^\n]*\{t\('card\.updated'\)\}<\/strong><\/div>/.test(pub('PublicEvent.tsx')),
     'a personnel event page says Updated, never Schedule change and its note');
-  check(pub('PublicHome.tsx').includes("__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? ` — ${t('card.updated')}`")
+  check(pub('PublicHome.tsx').includes("__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}`")
     && pub('components/EnsembleAlerts.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus")
     && pub('components/GlobalAlerts.tsx').includes("{__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : changeNoteBesideStatus")
     && pub('components/calendarText.ts').includes("__ORG_PERSONNEL__ && event.status !== 'Cancelled' ? undefined : changeNoteFor"),
@@ -130,7 +132,7 @@ check(!isChanged(fri), 'an untouched call is not marked');
 const k = (status: Contract['status'], more: Partial<Contract> = {}) =>
   ({ id: 'c1', personnelId: 'p', status, position: 'Flute 2', baseRateCents: 40000, baseRateBasis: 'flat', ...more }) as unknown as Contract;
 const sent = contractWords(k('Sent', { termsText: 'The agreement.' }), []);
-check(sent.pill === 'Sent to you' && sent.line === 'Read the agreement below, then tap “I accept” to sign it.', 'a Sent contract with its agreement asks them to read it and accept');
+check(sent.pill === 'Sent to you' && sent.line === 'Read the agreement below, then tap “I\u00a0accept” to sign it.', 'a Sent contract with its agreement asks them to read it and accept');
 check(!/paid/i.test(sent.line) && !/paid/i.test(sent.pill) && !sent.note, 'a Sent contract says nothing about being paid');
 for (const termsText of [undefined, '', '  \n ']) {
   const bare = contractWords(k('Sent', { termsText }), []);
@@ -198,7 +200,7 @@ check(contractTap(false, []) === 'none', 'a contract with nothing to open is no 
   check((card.match(/id=\{`m-accept-\$\{c\.id\}`\}/g) ?? []).length === 2 && /document\.getElementById\(`m-accept-\$\{c\.id\}`\)/.test(app)
     && /yes\.focus\(\{ preventScroll: true \}\)/.test(app) && !/getElementById\(`m-accept-[^)]*\)[^;\n]*\.click\(\)/.test(app),
     'the tap goes to "I accept" (or the confirm step in its place) and focuses it, never presses it');
-  check(/\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}/.test(card),
+  check(/\{preview \|\| isCancelled\(e\) \? keepTimes\(callLine\(e\)\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{keepTimes\(callLine\(e\)\)\}<\/Link>\}/.test(card),
     'each call on a contract opens its own page in the app; a cancelled call, and the staff Player view, stay text');
 }
 
@@ -374,7 +376,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && /mineOf: p => playing\(partsOn\(p, \[c\]\)\)/.test(src),
     'the front page comes first, from the book\'s own answer, and the note that reopens a book carries it (a note without one reopens without one, on the same page)');
 }
-check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
+check([noteAlone('Cancelled.'), noteAlone(' cancelled '), noteAlone()].every(s => s === '') && noteAlone('Cancelled: the hall flooded.') === 'The hall flooded.', 'the word "Cancelled" is never said twice beside its tag');
 
 // ── The page asks the roll's own rule WITH the events, so a concert-only
 // contract also calls the player to that concert's rehearsals and dress ──
@@ -566,6 +568,12 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   const posted = rep.slice(rep.indexOf('function PostedParts('), rep.indexOf('function proofWords('));
   check(!/window\.open/.test(posted) && /createPortal\(/.test(posted) && /<PartReader bytes=\{reading\.bytes\}/.test(posted),
     'staff open a posted part in the in-app reader, never a new tab');
+  const renames = readFileSync(new URL('../personnel/ReplacePart.tsx', import.meta.url), 'utf8').match(/export function RenamePart\([\s\S]*?\n\}\n/)?.[0] ?? '';
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/const may = writesOrchestraLayer\(useCurrentDirector\(\)\);/.test(renames) && /if \(!may\) return null;/.test(renames) && /'X-Part-Rename': encodeURIComponent\(JSON\.stringify\(\{ path, was: label, label: to \}\)\)/.test(renames)
+    && /<RenamePart path=\{p\.path\} label=\{p\.label\} \/><ReplacePart /.test(posted)
+    && app.split('<RenamePart').length === 2 && app.includes('{preview && staff?.seat && <Suspense fallback={null}><RenamePart path={part.path} label={part.label} /></Suspense>}'),
+    'a part is renamed from Repertoire and from My parts in Player view, by those who may add one, and never from a player\'s own page (#part-rename)');
   check(/piece\.partsProof && `proof \$\{proofWords\(piece\.partsProof\)\}`/.test(rep), 'the License line carries the proof');
   check(/\{callsUsingPiece\(piece, events\)\.length \? null : <button className="dir-btn dir-btn-danger"/.test(rep),
     'a piece any call has on its program cannot be deleted');
@@ -652,10 +660,11 @@ check(/const waiting = READS \? await import\('\.\/markImages'\)\.then\(m => m\.
 check(!/clearParts/.test(leaveFn), 'Sign out never deletes parts itself (AuthGate does, once the session has ended)');
 check((app.match(/clearParts\(/g) ?? []).length === 1 && /else if \(res\.status === 403 && data\?\.code === ROSTER_ENDED\) \{[^}]*void clearParts\(\);/.test(app),
   'the page deletes parts only when memberHome says the player\'s place on the roster has ended');
-check(/className="dir-header-icon-btn dir-member-signout"[^>]*>\s*<LogOut size=\{18\} aria-hidden \/> <span>\{preview \? 'Back' : 'Sign out'\}<\/span>/.test(app), 'Sign out is labelled in words beside its icon');
+check(/className="dir-header-icon-btn dir-member-signout"[^>]*>\s*<LogOut size=\{18\} aria-hidden \/> <span>Sign out<\/span>/.test(app), 'Sign out is labelled in words beside its icon');
+check(/\{!preview && \(?\s*<button className="dir-header-icon-btn dir-member-signout"/.test(app), 'Player view has one way out, its own bar\'s: no Sign out in the page\'s header');
 // At 200% zoom (about 187 to 280px wide) the name ran across Sign out: below
 // 280px it is its icon alone and keeps its name for a screen reader.
-check(/className="dir-header-icon-btn dir-member-signout" onClick=\{leave\} aria-label=\{preview \? 'Back to the Office' : 'Sign out'\}/.test(app), 'Sign out has its own accessible name');
+check(/className="dir-header-icon-btn dir-member-signout" onClick=\{leave\} aria-label="Sign out"/.test(app), 'Sign out has its own accessible name');
 // The pill's width must outrank the staff header's 44px squares (uiUpdates.css,
 // 0,4,0); at 0,3,0 it lost and "Sign out" spilled out of a 44px circle (2026-12-19).
 check(/\n\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-signout \{\s*width: auto;/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
@@ -734,16 +743,18 @@ check(app.split('PART_NO_SIGNAL').length === 4, 'the connection wording is used 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and
 // the library, not only memberHome ──
 check(/const callsReady = !!view && !previewLoading && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
-{ // Player view: the office's contracts and concert records answer first, and what comes in after the page opened shows.
+{ // Player view: the roster and the contracts pick the player, the other lists answer before the page says "none", and what comes in later shows.
   const office = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8'), concerts = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
-  check(/previewLoading=\{contractsLoading \|\| concertsLoading\}/.test(office) && /return \{ view: preview \?\? view, /.test(app)
+  check(/const picking = rosterLoading \|\| contractsLoading;\s*const id = picking \? '' :/.test(office) && /previewLoading=\{concertsLoading \|\| contactsLoading \|\| paymentsLoading \|\| marksLoading\}/.test(office) && /return \{ view: preview \?\? view, /.test(app)
     && /gate !== 'blocked' && !settled/.test(concerts) && /\(\) => setSettled\(true\)\)/.test(concerts),
-  'Player view never says "none" while the contracts or concert records load, and a blocked or failed load ends the wait');
+  'Player view never says "none" while a list it reads is loading, and a blocked or failed load ends the wait');
 }
 check(/\{!callsReady \? null : !rehearsal \?/.test(app) && /\{callsReady && ahead\.map/.test(app), 'the Next rehearsal says nothing until the calls are known');
 check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says nothing until the parts are known');
-check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(app) && app.indexOf('className="dir-member-skel"') > app.indexOf('aria-labelledby="m-next"'),
-  'the skeleton holds the Next rehearsal\'s place until the calls are known');
+check(/<main className="dir-member-main">\s*(?:\{\/\*[^]*?\*\/\}\s*)?\{!settled && !error && \(?\s*<div id="m-next" className="dir-member-skel"/.test(app) && /const settled = callsReady && !postsLoading;/.test(app)
+  && /\{\(settled \|\| error\) && <section className="dir-member-rehearsal" aria-labelledby="m-next">/.test(app),
+  'one skeleton holds the top of the page until the calls AND the posts are known, so nothing in view moves when they land');
+check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{moreCalls \? 'Show fewer' : `Show \$\{after\.length - 5\} more`\}/.test(app), 'Coming up shows five, says how many more there are, and opens them');
 
 // ── The page's order (#player-groups, Grant 2026-12-19): Announcements first
 // ("An announcement needs everyone's attention immediately. It goes at the
@@ -752,8 +763,8 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // phone; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['<main className="dir-member-main">', 'aria-labelledby="m-news"', '{view && tour.intro}', 'aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This phone</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Announcements (first in the page, before the welcome), Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
+  const order = ['<main className="dir-member-main">', 'aria-labelledby="m-news"', '{settled && tour.intro}', 'aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This device</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Announcements (first in the page, before the welcome), Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (Messages, Requests, Forms); Contract and pay; This device (Alerts); Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
   check(menu === 'm-news,m-next,m-calls,m-parts,m-library,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page, Announcements first (${menu})`);
   check(/const \[here, setHere\] = useState\(''\);/.test(app) && /const litId = here \|\| sections\[0\]\.id;/.test(app) && /aria-current=\{litId === id \? 'location' : undefined\}/.test(app),
@@ -1307,7 +1318,7 @@ check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st'
   && /send\(ref, d\.spill, \{ \[d\.id\]: \{ pts \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: d\.spill, patch: \{ \[d\.id\]: \{ pts: d\.s\.pts \} \}, redo: \{ \[d\.id\]: \{ pts \} \} \}\]\);/.test(reader)
   && /step\.map\(w => \(w\.redo \? \{ \.\.\.w, patch: w\.redo, redo: w\.patch \} : \{/.test(reader),
   'with Stamps in hand a touch on the page puts one down where it lifts, a touch on a stamp moves it, and Undo and Redo cover both');
-check(/if \(id === lifted\.current \|\| liftedMany\.current\.has\(id\) \|\| onPaper\(s\) !== wo\) continue;/.test(reader) && /drawMark\(ctx, gray \? grayed\(s\) : s, decodePts\(s\.pts\), gray \? GRAY_INK : undefined, pic\)/.test(reader)
+check(/if \(id === lifted\.current \|\| liftedMany\.current\.has\(id\) \|\| onPaper\(s\) !== wo\) continue;/.test(reader) && /drawMark\(ctx, gray \? grayed\(s\) : s, decodePts\(s\.pts\), gray \? GRAY_INK : undefined, pic, paper\)/.test(reader)
   && /const dropLift = \(g: Gesture \| null\) => \{\s*if \(g\?\.kind === 'ink' && g\.sel\?\.move\) \{ putDown\(\); paintInk\(\); return; \}\s*if \(g\?\.kind !== 'ink' \|\| !g\.put\?\.grab\) return;\s*lifted\.current = null;\s*paintInk\(\);/.test(reader)
   && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) \{\s*const kept = commit\(ink\);[\s\S]{0,800}?\}\s*else if \(!draw\) letSettle\(\);\s*\}\s*else if \(ink\.put\?\.grab \|\| ink\.sel\?\.move\) \{ putDown\(\); paintInk\(\); \}/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
@@ -1324,7 +1335,7 @@ check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*win
 // and the kept stroke are one width, one colour and one opacity.
 // The answer to a line paints nothing (#reader-pen-lag), so the line is drawn as it stays: only where its page still is, with a shared
 // layer's sign, and under a layer above its own once the hand rests.
-check(/const here = !pages \|\| inView\(on, xy\[0\], xy\[1\]\) === on, kind = /.test(reader) && /if \(cv && here\) inRegion\(cv, on, ctx => \{ drawMark\(ctx, s, xy, on\.ink, picOf\); if \(kind\) drawLayerTag\(/.test(reader)
+check(/const here = !pages \|\| inView\(on, xy\[0\], xy\[1\]\) === on, kind = /.test(reader) && /if \(cv && here\) inRegion\(cv, on, ctx => \{ drawMark\(ctx, s, xy, on\.ink, picOf, paperNow\(\)\); if \(kind\) drawLayerTag\(/.test(reader)
   && /if \(kind \|\| \(home && ownRefs\(\{ \.\.\.ref, path: home\.path \}\)\[0\]\?\.path !== ref\.path\)\) \{ inkDue\.current = true; inkRests\(\); \}/.test(reader)
   && /if \(inkDue\.current \|\| \(moved && /.test(reader) && /woLive\.current = inkDue\.current = false;/.test(reader)
   && /const onMarks = useEffectEvent\(\(same = false\) => \{ if \(!same\) paintInk\(\); if \(toolBox === 'erased'\)/.test(reader) && /setDrafts\(m => new Map\(m\)\.set\(draft, pages\)\); if \(!same\) onInk\(\);/.test(reader),
@@ -1333,7 +1344,7 @@ check(/if \(began - \(g\.came \?\? 0\) > AHEAD_MS\) g\.guess = undefined;/.test(
   'the line comes back to the pen when it rests, and marks a device let go of while the Hub was away are painted again');
 // A mark on a shared layer is kept in black (the layer draws its own colour), so an older build and the batch print read it.
 check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : styles\[t\]\.c\);/.test(reader), 'a shared layer\'s mark is kept in black');
-check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.snap \|\| g\.straight \? g\.xy : smooth\(g\.xy, tool\)\.concat\(g\.guess \?\? \[\]\), g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
+check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.snap \|\| g\.straight \? g\.xy : smooth\(g\.xy, tool\)\.concat\(g\.guess \?\? \[\]\), g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy, undefined, paperNow\(\)\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
   && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) tune\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); setPasteAt\(null\); if \(t !== 'sel' && !\(t === 'sh' && \(tool === 'sh' \|\| \(held\?\.list\.length === 1 && held\.list\[0\]\.s\.tool === 'pen' && findShape\(held\.list\[0\]\.s\)\)\)\)\) setHeld\(null\); \};/.test(reader)
@@ -1589,10 +1600,10 @@ check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && pat
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
-check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\) if \(cv\) inRegion\(cv, g, ctx => drawMarks\(ctx, wo, m, picOf, bright\)\);/.test(reader) && /bright = !draw \|\| concert \|\| onSheet\.current \? undefined : t === 'mine' \? ownIdOn\(ref\.path\) : t;/.test(reader) && (reader.match(/drawMarks\(ctx, wo, m,/g) ?? []).length === 2
+check(/for \(const \[cv, wo\] of \[\[under, true\], \[c, false\]\] as const\) if \(cv\) inRegion\(cv, g, ctx => drawMarks\(ctx, wo, m, picOf, bright, paper\)\);/.test(reader) && /bright = !draw \|\| concert \|\| onSheet\.current \? undefined : t === 'mine' \? ownIdOn\(ref\.path\) : t;/.test(reader) && (reader.match(/drawMarks\(ctx, wo, m,/g) ?? []).length === 2
   && /paint: async \(ctx, wo\) => \{[\s\S]{0,300}?drawMarks\(ctx, wo, m, id => got\.get\(id\)\);/.test(reader),
   'the marked copy is drawn by the code that draws the screen: the same marks, the same order; only the screen, only while marking and never while the browser prints, is told which layer stays bright (#reader-own-layers)');
-check(/if \(onSheet\.current\) h\+\+;/.test(reader) && /onSheet\.current = on; if \(draw && !concert\) paintInk\(\); \}\);[\s\S]{0,60}?const go = \(e: Event\) => \{ onPrint\(e\.type === 'beforeprint'\); \};\s*window\.addEventListener\('beforeprint', go\);\s*window\.addEventListener\('afterprint', go\);/.test(reader),
+check(/if \(onSheet\.current\) h\+\+;/.test(reader) && /onSheet\.current = on; if \(\(draw && !concert\) \|\| rs\.sepia\) paintInk\(\); \}\);[\s\S]{0,60}?const go = \(e: Event\) => \{ onPrint\(e\.type === 'beforeprint'\); \};\s*window\.addEventListener\('beforeprint', go\);\s*window\.addEventListener\('afterprint', go\);/.test(reader),
   'the browser\'s own Print gets full colour, and the gray is back once it is done');
 check(/store\.current\.set\(ref\.path, new Map\(pages\)\.set\(doc, \{ \.\.\.was, sha256: ref\.sha256, strokes: applyPatch\(/.test(reader),
   'a new mark is among the kept ones at once, so no redraw takes it off the screen while the Hub\'s listener has yet to answer');
@@ -1629,7 +1640,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'a photo is made small on the device before it is kept');
   check(/useEffect\(\(\) => \{\s*if \(!marks\) return;\s*const go = \(\) => \{ void sendWaiting\(\); \};\s*go\(\);\s*\/\/[^\n]*\n\s*const again = setInterval\(go, 30_000\);\s*window\.addEventListener\('online', go\);\s*return \(\) => \{ clearInterval\(again\);/.test(reader),
     'a picture kept on the device and not yet in Storage is sent when the reader opens, whenever the signal is back, and every half minute after that');
-  check(/function drawMark\(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number\[\], ink\?: string, pic\?: PictureOf\) \{/.test(reader) && /ctx\.drawImage\(/.test(reader.slice(reader.indexOf('function drawMark('), reader.indexOf('function drawMark(') + 700)),
+  check(/function drawMark\(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number\[\], ink\?: string, pic\?: PictureOf, paper\?: string\) \{/.test(reader) && /ctx\.drawImage\(/.test(reader.slice(reader.indexOf('function drawMark('), reader.indexOf('function drawMark(') + 700)),
     'a picture draws as its image (a frame while it loads), never as a live link to the page it came from');
   check(/if \(g\.erased\.some\(d => d\.id === id\) \|\| !rubsOut\(s, x, y, r\)\) continue;/.test(reader) && !/hitsStroke\(s, (x, y|cx, cy), r\)/.test(reader)
     && /const hit = under\.find\(h => h\.s\.tool !== 'im'\) \?\? under\[0\];/.test(reader),
@@ -1829,7 +1840,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
     'a concert book, a next-call book, a setlist and a score book each hand the reader their pieces, worked out from the entries as the book is built and never stored; a single part has none');
 }
 // ── Text and white-out (#reader-tools) ──
-check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\)/.test(reader)
+check(/for \(const \[cv, wo\] of \[\[under, true\], \[c, false\]\] as const\)/.test(reader)
   && /\.dir-part-reader-page > \.dir-part-reader-wo \{[^}]*pointer-events: none;[^}]*\}/.test(css) && !/\.dir-part-reader-wo \{[^}]*mix-blend-mode/.test(css)
   && reader.indexOf('<canvas ref={woRef}') < reader.indexOf('<canvas ref={inkRef}'),
   'white-out is on its own canvas under all ink, everyone\'s, and is not multiplied over the page');
@@ -1840,7 +1851,7 @@ check(/makeText\(t\.value, colorOn\(t\.on, 'tx'\), t\.x, t\.y, now, styles\.tx\.
 // ── Shared layers (#reader-layers, docs/reader-layers.md) ──
 check(reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy), 2.2, gray ? GRAY_INK : LAYER_INK[kind]);') > 0
   && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy), 2.2, gray') < reader.indexOf('for (const { id, s, own } of list) {')
-  && /drawStroke\(ctx, gray \? grayed\(s\) : s, xy, gray \? GRAY_INK : LAYER_INK\[kind\]\);/.test(reader) && /useEffect\(\(\) => \{ onInk\(\); \}, \[draw, concert, target\]\);/.test(reader),
+  && /drawStroke\(ctx, gray \? grayed\(s\) : s, xy, gray \? GRAY_INK : LAYER_INK\[kind\], paper\);/.test(reader) && /useEffect\(\(\) => \{ onInk\(\); \}, \[draw, concert, target\]\);/.test(reader),
   'what was sent draws under the player\'s own marks, in its layer\'s colour, with the layer\'s shape by every mark');
 check(/const onLayers = useEffectEvent\(\(path: string\) => \{\s+if \(!concert\) painted\.current = newest\.current;/.test(reader)
   && /else if \(!painted\.current\.has\(path\)\) painted\.current = new Map\(painted\.current\)\.set\(path, [^;]+\);\s+else return;\s+paintInk\(\);/.test(reader)
@@ -1890,6 +1901,15 @@ check(/\n\.dir-part-reader:has\(> \.dir-part-reader-duo\) \{ pointer-events: non
 check(/\.dir-part-reader-page\[data-sepia\] \{ background: #F4EBD9; \}/.test(css) && /\.dir-part-reader-page\[data-sepia\] > canvas:first-child \{ mix-blend-mode: multiply; \}/.test(css)
   && !/data-sepia[^{]*\{ filter:/.test(css) && !/canvas:first-child \{ filter: sepia/.test(css),
   'sepia is a cream wrapper with the page canvas multiplied over it, no sepia filter on any canvas (steady across turns and zoom)');
+// White-out follows it: drawn in the wrapper's own colour wherever the screen draws it, and again the moment the switch moves. Only on
+// screen: the browser's Print has a white page, and the marked copy, Crop and the Jump screens give no colour, so theirs is white.
+check(/const paperNow = \(\) => \(onSheet\.current \? PAPER : getComputedStyle\(canvasRef\.current!\.parentElement!\)\.backgroundColor\);/.test(reader)
+  && /const paper = paperNow\(\);/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy, undefined, paperNow\(\)\)/.test(reader) && /drawMark\(ctx, s, xy, on\.ink, picOf, paperNow\(\)\)/.test(reader)
+  && /ctx\.fillStyle = paperNow\(\);\s*ctx\.fillRect\(0, 0, size, size\);/.test(reader)
+  && /if \(!b\) \{ drawStroke\(ctx, s, xy, ink, paper\); return; \}/.test(reader) && /LAYER_INK\[kind\], paper\);/.test(reader) && /GRAY_INK : undefined, pic, paper\);/.test(reader)
+  && /useLayoutEffect\(\(\) => \{ onInk\(\); \}, \[rs\.sepia\]\);/.test(reader)
+  && /@media screen \{ \.dir-part-reader-page\[data-sepia\] \{ background/.test(css),
+  'white-out is the colour of the page on screen, cream with Sepia on, as it is drawn, as it is kept and under the glass, and changes with the switch; white on paper');
 check(/\.dir-part-reader-area \{[^}]*background: var\(--hub2-plum, #0e1b33\);/.test(css),
   'the page surround is the AISO navy, so a cream page stands out in landscape');
 check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time hint no longer sends a player elsewhere to zoom');
@@ -2190,8 +2210,11 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const pick = steps(body(shellSrc, /^function pickShell\(/m));
   const mine = steps(body(entry, /^function isPlayer\(/m));
   check(pick.length > 2 && pick.join() === mine.join(), `isPlayer asks what pickShell asks, in order (pickShell: ${pick.join(' ')}; isPlayer: ${mine.join(' ')})`);
-  check(/hasMemberMark\(\)/.test(entry) && /if \(!u\) setStaff\(true\)/.test(entry),
-    'only a device holding a player\'s mark, with someone signed in, skips the staff app');
+  check(/useState\(\(\) => !hasMemberMark\(\) && !invited\)/.test(entry) && /if \(staff \|\| invited \|\| !auth\) return;\s*return onAuthStateChanged\(auth, u => \{ if \(!u\) setStaff\(true\); \}\);/.test(entry),
+    'only a device holding a player\'s mark with someone signed in, or an invitation\'s own address, skips the staff app');
+  const sheets = (src: string) => [...src.matchAll(/^import '\.\/(director|uiUpdates|dirShell|hub2Staff)\.css';/gm)].map(m => m[1]).join();
+  check(sheets(entry) === 'director,uiUpdates,dirShell,hub2Staff' && sheets(shellSrc) === sheets(entry),
+    'the light door carries the staff app\'s four sheets in its order, or an invited player\'s sign-in form is drawn bare');
   const main = readFileSync(new URL('../../main.tsx', import.meta.url), 'utf8');
   check(/__ORG_PERSONNEL__ \? lazy\(\(\) => import\('\.\/director\/PersonnelEntry'\)\) : null/.test(main)
     && /\{__ORG_PERSONNEL__ && PersonnelEntry \? <PersonnelEntry staffApp=\{DirectorApp\} \/> : <DirectorApp \/>\}/.test(main),
@@ -2209,8 +2232,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(callLine(satOff).endsWith('(cancelled)'), 'a cancelled call says so');
   check(/const \{ calls: covers, note: coversNote \} = pageContractCalls\(c, yearEvents, events, today, since\);/.test(app)
     && /<ContractPrintSheet contract=\{c\} calls=\{covers\} callsNote=\{coversNote\} \/>/.test(app)
-    && /covers\.map\(e => <li key=\{e\.id\}>\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}<\/li>\)/.test(app)
-    && /`The \$\{covers\.length\} calls on this contract\.`, coversNote\]/.test(app),
+    && /covers\.map\(e => <li key=\{e\.id\}>\{preview \|\| isCancelled\(e\) \? keepTimes\(callLine\(e\)\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{keepTimes\(callLine\(e\)\)\}<\/Link>\}<\/li>\)/.test(app)
+    && /`The \$\{covers\.length\} calls on this contract`, coversNote\]\.filter\(Boolean\)\.join\('\. '\)/.test(app),
     'the contract card and its printed copy list the calls it covers, and say when older ones are not listed');
 
   // A coming rehearsal whose concert's previous concert is in the past: the
@@ -2242,7 +2265,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 // ── Requests: sheet music and app issues; no time off (#app-issue; Grant, 2026-12-19) ──
 {
   check(/const timeOffBit = \(e: CalendarEvent\) =>\s*view\?\.excused\?\.includes\(e\.id\) \? <span className="dir-contract-pill Signed">Excused<\/span> : null;/.test(app)
-    && /<p className="dir-member-rehearsal-timeoff">\{timeOffBit\(rehearsal\)\}<\/p>/.test(app) && /<\/a>\s*\{timeOffBit\(e\)\}/.test(app),
+    && /<p className="dir-member-rehearsal-timeoff">\{timeOffBit\(rehearsal\)\}<\/p>/.test(app) && /<\/Link>\s*\{timeOffBit\(e\)\}/.test(app),
     'a call shows Excused from the roll, and nothing else about time off');
   check(!/Ask for time off|setAskFor|ask=\{/.test(app), 'no call asks for time off any more');
   const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
@@ -2251,7 +2274,10 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // A sick notice always emails the office, so its form promises that and draws no box (#sick-notice).
   check(/\{sick \? <p [^>]*><strong>The office will be emailed that you are sick\.<\/strong>/.test(reqSrc) && /\.\.\.\(sick \? \{\} : \{ email \}\)/.test(reqSrc) && (reqSrc.match(/<EmailTick/g) ?? []).length === 1,
     'the sick choice says the office will be emailed, and has no box to tick');
-  check(/getElementById\('m-req-sick'\)/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')) && /id=\{`m-req-\$\{k\}`\}/.test(reqSrc), 'Messages opens the sick choice in Requests');
+  check(/getElementById\('m-req-kind'\)[^]{0,200}value = 'sick';\s*s\.dispatchEvent\(new Event\('change', \{ bubbles: true \}\)\);/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')) && /<Pick id="m-req-kind"/.test(reqSrc), 'Messages opens the sick choice in Requests');
+  check(/toRequests=\{\(\) => goTo\('m-requests'\)\}/.test(app) && /onPointerDown=\{byHand\}/.test(app),
+    'and goes there as the chip does, with its Send in sight; any press, a mouse click too, ends the re-aim of the jump before it');
+  check(/useState<'' \| 'sick' \| 'part' \| 'appIssue' \| 'other'>\(''\)/.test(reqSrc) && /\{!kind \? null :/.test(reqSrc), 'no form is open until the player says what it is about');
   check(/Is this stopping you from doing something\? \(optional\)/.test(reqSrc) && /When did this happen\? \(optional\)/.test(reqSrc)
     && /type="datetime-local"/.test(reqSrc) && /Has this happened before\? \(optional\)/.test(reqSrc) && /Anything else\? \(optional\)/.test(reqSrc)
     && /What do you need\? \(required\)/.test(reqSrc), 'the app issue\'s extra questions are optional; Something else needs its box');
@@ -2355,7 +2381,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\{forSections\(a\) && <span style=\{quietChip\}>/.test(app), 'a post for some sections says which, and is still shown to everyone');
   check(/<li>If you sync the calendar to your own: a private link made for you/.test(readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8')), 'the privacy page names the calendar link (#member-calendar)');
   const alerts = readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8'), privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
-  check(/buzzes when the office posts an announcement for you/.test(alerts) && /so a new announcement, or a same-day change/.test(privacy), 'the alerts card and the privacy page say announcements alert too');
+  check(/You get an alert here when the office posts an announcement for you/.test(alerts) && /so a new announcement, or a same-day change/.test(privacy), 'the alerts card and the privacy page say announcements alert too');
   const todo = readFileSync(new URL('./PlayerTodo.tsx', import.meta.url), 'utf8');
   check(!/urgent/.test(todo.slice(todo.indexOf('export function PlayerTodo'))) && !/m-news/.test(todo),
     'To do lists no post: an urgent post leads the page under Announcements, never a second copy');
@@ -2444,11 +2470,18 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // view on an iPhone): the jump aims again while the page grows above the
   // section, until a hand scrolls; and in Player view the page fills the box
   // under the view's bar, so a jump scrolls the page and never that box.
-  check(/const watch = new ResizeObserver\(\(\) => \{ if \(pinned\.current\) go\(\); \}\);/.test(app)
+  check(/aim\(target, \(\) => \{ if \(pinned\.current\) go\(\); \}, go\);/.test(app)
+    && /const rest = \(\) => place\.closest\('section'\)\?\.getAnimations\(\)\.forEach\(a => a\.cancel\(\)\);\s*rest\(\);\s*go\(\);/.test(app)
+    && /const watch = new ResizeObserver\(\(\) => \{ rest\(\); again\(\); \}\);/.test(app)
+    && /aim\(at, \(\) => at\.scrollIntoView\(/.test(app)
     && /watch\.observe\(main\);/.test(app)
-    && /const byHand = \(\) => \{ pinned\.current = false; aiming\.current\?\.\(\); \};/.test(app)
+    && /const byHand = \(\) => \{ pinned\.current = false; [^}]*aiming\.current\?\.\(\); \};/.test(app)
     && /style=\{preview \? \{ display: 'flex', height: '100%' \} : \{ display: 'flex' \}\}/.test(app),
     'a menu chip lands on its section on the first tap, and in Player view the jump never scrolls the box under the view\'s bar');
+  check(/leftAt = top === undefined \? undefined : \{ id, top \};/.test(app) && app.includes('if (!preview) noteLeftAt(id, at);')
+    && /if \(settled && place\) aim\(place, /.test(app)
+    && !/leftAt[^;]*(localStorage|sessionStorage)/.test(app),
+    'Back from an event\'s page lands on the section the player left, kept in memory only');
   const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${rehearsal.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${rehearsal.id}`)} title={rehearsal.title || \'Rehearsal\'} /></p>}');
   check(/import \{ Link(, [A-Za-z]+)* \} from 'react-router';/.test(app)
     && details > app.indexOf('<p className="dir-member-rehearsal-title">')
@@ -2490,7 +2523,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     check(doors > 0 && doors === shut, `${f}: no "Add to my calendar" on a personnel build (${shut} of ${doors} doors shut)`);
   }
   const cal = pub('PublicCalendar.tsx');
-  check(/\{__ORG_PERSONNEL__ \? <div className="pub-subscribe-section"><CalendarSync className="pub-subscribe-btn" \/><\/div> : \(/.test(cal),
+  check(/\{__ORG_PERSONNEL__ \? <CalendarSync className="pub-subscribe-btn" \/> : \(\s*<FilterMenu/.test(cal) && /\{__ORG_PERSONNEL__ \? null : \(\s*<div className="pub-subscribe-section">\s*<SubscribeButton/.test(cal),
     'the Calendar page offers Sync to my calendar on a personnel build');
   const sync = readFileSync(new URL('./CalendarSyncSheet.tsx', import.meta.url), 'utf8');
   check(!/new Blob|\bdownload\b|localStorage|console\./.test(sync) && /'Authorization'|Authorization: `Bearer/.test(sync),
@@ -2629,7 +2662,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/const desksFor = useCallback\(\(piece: RepertoirePiece\) => \(preview \? \[\] : \(view\?\.sections \?\? \[\]\)/.test(app),
     'the chair control reads memberHome\'s own desks and is never in the staff Player view');
   const row = app.slice(app.indexOf('const pieceRow = '), app.indexOf('const setlistParts = '));
-  check(row.indexOf('<SectionChairs piece={piece} desks={desksFor(piece).filter(d => !concertId || d.eventId === concertId)}') > row.indexOf('</ul>}')
+  check(row.indexOf('<SectionChairs piece={piece} desks={desks}') > row.indexOf('</ul>}') && /const desks = desksFor\(piece\)\.filter\(d => !concertId \|\| d\.eventId === concertId\);/.test(row)
     && row.indexOf('<SectionChairs') < row.indexOf('</details>') && row.indexOf('<SectionChairs') > row.indexOf('<details>'),
     'it sits inside each piece\'s open list, under its parts, with only that concert\'s section in a concert\'s card');
   check(/pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id, someMissing/.test(app),

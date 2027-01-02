@@ -53,6 +53,9 @@ export default function MembersGate({ children }: { children: ReactNode }) {
   }, [user]);
 
   if (pathname === `/${PRIVACY_PATH}`) return <PlayerPrivacy />;
+  // Sample data with no sign-in to ask for. Without this every public address
+  // went to the office there, so scripts/button-fit.mjs never measured one.
+  if (import.meta.env.VITE_FIXTURES && !auth) return <>{children}</>;
   if (user === undefined) return null; // auth still resolving: a blink, not a redirect
   // A player who opens Repertoire or a piece (an office post's link) lands on
   // their own My parts (#player-links); signed out, the sign-in keeps the

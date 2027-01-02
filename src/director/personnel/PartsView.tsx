@@ -7,6 +7,7 @@ import { bySeat, pieceParts, sheetMatches, sheetSeat, PART_NOT_SAVED, PART_SAVE_
 import { reportWriteError, whenQueued } from '../writeStatus';
 import type { DoubleSeat } from './doubling';
 import type { PartHolder, Personnel, RepertoirePiece } from '../types';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Personnel → a concert → Parts (#part-assignment): each piece on the concert,
@@ -26,7 +27,7 @@ import type { PartHolder, Personnel, RepertoirePiece } from '../types';
  * open with the reason, and a Remove that is refused goes to the save tray.
  */
 /** A refused part change, in the save tray. */
-const refused = (e: unknown) => reportWriteError(e instanceof Error ? e.message : PART_NOT_SAVED);
+const refused = (e: unknown) => reportWriteError(plainError(e, PART_NOT_SAVED));
 
 /** A wind or brass chair is one player's: two on it is worth a look. Strings share. */
 const oneChair = (label: string) => ['woodwind', 'brass'].includes(instrumentFamily(label) ?? '');
@@ -67,7 +68,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
     return (
       <div className="dir-empty">
         <h3>No parts yet</h3>
-        <p>None of this concert's pieces has parts in the library. The office posts parts here when they are ready.</p>
+        <p>None of this concert's pieces has parts yet. Parts are added to a piece under Repertoire.</p>
       </div>
     );
   }
@@ -75,7 +76,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
     <div className="pm-parts-list">
       {fetches && <p className="pc-note">“Has it”: the Hub handed that player’s device the copy posted now. Counted since December 2026; a part a device saved before then says “not yet” until it is opened again.</p>}
       {without.length > 0 && (
-        <p className="pm-parts-warn">No parts posted yet for {without.map(p => p.title).join(', ')}. The office posts parts here when they are ready.</p>
+        <p className="pm-parts-warn">No parts posted yet for {without.map(p => p.title).join(', ')}. Parts are added to a piece under Repertoire.</p>
       )}
       {withParts.map(piece => {
         const { v, chairsOf } = views.get(piece.id)!;

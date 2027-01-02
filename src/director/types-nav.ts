@@ -24,6 +24,10 @@ export interface DirNavOpts {
    *  buttons ask which school is closed and say so in the notes and the
    *  banner. Today's "Close a day" is the caller. */
   closing?: boolean;
+  /** Open the new form at once, one time (Today's New event and Post
+   *  announcement, AISO). The one field that is never in the address or the
+   *  history: Back and reload would open the form again. */
+  create?: boolean;
 }
 
 /** Cross-tab navigation with intent (preselect an ensemble, focus an event, …). */

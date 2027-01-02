@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { drawableText, fitTextSize, mergePdfs, stampPdf, MIN_FIT_SIZE, type PdfMark } from './pdfStamp.ts';
+import { drawableText, fitText, fitTextSize, mergePdfs, stampPdf, MIN_FIT_SIZE, type PdfMark } from './pdfStamp.ts';
 
 // A 1×1 transparent PNG.
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -49,6 +49,16 @@ assert.ok(fitted < 9 && w(long, fitted) <= 200, 'a long answer fits its blank');
 assert.equal(fitTextSize(long.repeat(6), 9, 200, w), MIN_FIT_SIZE);
 assert.equal(fitTextSize(long, 9, undefined, w), 9, 'no maxWidth = no shrink');
 await stampPdf(await blank(1), [{ kind: 'text', id: 'l', page: 0, x: 10, y: 10, text: long, size: 9, maxWidth: 50 }]);
+
+// 6 — an answer too long for its blank even at the floor turns onto a second
+// line, all of it still there and none of it past the blank (a medical note
+// used to run off the paper).
+for (const [text, width] of [[long.repeat(2), 182], ['W'.repeat(120), 182], ['(305) 555-0199 extension 4', 63], ['Penicillin', 200]] as const) {
+  const { size, lines } = fitText(text, 8, width, w);
+  assert.ok(lines.length <= 2 && lines.every(l => w(l, size) <= width), `fits its blank: ${text.slice(0, 20)}`);
+  assert.equal(lines.join('').replace(/ /g, ''), text.replace(/ /g, ''), 'no letter is lost');
+}
+assert.deepEqual(fitText('Penicillin', 8, 200, w), { size: 8, lines: ['Penicillin'] });
 
 // 4 — merge keeps order and count.
 const merged = await PDFDocument.load(await mergePdfs([stamped, await blank(1), await blank(3)]));

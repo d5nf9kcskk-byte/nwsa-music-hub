@@ -111,7 +111,7 @@ export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4,
 /** A width as stored: inside its tool's range, in tenths of a point. */
 export const clampWidth = (tool: Tool, w: number): number =>
   Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
-/** White-out is the paper's white whatever colour is picked. */
+/** White-out is the paper's white whatever colour is picked. On screen the reader passes the page's own colour instead (#reader-sepia). */
 export const PAPER = '#ffffff';
 /** The three letters' paints (marks kept before #reader-palette). */
 export const INK: Record<'k' | 'r' | 'b', string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
@@ -758,7 +758,10 @@ export interface Box { x0: number; y0: number; x1: number; y1: number }
 export function markBox(s: Stroke): Box {
   const xy = decodePts(s.pts);
   if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
-  if (s.tool === 'tx') return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + (s.s?.length ?? 0) * s.w * 0.55, y1: xy[1] + s.w * 0.6 };
+  if (s.tool === 'tx') {
+    const lines = (s.s ?? '').split('\n');
+    return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + Math.max(...lines.map(l => l.length)) * s.w * 0.55, y1: xy[1] + s.w * (0.6 + 1.2 * (lines.length - 1)) };
+  }
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.tool === 'im' ? 0 : s.w / 2;
   if (s.tool === 'im') xy.splice(0, 4, ...corners(upright(xy, s.r), s.r));
   for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
@@ -779,14 +782,44 @@ export function inPoly(x: number, y: number, poly: readonly number[]): boolean {
   }
   return inside;
 }
-/** The marks a lasso takes: a stamp or text by its point, a picture by its middle, a line when at least half its points are inside. */
+/** The path a line or a shape is drawn along, as `drawStroke` draws it, its curves in short straight pieces. */
+function inkPath(s: Stroke): number[] {
+  const out: number[] = [], to = (x: number, y: number) => { out.push(x, y); }, none = () => {};
+  const curve = (cx: number, cy: number, x: number, y: number) => {
+    const [ax, ay] = out.slice(-2);
+    for (let t = 0.25; t <= 1; t += 0.25) to(ax * (1 - t) ** 2 + 2 * cx * t * (1 - t) + x * t * t, ay * (1 - t) ** 2 + 2 * cy * t * (1 - t) + y * t * t);
+  };
+  drawStroke({ beginPath: none, moveTo: to, lineTo: to, quadraticCurveTo: curve, arc: to, closePath: none, stroke: none, fill: none } as unknown as Pen, s, decodePts(s.pts));
+  return out;
+}
+/** Does the closed loop `poly` reach within `r` of the path `ink`, or hold any point of it? */
+function reached(ink: readonly number[], poly: readonly number[], r: number): boolean {
+  for (let i = 0; i + 1 < ink.length; i += 2) {
+    const ax = ink[i], ay = ink[i + 1], bx = ink[i + 2] ?? ax, by = ink[i + 3] ?? ay;
+    if (inPoly(ax, ay, poly)) return true;
+    for (let j = 0, k = poly.length - 2; j + 1 < poly.length; k = j, j += 2) {
+      const cx = poly[k], cy = poly[k + 1], dx = poly[j], dy = poly[j + 1];
+      const side = (px: number, py: number, qx: number, qy: number, x: number, y: number) => (qx - px) * (y - py) - (qy - py) * (x - px);
+      if (side(ax, ay, bx, by, cx, cy) * side(ax, ay, bx, by, dx, dy) < 0 && side(cx, cy, dx, dy, ax, ay) * side(cx, cy, dx, dy, bx, by) < 0) return true;
+      if (Math.min(segDist(ax, ay, cx, cy, dx, dy), segDist(bx, by, cx, cy, dx, dy), segDist(cx, cy, ax, ay, bx, by), segDist(dx, dy, ax, ay, bx, by)) <= r) return true;
+    }
+  }
+  return false;
+}
+/** The marks a lasso takes (#reader-select-part): every mark the loop encloses or touches any part of. A line or a shape by its
+ *  drawn ink, its width counted; a filled shape, a stamp, words and a picture by all they cover. */
 export function lassoed(list: readonly (readonly [string, Stroke])[], poly: readonly number[]): string[] {
-  if (poly.length < 6) return [];
+  if (poly.length < 4) return [];
+  const xs = poly.filter((_, i) => !(i % 2)), ys = poly.filter((_, i) => i % 2);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   return list.filter(([, s]) => {
-    const p = decodePts(s.pts), xy = s.tool === 'im' ? [(p[0] + p[2]) / 2, (p[1] + p[3]) / 2] : p;
-    let n = 0;
-    for (let i = 0; i + 1 < xy.length; i += 2) if (inPoly(xy[i], xy[i + 1], poly)) n++;
-    return n * 2 >= xy.length / 2 && n > 0;
+    const b = markBox(s);
+    if (b.x0 > x1 || b.x1 < x0 || b.y0 > y1 || b.y1 < y0) return false; // nowhere near: most marks
+    const line = s.tool !== 'st' && s.tool !== 'tx' && s.tool !== 'im';
+    if (line && !s.f) return reached(inkPath(s), poly, s.w / 2);
+    // What covers an area: the loop reaches its edge, or lies wholly inside it.
+    const area = line ? inkPath(s) : s.tool === 'im' ? reaches(s) : [b.x0, b.y0, b.x1, b.y0, b.x1, b.y1, b.x0, b.y1];
+    return reached([...area, area[0], area[1]], poly, 0) || inPoly(poly[0], poly[1], area);
   }).map(([id]) => id);
 }
 /** A mark moved by (dx, dy), then scaled by `k` and turned by `deg` about (cx, cy): its new points, its new width (kept in its
@@ -1235,8 +1268,8 @@ interface PdfBox { x: number; y: number; width: number; height: number }
 /** What drawing a mark needs: a kept stroke, or the one being drawn. */
 export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a' | 'k' | 'f' | 'r'>>;
 /** Draw one stroke, one stamp (`g`) or one line of text (`s`), at the points `xy`. The context is already scaled so one unit is one PDF point.
- *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
-export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string): void {
+ *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out never is: it is `paper`, the colour of the page it covers. */
+export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string, paper = PAPER): void {
   const { tool, w } = m, a = alphaOf(m);
   // A picture's bytes are the reader's to draw (#reader-pictures); here, with none, a frame shows where it is.
   if (tool === 'im') {
@@ -1263,7 +1296,7 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
     if (m.s) ctx.fillText(m.s, xy[0], xy[1]);
     return;
   }
-  const paint = tool === 'wo' ? PAPER : ink ?? paintOf(tool, m.color);
+  const paint = tool === 'wo' ? paper : ink ?? paintOf(tool, m.color);
   ctx.globalAlpha = a;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.lineWidth = w;

@@ -92,7 +92,11 @@
 /* A send that did not arrive (#mail-status). Louder than the muted "Not
    emailed" beside it on purpose: the whole failure this repairs is one that
    nobody noticed for three weeks. */
+/* It wraps, though the number's column does not: the reason can be a whole sentence. */
 .dir-log-mailfail {
+  white-space: normal;
+  overflow-wrap: break-word;
+  min-width: 180px;
   color: var(--dir-danger);
   font-weight: 700;
   line-height: 1.35;

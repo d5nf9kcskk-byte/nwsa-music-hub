@@ -172,7 +172,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   under "Other music". A piece's address
   (`pieceRowId`) is on its first row only, and `showRow` opens it. Kept
   copies no coming call lists fold at the foot ("Older parts kept on this
-  phone"). Never bring back a second list of the same pieces ("One piece at a
+  device"). Never bring back a second list of the same pieces ("One piece at a
   time", a Program card, "Your part is up" chips). No `OnePieceFold`, no
   `BookPreview`. Parts open ONLY from My parts (and a part request's row):
   the Next rehearsal names its music as words and opens nothing. Pinned in
@@ -195,7 +195,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   fails the section if any of them comes back. There is no Next call card,
   no concert-night stage card and no stage check any more; Coming up lists
   every coming call, starting with the Next rehearsal's own and concerts
-  included (five, then Full calendar), so a concert before the rehearsal is
+  included (five, then "Show N more"), so a concert before the rehearsal is
   never lost and the rehearsal is never missing from the list. The words "Next call" reach
   no player.
   **Links to the player page** (#player-links; Grant, 2026-12-20). An
@@ -215,6 +215,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `SearchOverlay.tsx` / `PubAnnouncements.tsx` is an `__ORG_PERSONNEL__`
   ternary or gated spread, so the school's dist is byte-identical. Pinned in
   `playerPage.selfcheck.ts`.
+  **Back shows the page as it was left** (Jan 2027): this visit's last answer, and the section on
+  screen with its height there, are kept in memory only (`last`, `leftAt` in `MemberApp.tsx`), while
+  a fresh answer is asked for. A section, never a distance: what stood above it can be gone. Never on
+  the device, or the privacy page has to say so. What comes late holds its place with the one
+  placeholder, `dir-member-skel`. Pinned in `playerPage.selfcheck.ts`.
   **Two dates on a part** (#part-dates; Grant, 2026-12-30: "shows the players the last time the
   part was updated and also the last time they downloaded or viewed their part ... without making
   it too complicated"). In My parts, `partDates()` in `member/playerPage.ts` is the one answer:

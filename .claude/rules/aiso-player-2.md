@@ -220,7 +220,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   and `docs/reader-layers.md`): breath mark and fingering stamps, typed
   text (`tx`, one point and `s`), and white-out (`wo`), which is drawn as
   paper white on ITS OWN canvas under every other mark, shared layers
-  included: do not draw it on the ink canvas (that one is multiplied). Per
+  included: do not draw it on the ink canvas (that one is multiplied). On
+  screen it is the page's own colour (`paperNow`: cream with Sepia on), white
+  in every copy and print; never tint its canvas, pictures lie on it too. Per
   player per part, on the settings doc's `prefs`: trim margins, fit width,
   more contrast, zoom, bookmarks (`bm`, by the part file's own page),
   `bare`, and `two` (score view, #reader-score-view: on a wide area this page
@@ -280,7 +282,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `getUserMedia`, no recognition, no new dependency. The office's library is
   a header button
   (`LibraryButton`, a ternary on an existing child), not a tab: a tab would
-  change the school's bundle. The office's library also lists every posted
+  change the school's bundle. Back closes it, and a part open inside it closes first. The office's library also lists every posted
   part by piece (#library-shelf, `shelf` on `Library`, passed only by
   `LibrarySheet`): a list of Repertoire's parts, never copies, opened with
   the office's own marks keyed by the part's path. Do not pass `shelf` from

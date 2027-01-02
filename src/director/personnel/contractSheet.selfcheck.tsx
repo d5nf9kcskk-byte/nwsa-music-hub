@@ -210,6 +210,9 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   assert(rollSrc.includes('.sort(byWhen)') && rollSrc.includes('defaultService(services, today, openedAt)'), 'Take Roll sorts by time and opens on the service on now');
   assert(rollSrc.includes("if (current === 'Excused' || (current !== status && stillToCome(service, orgClock(ORG.timezone)))) setWaiting("), 'a tap on an Excused row, or on a call still to come, asks before it changes the mark');
   assert((rollSrc.match(/setStatus\(service/g) ?? []).length === 2 && rollSrc.includes('else if (current !== ask.status) void setStatus('), 'marks are written by the tap and the yes alone, and a yes never toggles one off');
+  // "No contract covers it" may be said only of lists that have arrived.
+  assert(/rosterLoading \|\| concertsLoading \? \(\s*\/\/[^\n]*\s*<p className="dir-loading"/.test(rollSrc), 'the roll waits for the players, their contracts and the concerts before it says who is called');
+  assert(rollSrc.includes('<Fold title="Other dates" open={!eventsLoading && services.length === 0}>'), 'the dates are put away while there is a call to choose, and open when there is none');
   // Dec 30, 2026: a stray tap on the next rehearsal told a player they were excused (#roll-ahead).
   const clock = { today: '2026-12-12', now: '13:00' };
   assert(stillToCome({ date: '2026-12-13', startTime: '10:00' }, clock) && stillToCome({ date: '2026-12-13' }, clock), 'another day is still to come, timed or not');
@@ -437,8 +440,10 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   const mgr = src('./PersonnelManager.tsx');
   assert(mgr.includes('const edits = editsPayroll(me);') && (mgr.match(/\bedits=\{edits\}/g) ?? []).length === 4, 'Personnel hands "may change" to the cards, the player, the contract and the words box');
+  const [, more = '', looker = ''] = mgr.match(/\{edits \? \(\s*<PersonnelMenu [^\n]*label="More">([\s\S]*?)<\/PersonnelMenu>\s*\) : \(([\s\S]*?)<\/button>\s*\)\}/) ?? [];
   for (const word of ['label="Take Roll"', 'label="Add a person"', 'label="Contract templates"', 'label="Import a spreadsheet"'])
-    assert(new RegExp(`\\{edits && <MenuAction [^\\n]*${word}`).test(mgr), `${word} is offered only to someone who may change the roster`);
+    assert(more.includes(word) && mgr.split(word).length === 2, `${word} is offered only to someone who may change the roster`);
+  assert(looker.includes('What the words mean') && (looker.match(/\bset\w+\(/g) ?? []).join() === 'setBox(', 'someone who only looks is offered what the words mean, and nothing else of More');
   assert(mgr.includes('onSave={edits ? change => savePartHolder(concert.id, change) : undefined}'), 'Parts is a list, not an editor, for someone who only looks');
   const rep = src('../repertoire/RepertoireManager.tsx');
   assert(rep.includes('marks: uid && !views ?') && rep.includes('viewOnly={views}') && rep.includes('const views = looksOnly(me);') && rep.includes('onEdit={views ? undefined :'),
@@ -465,7 +470,7 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   const older = textOf(renderToStaticMarkup(<ContractPrintSheet contract={c} calls={contractCalls(c, evs)} callsNote="Calls before Dec 11, 2025 are not listed." />));
   assert(/Concert Hall Calls before Dec 11, 2025 are not listed\./.test(older), `the note prints after the calls: ${older.slice(0, 400)}`);
   const sheet = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
-  assert(/<ContractPrintSheet contract=\{c\} calls=\{events && contractCalls\(c, events\)\} \/>/.test(sheet) && /contractCalls\(c, events\)\.map\(e => <div key=\{e\.id\} className="dir-contract-call">\{callLine\(e\)\}<\/div>\)/.test(sheet),
+  assert(/<ContractPrintSheet contract=\{c\} calls=\{events && contractCalls\(c, events\)\} \/>/.test(sheet) && /contractCalls\(c, events\)\.map\(e => <div key=\{e\.id\} className="dir-contract-call">\{keepTimes\(callLine\(e\)\)\}<\/div>\)/.test(sheet),
     'the staff sheet shows the same calls and prints them');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   assert(/events=\{eventsLoading \? undefined : events\}/.test(mgr), 'the staff sheet gets the calendar once it has loaded');
