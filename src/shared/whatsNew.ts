@@ -38,6 +38,16 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The layer's name on the marking bar alone (#reader-layer-name). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-layer-name',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'More room for the music while you mark',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['The row about layers at the top of the page is gone. The marking bar names the layer you are writing on. Tap the name to change it. A layer everyone sees fills the button with its color.'],
+  }] : []),
   {
     id: '2027-01-01-gradebook-sideways',
     date: '2027-01-01',
@@ -1369,7 +1379,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part. While you write, the top line names the part.',
+      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part.',
       'A mark made in the book is on that part when you open it by itself, and the other way round.',
     ],
   }] : []),

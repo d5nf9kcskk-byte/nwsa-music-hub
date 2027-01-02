@@ -16,11 +16,14 @@ export interface SharedLayer {
   hidden: boolean;
   /** This person may write on it. Without this the row makes nothing active. */
   may: boolean;
+  /** Who sees what is on it, under its name: it is read where the layer is chosen (#reader-layer-name). */
+  sees: string;
   /** Who writes on it and who sees it, in a sentence. */
   who: string;
 }
 
 const count = (n: number) => (n === 1 ? '1 mark' : `${n} marks`);
+const ONLY_YOU = 'Only you see it';
 /** The page for a layer not made yet. No layer's id: those are letters and digits. */
 const NEW = '+';
 /** After a touch the reader has the keyboard again, or a pedal's Space would press the button. Someone who came by keyboard stays,
@@ -43,11 +46,13 @@ const giveBack = (el: HTMLElement, gone = false) => { if (gone || !el.matches(':
  * `onPick(id)` puts the pen on a layer ('o' and 's' are the shared ones).
  * Without `mayAdd` the player's own list cannot change: no "+", no Edit, no name box and no eye on it.
  */
-export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onShared, children }: {
+export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd, onShared, children }: {
   open: boolean;
   /** readOwn's list: every own layer, deleted ones too. */
   own: readonly OwnLayer[];
   shared: readonly SharedLayer[];
+  /** Said under the rows where this person has no layer to write on for others, though they have one on another part that is open. */
+  none?: string;
   /** What the pen writes on: an own layer's id, or 'o' or 's'. */
   at: string;
   /** The player's name, for "Owner". */
@@ -120,11 +125,11 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
     leave(el);
   };
 
-  const row = (id: string, name: string, hidden: boolean, may: boolean, onEye?: () => void, icon?: ReactNode, mineToDrop?: OwnLayer) => (
+  const row = (id: string, name: string, hidden: boolean, may: boolean, sees: string, onEye?: () => void, icon?: ReactNode, mineToDrop?: OwnLayer) => (
     <li key={id} className={mineToDrop ? 'rd-swipe' : undefined} data-on={at === id || undefined} data-hidden={hidden || undefined}>
       {may
-        ? <button type="button" className="dir-layers-name" aria-pressed={at === id} aria-label={`${name}${hidden ? ', hidden' : ''}: write on it`} onClick={e => { onPick(id); giveBack(e.currentTarget); }}>{icon}<span>{name}</span></button>
-        : <span className="dir-layers-name">{icon}<span>{name}</span></span>}
+        ? <button type="button" className="dir-layers-name" aria-pressed={at === id} aria-label={`${name}${hidden ? ', hidden' : ''}: write on it. ${sees}`} onClick={e => { onPick(id); giveBack(e.currentTarget); }}>{icon}<span>{name}<small>{sees}</small></span></button>
+        : <span className="dir-layers-name">{icon}<span>{name}<small>{sees}</small></span></span>}
       <button type="button" aria-label={`About ${name}`} title="About this layer" onClick={e => openPage(id, e.currentTarget)}><Settings size={22} aria-hidden /></button>
       {onEye && <button type="button" aria-label={hidden ? `Show ${name}` : `Hide ${name}`} title={hidden ? 'Show' : 'Hide'} onClick={e => { onEye(); giveBack(e.currentTarget); }}>
         {hidden ? <EyeOff size={24} aria-hidden /> : <Eye size={24} aria-hidden />}
@@ -169,9 +174,10 @@ export function LayersCard({ open, own, shared, at, owner, onPick, mayAdd, onSha
             </>}
           </> : <>
             <ul>
-              {live.map(l => row(l.id, l.name, l.hidden, true, mayAdd && (() => save(hideOwn(l.id, !l.hidden))), undefined, mayAdd && l.id !== FIRST ? l : undefined))}
-              {shared.map(s => row(s.kind, s.name, s.hidden, s.may, () => onShared(s.kind, !s.hidden), s.icon))}
+              {live.map(l => row(l.id, l.name, l.hidden, true, ONLY_YOU, mayAdd && (() => save(hideOwn(l.id, !l.hidden))), undefined, mayAdd && l.id !== FIRST ? l : undefined))}
+              {shared.map(s => row(s.kind, s.name, s.hidden, s.may, s.sees, () => onShared(s.kind, !s.hidden), s.icon))}
             </ul>
+            {none && <p>{none}</p>}
             {children && <><h4>This page</h4><div className="dir-part-reader-opts">{children}</div></>}
           </>}
           {/* Gone once the layer is back, however it came back: Put back, or another device. */}
