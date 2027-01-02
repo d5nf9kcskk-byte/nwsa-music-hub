@@ -18,7 +18,8 @@ remembers. Next time the pages turn by themselves.
 - **Kept with the part's own settings**: `prefs.fol`, a LIST of `{ r, of, l: [{ s, p, c }] }`, never a map (settings are saved by
   merge). `r` is the recording's key in the reader's list (`soundRows.ts`), `s` the recording's own seconds, so it is right at
   every speed, `p` the page of the posted file, as marks are, and `c` which copy of it (below). Nobody else sees it: no new rule and no new privacy words.
-  (`prefs` may hold 20 settings by the rules, and has 18.) Read it through `readFollowed` always. 300 lines a recording, 30 recordings a part, the one saved longest ago going first.
+  (`prefs` may hold 20 settings by the rules, and has 18.) Read it through `readFollowed` always. 300 lines an entry, 30 entries a part (each
+  recording on each copy is one), the one saved longest ago going first, so the stored list has an end (under 300 KB, and a document may hold 1 MiB).
 - **The player's own order of the pages (#reader-rearrange)**: a line names the posted page, so a page that is moved needs
   nothing. A page shown twice has its copies counted (`c`, none for the first: `nthCopy`, `copyAt`); with fewer copies now, the
   last one. A page taken out turns NOTHING, never the page next to it. A blank page makes no line and ends nothing.

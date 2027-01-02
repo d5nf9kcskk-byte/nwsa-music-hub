@@ -28,6 +28,8 @@ const fixed = [{ r: 'r:a', of: 'A', l: song }];
 same([linesOf(fixed, 'r:a', 'B'), linesOf(fixed, 'r:a', ''), otherOf(fixed, 'r:a', 'B'), otherOf(fixed, 'r:a', 'A')], [[], [], fixed[0], undefined], 'turns made on another copy turn nothing, and are kept');
 const both = withLines(fixed, 'r:a', 'B', L(0, 2));
 same([both, readFollowed(both), linesOf(both, 'r:a', 'A'), linesOf(both, 'r:a', 'B'), withEntry(both, 'r:a', 'B', undefined)], [[fixed[0], { r: 'r:a', of: 'B', l: L(0, 2) }], both, song, L(0, 2), fixed], 'remembered on the new copy, the old one keeps all it had');
+const copies = Array.from({ length: 80 }, (_, i) => `${i}`).reduce((l, of) => withLines(l, 'r:a', of, song), readFollowed([]));
+same([copies.length, copies[0].of, readFollowed([...copies, ...many]).length], [MAX_FOLLOWED, '50', MAX_FOLLOWED], 'however many copies come, the list does not grow past its measure');
 same(readFollowed([{ r: 'x', l: song }, { r: 'y', of: '', l: song }, { r: 'z', of: 'q'.repeat(65), l: song }]), [], 'turns that do not say their copy are none');
 
 // When a page turns.
