@@ -737,7 +737,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   const byTouch = useRef(false);
   const calm = (list = false) => window.setTimeout(() => {
     const c = box.current, a = document.activeElement;
-    if (c && a && a !== c && c.contains(a) && !a.matches(list ? 'input[type="text"]' : 'select, input[type="text"]')) c.focus({ preventScroll: true });
+    if (c && a && a !== c && c.contains(a) && !a.matches(list ? 'input[type="text"], textarea' : 'select, input[type="text"], textarea, [data-keys]')) c.focus({ preventScroll: true });
   });
   const touch = card ? {
     onPointerDown: () => { byTouch.current = true; },

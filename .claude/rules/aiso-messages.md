@@ -72,9 +72,28 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   **It is no turn in the conversation.** `officeMessageSent` moves the
   thread's `broadcastAt` and leaves `lastAt`/`lastFrom`/`lastText`, so a
   message to everyone never hides a player's message the office has not read.
-  A thread that holds nothing else gets both, equal, and `onlyBroadcasts()`
-  keeps it out of the office's inbox. `memberUnread()` and `readStamp()` count
-  `broadcastAt` too.
+  A thread that holds nothing else gets both, equal (`onlyBroadcasts()`).
+  `memberUnread()` and `readStamp()` count `broadcastAt` too.
+- **A message sent for the office shows as sent wherever the office looks**
+  (#sent-shows; Grant, 2027-01-01: "Just because you send them doesn't mean
+  that they shouldn't show up as sent from me on the Hub"). Two messages
+  Claude had sent were under Sent, reading "On the Hub 4" with no sender, and
+  nowhere in Conversations, which opens first. `inboxRows()` in `officeCore.ts` now
+  puts every message that went out in Conversations as ONE row at its time
+  (a tap opens it in Sent), and lists a player who has only been sent such
+  messages after the conversations. It raises no unread count. Sent says "From
+  you" or the address, and to whom. "Sent" is on the player's page, "Emailed"
+  is the email. A list that fails to load says so and tries again
+  (`watchCollection`), never "Nothing sent yet". Pinned in
+  `officeCore.selfcheck.ts`.
+- **A message Claude sends for Grant is a `memberMailQueue` request**, the
+  same one Write to players makes: `byEmail` Grant's own staff address, `subject`,
+  `body`, `audience` (with `section`, `personnelId` or `eventId`), `email:
+  false` unless Grant asked for the email, `queuedAt`. NEVER written straight into
+  `threads` or `mail`: those are not on the Sent list, and no function counts
+  them. Check it with `parseRequest()` and `planRecipients()`
+  (`functions/src/memberMail.ts`) first, then read back `status` and `counts`.
+  One fixed id per message, so a second run cannot send it twice.
 - **The mail count** (#332). Write to players shows "N of 175 emails
   left today" once the box is ticked.
   `useMailLeft()` in `src/director/office/useOffice.ts` reads
@@ -317,7 +336,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   not this rule.
 - **A shared address sends once.** The second player gets a `shared` row
   with `with`. Sent pills come from `broadcastPill()` and `tally()`. A
-  `queued` row older than `STALE_MS` (one day) reads "Not sent". A request
+  `queued` row older than `STALE_MS` (one day) reads "Not emailed". A request
   with neither `counts.sent` nor `counts.failed` predates the counts and reads
   "To N players", never "Not sent"; `memberMailSend` writes both at 0 before
   any mail.
