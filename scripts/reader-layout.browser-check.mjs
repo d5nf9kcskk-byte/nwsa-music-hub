@@ -352,6 +352,12 @@ const cards = async (w, h) => {
     const box = await g.ev(`(() => { const r = document.querySelector('[aria-label="Setlist"]').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; })()`);
     check(box[0] >= 0 && box[1] <= Math.round(h * 0.55), `${name}: with a keyboard up the Setlist stands above it (${box})`);
     await g.ev(`{ const r = document.documentElement; delete r.dataset.keyboard; r.style.removeProperty('--vv-top'); r.style.removeProperty('--vv-h'); }`);
+    if (h < 500) {
+      await g.ev(`{ const r = document.documentElement; r.dataset.keyboard = 'up'; r.style.setProperty('--vv-top', '0px'); r.style.setProperty('--vv-h', '120px'); }`); await sleep(100);
+      const seen = await g.ev(`[...document.querySelectorAll('input[aria-label="Search the setlist"], .dir-part-reader-setlist > li:first-child')].map(e => Math.round(e.getBoundingClientRect().bottom))`);
+      check(seen.length === 2 && seen.every(b => b <= 120), `${name}: over a sideways keyboard the box and a match are seen (${seen})`);
+      await g.ev(`{ const r = document.documentElement; delete r.dataset.keyboard; r.style.removeProperty('--vv-top'); r.style.removeProperty('--vv-h'); }`);
+    }
     await g.key('Escape'); await g.tap('Setlist: ');
     check((await g.ev(LIST)).split('|').length === there, `${name}: opened again, every piece is listed`);
   }

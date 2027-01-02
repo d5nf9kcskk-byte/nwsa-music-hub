@@ -144,7 +144,7 @@ Hub tags each shared layer by colour and shape.
 | Favourite pieces | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000151854-adding-a-piece-to-your-favorites |
 | Duplicate a piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000151851-duplicating-a-piece- |
 | Search pieces, setlists, projects and folders | Partial | Searches My library (title, composer, tag) and, for the office, every posted part. Missing: setlists in the search. | https://support.newzik.com/en/support/solutions/articles/77000601332-search-your-entire-library |
-| Search the piece list inside the reader | Have | A search box in the Setlist panel: title or composer, each piece under its program number. | https://support.newzik.com/en/support/solutions/articles/77000572851-newzik-ios-7-6-2-release-notes |
+| Search the piece list inside the reader | Have | A search box in the Setlist panel: title, or composer where the list names one, each piece under its program number. | https://support.newzik.com/en/support/solutions/articles/77000572851-newzik-ios-7-6-2-release-notes |
 | Pin setlists, projects and pieces | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000571108-newzik-ios-7-6-0-release-notes |
 | Folders for setlists and projects; archive a folder | Missing | Not built; tags instead (`docs/reader-library.md`). | https://support.newzik.com/en/support/solutions/articles/77000601325-organizing-your-setlists-with-folders-app- |
 | Recently Deleted bin, 30 days | Missing | Deleting a library piece or a setlist is final (`Library.tsx`, `Setlists.tsx`). | https://support.newzik.com/en/support/solutions/articles/77000594748--recently-deleted-section-temporary-bin- |

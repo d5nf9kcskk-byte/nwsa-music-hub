@@ -52,6 +52,7 @@ import SavedSign from './SavedSign';
 import { useBarsLeave } from './barsLeave';
 import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, type OwnPatch } from './ownLayers';
 import { anew, copyOf, fitting, keepLayer, keptLayer } from './layerCopy';
+import { normalizeText } from '../../shared/fuzzy';
 import './readerMotion.css';
 import './pageCurl.css';
 import { FIRST_PENS, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
@@ -4249,8 +4250,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   });
   // The Setlist (#reader-setlist; Grant, 2026-12-19: "a setlist view that will show the entire setlist in the order of the
   // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
-  const setRows: { no?: number; title: string; by?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
-    ? pieces.map((p, i) => ({ no: p.no, title: p.title, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
+  const setRows: { no?: number; title: string; by?: string; composer?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
+    ? pieces.map((p, i) => ({ no: p.no, title: p.title, composer: p.composer, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
     : setlist.length > 1 ? setlist.map(s => ({ no: s.no, title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
   const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
@@ -4650,7 +4651,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       </div>}
       <label className="dir-part-reader-find"><Search size={16} aria-hidden /><input type="search" placeholder="Search" aria-label="Search the setlist" value={find} onChange={e => setFind(e.target.value)} /></label>
       {/* The number stays the program's own, however few are shown. */}
-      {rowList(setRows.map((r, i) => ({ ...r, n: i, no: r.no ?? i + 1 })).filter(r => `${r.title} ${r.by ?? ''}`.toLowerCase().includes(find.trim().toLowerCase())))}
+      {rowList(setRows.map((r, i) => ({ ...r, n: i, no: r.no ?? i + 1 })).filter(r => normalizeText(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(normalizeText(find.trim()))))}
     </>
   );
   /** One switch a shared layer, with its shape, only where that layer has marks on this part or this person writes it. */

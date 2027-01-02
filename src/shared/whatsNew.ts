@@ -103,7 +103,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Search the setlist while reading',
     audience: 'both' as const,
     expires: '2027-01-16',
-    bullets: ['The Setlist in the reader has a search box: type a title or a composer.'],
+    bullets: ['The Setlist in the reader has a search box: type a title, or a composer where the list names one.'],
   }] : []),
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-white-out-sepia',
