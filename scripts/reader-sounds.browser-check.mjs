@@ -3,7 +3,7 @@
  * The reader's recordings list and player bar (#reader-recordings-list) in a real Chrome, on
  * scripts/reader-sounds-harness.html and in the reader itself: real presses, real keys, made-up sound. By hand, about a minute.
  *
- *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only shares]  (or tube, plays, ...)
+ *   node scripts/reader-sounds.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only shares]  (or tube, plays, sizes, ...)
  *
  * Without --url it starts its own dev server. Not an iPad: whether a tap may start a sound
  * that had to be fetched first is Safari's to say.
@@ -643,6 +643,149 @@ const inReader = async (w, h) => {
   await g.done();
 };
 
+/** The video window's size (#reader-tube-size): two fingers, one finger on its edge, the button and the keys. `--only sizes`. Real touches, but not
+ *  an iPad's: there the page under the first finger gets both (ReaderYouTube.tsx), and Chrome does the same. */
+const sizeOf = async (w, h) => {
+  const g = await open('role=member', w, h, true, 'director', HAS('Open all my music')), name = `video ${w} by ${h}`;
+  await g.send('Network.enable'); await g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] });
+  /** The bars hide by themselves: a tap on the middle of the page brings them back. */
+  const bars = async () => {
+    if (!await g.ev(`!!document.querySelector('.dir-part-reader[data-bars="off"]')`)) return;
+    await g.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: w / 2, y: h * 0.7 }] }); await g.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(900);
+  };
+  const begin = async () => {
+    await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'fx-p02' : get.call(this, k); }; })()`);
+    // Opened afresh, the reader comes back to where it was by itself (#reader-resume).
+    await g.until(`${HAS('Open all my music')} || ${HAS('Recordings of this piece')}`, 40_000); await sleep(1500);
+    if (!await g.ev(HAS('Recordings of this piece'))) { await g.tap('Open all my music'); await g.until(HAS('Recordings of this piece'), 30_000); }
+    while (await g.ev(HAS('Got it'))) await g.tap('Got it');
+    await pastFront(g); await bars(); await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube');
+    await g.until(`document.querySelector('.dir-reader-tube-sheet input')`, 10_000); await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Play A sample'));
+    await g.tap('Play A sample'); await g.until(`document.querySelector('.dir-reader-tube-box')`);
+    await sleep(600); // a phone's list goes by itself
+    if (await g.ev(HAS('Close Recordings'))) await g.tap('Close Recordings');
+    await sleep(300);
+    // Its first page may still be coming: after that, one more load is the frame moved or asked again.
+    await g.ev(`window.loads = -1; (window.theFrame = document.querySelector('.dir-reader-tube-box > iframe')).addEventListener('load', () => loads++)`);
+    for (let n = 0; n < 10 && await g.ev('loads < 0'); n++) await sleep(300);
+    await g.ev('loads = 0');
+  };
+  const box = () => g.ev(`(() => { const b = document.querySelector('.dir-reader-tube-box'), f = b.querySelector('iframe'), q = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, v = q(f), s = [...b.children].filter(c => c !== f && c.offsetHeight > 1).map(q); return { ...q(b), v, at: b.dataset.at, big: b.hasAttribute('data-big'), out: b.hasAttribute('data-out'), strip: q(b.querySelector('.dir-reader-tube-strip')), grip: q(b.querySelector('.dir-reader-tube-grip')), edge: b.querySelector('.dir-reader-tube-edge') && q(b.querySelector('.dir-reader-tube-edge')), over: s.some(o => o.x < v.x + v.w - 1 && v.x < o.x + o.w - 1 && o.y < v.y + v.h - 1 && v.y < o.y + o.h - 1), loads: loads + (f !== theFrame) }; })()`);
+  /** The page under it: which one, how large, and where. */
+  const page = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-stage canvas').getBoundingClientRect(); return [document.querySelector('[aria-label^="Page "][aria-current]')?.getAttribute('aria-label'), r.x, r.y, r.width, r.height].join(); })()`);
+  const touch = (type, pts) => g.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  /** From two places to two others, the first finger down first; what the window measured on the way. */
+  const two = async (from, to, steps = 8) => {
+    await touch('touchStart', [from[0]]); await touch('touchStart', from);
+    const seen = [];
+    for (let n = 1; n <= steps; n++) { await touch('touchMove', from.map((p, i) => p.map((v, k) => v + (to[i][k] - v) * n / steps))); await sleep(16); seen.push(await box()); }
+    await touch('touchEnd', [to[0]]); await touch('touchEnd', []); await sleep(150);
+    return seen;
+  };
+  const mid = r => [r.x + r.w / 2, r.y + r.h / 2], near = (a, b, by = 2) => Math.abs(a - b) <= by;
+  const whole = b => !b.out && b.v.w >= 200 && b.v.h >= 200 && !b.over && b.x >= 0 && b.y >= 0 && b.x + b.w <= b.pw + 1;
+  const sane = async (what, b) => { b.pw = await g.ev('innerWidth'); check(whole(b) && !b.loads, `${name}, ${what}: ${Math.round(b.w)} by ${Math.round(b.h)}, its video ${Math.round(b.v.w)} by ${Math.round(b.v.h)}, whole, in sight, nothing over it, not loaded again`); };
+  await begin();
+  const first = await box(), under = await page(); await sane('as it opens', first); await g.shot(`size-middle-${w}x${h}`);
+
+  // Closer together: one finger on the strip, the other on the video.
+  const a = mid(first.grip), v = [first.v.x + first.v.w * 0.6, first.v.y + first.v.h * 0.8], m = [(a[0] + v[0]) / 2, (a[1] + v[1]) / 2], to = (p, k) => p.map((c, i) => m[i] + (c - m[i]) * k);
+  const seen = await two([a, v], [to(a, 0.3), to(v, 0.3)]), small = await box();
+  check(seen.every((b, i) => b.v.w >= 200 && b.v.h >= 200 && (!i || b.w <= seen[i - 1].w)) && seen[1].w < first.w, `${name}: it follows two fingers down, never under what YouTube allows (${seen.map(b => Math.round(b.w))})`);
+  check(small.w === 222 && small.v.w === 200 && small.v.h === 200, `${name}: the smallest is a video of 200 by 200`); await sane('smallest', small); await g.shot(`size-small-${w}x${h}`);
+  const words = async what => check(await g.ev(`(() => { const t = document.querySelector('.dir-reader-tube-grip > span'), g = t.parentElement.getBoundingClientRect(), q = t.getBoundingClientRect(); return !t.offsetWidth || q.right <= g.right + 1 && q.height <= g.height && t.scrollWidth <= t.clientWidth + 1; })()`), `${name}, smallest: ${what}, what it says fits in the strip`);
+  await words('its words as they are'); await g.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(150); await words('the largest words'); await g.shot(`size-words-${w}x${h}`);
+  await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(150);
+  const strip = await g.ev(`(() => { const words = [...document.querySelectorAll('.dir-reader-tube-strip > button')].filter(b => b.offsetWidth).map(b => [b.getAttribute('aria-label'), b.offsetWidth, b.offsetHeight]); return words; })()`);
+  check(strip.length === 3 && strip.every(([l, bw, bh]) => l && bw >= 44 && bh >= 44) && /^Move/.test(strip[0][0]) && /^Close/.test(strip[2][0]), `${name}: on the smallest there is a grip, Larger and Close, each with a name ${JSON.stringify(strip)}`);
+  check(await page() === under, `${name}: and the page under it is as it was`);
+
+  // Thrown, it is the same size. Turned, and turned back, too.
+  const g1 = mid(small.grip), up = small.at[0] === 'b';
+  await touch('touchStart', [g1]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[g1[0] + (small.at[1] === 'r' ? -1 : 1) * n * (w - 246) / 6, g1[1] + (up ? -1 : 1) * n * 14]]); await sleep(16); } await touch('touchEnd', []); await sleep(150);
+  const thrown = await box(); check(thrown.at !== small.at && thrown.w === 222, `${name}: thrown to the ${thrown.at}, its size is its own (${Math.round(thrown.w)})`); await g.shot(`size-thrown-${w}x${h}`);
+
+  // Apart: to any size, and to the most there is.
+  const o = mid(thrown.grip), sx = thrown.at[1] === 'r' ? -1 : 1, e = mid(thrown.edge);
+  await two([o, e], [o, [e[0] + (e[0] - o[0]) * 0.3, e[1] + (e[1] - o[1]) * 0.3]]);
+  const some = await box(); check(some.w > 260 && some.w < 330, `${name}: apart, one finger on the strip and one on the edge: any size between (${some.w})`); await sane('between', some);
+  const most = Number(await g.ev(`document.querySelector('.dir-reader-tube-edge').getAttribute('aria-valuemax')`));
+  const g2 = mid(some.edge);
+  await touch('touchStart', [g2]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[g2[0] + sx * n * w / 6, g2[1]]]); await sleep(16); } await touch('touchEnd', []); await sleep(150);
+  const wide = await box(); check(near(wide.w, most) || wide.v.h > 200, `${name}: the edge, pulled, makes it as wide as it can be (${wide.w} of ${most})`); await sane('at its most', wide); await g.shot(`size-most-${w}x${h}`);
+
+  // Turned: held to what fits, and its own again after. (A computer's Chrome: the reader's own size is what counts.)
+  const turnTo = async (x, y) => { await g.send('Emulation.setDeviceMetricsOverride', { width: x, height: y, deviceScaleFactor: 1, mobile: true }); await sleep(700); };
+  await turnTo(h, w); await sane('turned', await box()); await turnTo(w, h);
+  const again = await box(); check(near(again.w, wide.w), `${name}: turned and turned back, it has its size (${again.w})`);
+
+  // A menu opens over the page: as wide as that it has no place, smaller it has one, and its size is back after. A phone's menu is all its width.
+  if (w > 700) {
+    await bars(); await g.tap('More'); await sleep(700);
+    const menu = await box(); check(!menu.out && (w > h ? menu.w <= again.w : menu.w < again.w), `${name}: a menu open, it is no larger than there is room for, and still there (${Math.round(again.w)} to ${Math.round(menu.w)})`); await sane('beside a menu', menu); await g.shot(`size-menu-${w}x${h}`);
+    await g.key('Escape'); await sleep(700); const after = await box(); check(near(after.w, again.w), `${name}: the menu shut, it has its size again (${Math.round(after.w)})`);
+  }
+  // The keys, on the edge; then the button, all the way round.
+  await g.ev(`document.querySelector('.dir-reader-tube-edge').focus()`); await g.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 }); await sleep(100);
+  check(near((await box()).w, again.w - 24), `${name}: an arrow key makes it smaller`);
+  const label = () => g.ev(`document.querySelector('.dir-reader-tube-size').getAttribute('aria-label')`);
+  /** Once it has slid to its place, or the tap would land where the button was. */
+  // What was said of the video goes, and its Undo with it: then there is room for Larger on the smallest.
+  const stepTo = async is => { await g.until(`!document.querySelector('.dir-reader-tube-word')`, 15_000); for (let n = 0; n < 4; n++) { await sleep(450); if (is(await box())) return; await g.tap(await label()); } };
+  const round = []; await stepTo(b => !b.big);
+  for (let n = 0; n < 4; n++) { await g.tap(await label()); const b = await box(); round.push(b.big ? 'large' : b.w); }
+  const k = round.indexOf('large'), turn = k < 0 ? [] : [...round.slice(k), ...round.slice(0, k)];
+  check(k >= 0 && round.includes(222) && round.some(r => r !== 'large' && r > 222) && turn.length === 4, `${name}: the button goes small, middle, large, and round again (${round})`);
+  await stepTo(b => b.big);
+  const big = await box(); await g.shot(`size-large-${w}x${h}`); check(big.v.w >= 200 && big.v.h >= 200 && !big.over, `${name}: the large one is whole`);
+  // Off the page's own top again, by two fingers on its strip and its handle.
+  const s1 = mid(big.grip), s2 = [big.x + big.w * 0.7, big.y + big.h - 12], c = [(s1[0] + s2[0]) / 2, (s1[1] + s2[1]) / 2];
+  await two([s1, s2], [s1, s2].map(p => p.map((q, i) => c[i] + (q - c[i]) * 0.6)));
+  const off = await box(); check(!off.big, `${name}: two fingers closing on the large one make a small one of it (${Math.round(off.w)})`); await sane('off the large one', off);
+  // And apart, past all the width there is: the large one again, and the page gives way only as they lift.
+  await sleep(450); const z = await box(), z1 = mid(z.grip), z2 = mid(z.edge), pz = await page(), corner = [z.at[1] === 'r' ? 6 : w - 6, z.at[0] === 'b' ? 90 : h - 90];
+  await touch('touchStart', [z1]); await touch('touchStart', [z1, z2]);
+  for (let n = 1; n <= 8; n++) { await touch('touchMove', [z1, z2.map((v, i) => v + (corner[i] - v) * n / 8)]); await sleep(16); }
+  const during = await page(); await touch('touchEnd', [z1]); await touch('touchEnd', []); await sleep(250);
+  check((await box()).big && during === pz && await page() !== pz, `${name}: apart past the width of the page it is the large one, and the page moves at the lift, not before`);
+  await stepTo(b => b.w === 222);
+
+  // One finger on the page just beside it, a moment before the other is on the strip: the window's all the same, and the page does nothing.
+  const s = await box(), p0 = await page(), side = s.at[1] === 'r' ? [s.x - 24, s.y + s.h * 0.7] : [s.x + s.w + 24, s.y + s.h * 0.7], st = mid(s.grip), far = [side[0] + (side[0] - st[0]) * 0.35, side[1] + (side[1] - st[1]) * 0.35];
+  await two([side, st], [far, st]); const beside = await box();
+  check(beside.w > 260 && await page() === p0, `${name}: with one finger just beside it, it is sized, and the page is neither turned nor zoomed (${Math.round(s.w)} to ${Math.round(beside.w)}, ${await page() === p0})`);
+  // And in one and the same instant, as an iPad tells of them, whichever it names first.
+  for (const strip of [0, 1]) {
+    await stepTo(b => b.w === 222); await sleep(450);
+    const from = strip ? [side, st] : [st, side], to = strip ? [far, st] : [st, far];
+    await touch('touchStart', from); for (let n = 1; n <= 6; n++) { await touch('touchMove', from.map((p, i) => p.map((v, k) => v + (to[i][k] - v) * n / 6))); await sleep(16); } await touch('touchEnd', []); await sleep(200);
+    const both = await box(); check(both.w > 260 && await page() === p0, `${name}: both in one instant, the ${strip ? 'page' : 'strip'} named first: it is sized and the page is not touched (${Math.round(both.w)})`);
+  }
+  // Both on the page: the page's.
+  const alone = await box(), q = { x: w / 2, y: alone.at[0] === 't' ? h * 0.72 : h * 0.3 };
+  await two([[q.x - 40, q.y], [q.x + 40, q.y]], [[q.x - 120, q.y], [q.x + 120, q.y]]);
+  check((await box()).w === alone.w && await page() !== p0, `${name}: two fingers on the page zoom the page and leave the window alone`);
+  await two([[q.x - 120, q.y], [q.x + 120, q.y]], [[q.x - 30, q.y], [q.x + 30, q.y]]);
+
+  // Closed, and the whole Hub opened afresh: as it was left.
+  const left = (await box()).w; await g.send('Page.reload'); await sleep(800); await begin();
+  check((await box()).w === left, `${name}: opened again on this device, it is as wide as it was left (${left})`);
+
+  // Marking: nothing it does leaves a mark, and it never lies over the tools.
+  await stepTo(b => b.w === 222);
+  await bars();
+  await g.tap('Mark this part'); await g.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(400);
+  const d = await box();
+  if (!d.out) {
+    const t0 = mid(d.grip), t1 = d.at[1] === 'r' ? [d.x - 24, d.y + d.h * 0.7] : [d.x + d.w + 24, d.y + d.h * 0.7];
+    await two([t1, t0], [[t1[0] + (t1[0] - t0[0]) * 0.3, t1[1] + 40], t0]); await two([mid((await box()).grip), mid((await box()).edge)], [t0, t1]);
+    check(await g.ev(`(() => { const u = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label')?.startsWith('Undo')); return !u || u.disabled || u.getAttribute('aria-disabled') === 'true'; })()`), `${name}: marking, two fingers on it leave no mark`);
+  }
+  await g.shot(`size-marking-${w}x${h}`); check(!d.out, `${name}: marking, the smallest has a place to stand`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
+};
+const sizes = () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812]].filter(([w, h]) => !arg('--size') || arg('--size') === `${w}x${h}`).map(([w, h]) => sizeOf(w, h)));
+
 const readers = async () => { for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h))); };
 
 try {
@@ -650,12 +793,12 @@ try {
   // One page first, so the dev server has built what the others ask for.
   await (await open('empty')).done();
   const only = arg('--only');
-  if (only) { await ({ plays, stages, counts, alongs, passages, edits, keys, looks, shares, tube, took, readers })[only](); throw null; }
+  if (only) { await ({ plays, stages, counts, alongs, passages, edits, keys, looks, shares, tube, took, sizes, readers })[only](); throw null; }
   await Promise.all([plays(), stages(), edits(), keys()]);
   await Promise.all([counts(), alongs(), passages()]);
   await Promise.all([looks(), shares()]);
   // The reader is slow to draw: two at a time.
-  await tube(); await took(); // one after the other: tube hears every request of this browser
+  await tube(); await took(); await sizes(); // one after the other: tube hears every request of this browser
   await readers();
 } catch (e) { if (e) check(false, String(e?.stack ?? e)); }
 await new Promise(r => { p.once('exit', r); p.kill('SIGKILL'); });
