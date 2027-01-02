@@ -13,7 +13,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   MAX_TEXT, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, inPoly, lassoed, moved, pairOf, partOf, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
+  BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barHeld, barKept, barLand, barLoose, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, PAPER, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, MAX_ZOOM, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
@@ -1179,7 +1179,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The one pointer moving the tools, or that may yet: what holds it (`by`), whether it is the Pencil (`pen`), on a button (`button`) or a row that scrolls
    *  (`rolls`), when and where it went down (`t0`, `sx`, `sy`) and is (`y`), where the tools' top was then (`oy`), is now
    *  (`at`) and rests (`home`), the room they have, and the pointer's last tenth of a second. */
-  const barDrag = useRef<{ id: number; by: Element; pen: boolean; button: boolean; rolls: boolean; t0: number; sx: number; sy: number; y: number; oy: number; at: number; home: number; area: ScreenBox; size: { w: number; h: number }; moved: boolean; trail: ReturnType<typeof trail> } | null>(null);
+  const barDrag = useRef<{ id: number; by: Element; pen: boolean; button: boolean; rolls: boolean; t0: number; sx: number; sy: number; y: number; oy: number; at: number; home: number; area: ScreenBox; size: { w: number; h: number }; loose: boolean; moved: boolean; trail: ReturnType<typeof trail> } | null>(null);
   /** The fingers on the bar, each with its press: of those at rest, the one that moves has the bar. Once the Pencil lands they are a palm's (`freeGrip`). */
   const barHands = useRef(new Map<number, typeof barDrag.current>());
   /** What the fingers on the bar pressed no longer counts: none of them moves it again without a new press. */
@@ -1202,11 +1202,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A choice in the grip's menu: made with a keyboard (no pointer: detail 0) the focus goes back to the grip; never after
    *  a tap, or a pedal's arrows would move the tools instead of turning the page (the Shapes picker's rule). */
   const barPick = (e: React.MouseEvent, at: number) => { putBar(at); if (e.detail === 0) closeSheet(); else setSheet(null); };
-  /** The tools under the pointer that holds them, up and down only, as near it as the room lets them be. */
-  const barFollow = useCallback(() => {
+  /** The tools under the pointer that holds them, up and down only, as near it as the room lets them be, or on an edge that
+   *  is near (barHeld), but for the one they were picked up or caught beside (barLoose). */
+  const barFollow = useCallback((speed: number) => {
     const d = barDrag.current;
     if (!d || !barRef.current) return;
-    d.at = barKeep(d.oy + d.y - d.sy, d.size, d.area);
+    const y = d.oy + d.y - d.sy;
+    d.loose &&= barLoose(y, d.size, d.area);
+    d.at = barHeld(y, d.loose ? Infinity : speed, d.size, d.area, d.at);
     barRef.current.style.transform = `translateY(${d.at - d.home}px)`;
   }, []);
   /** A press anywhere on the bar (#reader-bar-grab): still, it is the button's under it; moved up or down, it moves the tools. */
@@ -1239,10 +1242,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!got) return;
     const caught = slid && (!button || Math.abs(oy - got.home) > BAR_LIFT), by = on && !on.disabled ? on : el;
     try { by.setPointerCapture(e.pointerId); } catch { return; /* the pointer is already gone */ }
-    const d = barDrag.current = { id: e.pointerId, by, pen: e.pointerType === 'pen', button, rolls: !!t.closest('[data-more]'), t0: e.timeStamp, sx: e.clientX, sy: e.clientY, y: e.clientY, oy, at: oy, ...got, moved: false, trail: trail() };
+    const d = barDrag.current = { id: e.pointerId, by, pen: e.pointerType === 'pen', button, rolls: !!t.closest('[data-more]'), t0: e.timeStamp, sx: e.clientX, sy: e.clientY, y: e.clientY, oy, at: oy, ...got, loose: barLoose(oy, got.size, got.area), moved: false, trail: trail() };
     if (touch) barHands.current.set(e.pointerId, d);
     d.trail.add(e);
-    if (caught) { gripLift(d, el); barFollow(); }
+    if (caught) { gripLift(d, el); barFollow(Infinity); }
   };
   /** The press is a drag from here on. The bar itself holds the pointer: a button can go while it is under the finger. */
   const gripLift = (d: NonNullable<typeof barDrag.current>, el: HTMLElement) => {
@@ -1271,7 +1274,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (far < (d.button ? MOVED_PX : BAR_LIFT) || (d.rolls && Math.abs(e.clientX - d.sx) > far)) return;
       gripLift(d, el);
     }
-    barFollow();
+    barFollow(d.trail.speed(e.timeStamp).y);
   };
   /** Let go: the tools stay there, or, thrown, carry on to the edge (barLand). A finger that slides off the screen, or one
    *  the system takes, has let go too (a lift says where; a cancel may not, so its place is not read). */
@@ -1290,7 +1293,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     swallow.current = true; // the click it ends in presses nothing
     if (e.type === 'pointerup') d.trail.add(e);
-    const rest = putBar(barPlace(barLand(d.at, d.trail.speed(e.timeStamp).y, d.size, d.area), d.size, d.area));
+    const rest = putBar(barPlace(barLand(d.at, d.trail.speed(e.timeStamp).y, d.size, d.area, d.loose), d.size, d.area));
     if (el && rest && glide(el, 0, d.at - rest.home)) barMoving(true);
   };
   const gripKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -4551,7 +4554,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const again = () => {
       if (!barDrag.current) barStill();
       const got = placeTools(barRef.current, kitRef.current, barNow.current);
-      if (barDrag.current && got) { Object.assign(barDrag.current, got); if (barDrag.current.moved) barFollow(); }
+      if (barDrag.current && got) { Object.assign(barDrag.current, got); if (barDrag.current.moved) barFollow(0); }
     };
     const sizes = new ResizeObserver(again);
     sizes.observe(el);
@@ -5330,8 +5333,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </div>
           )}
           <span className="dir-part-reader-safe" aria-hidden />
-          <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools" onTransitionEnd={e => { if (e.target === e.currentTarget) barStill(); }}
-            onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onLostPointerCapture={gripUp}>
+          <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools"
+            onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onLostPointerCapture={gripUp}
+            // Not while a finger has them: with less motion asked for, every move is a transition of no length, and its end put them back.
+            onTransitionEnd={e => { if (e.target === e.currentTarget && !barDrag.current) barStill(); }}>
             <span className="dir-part-reader-bar">
             {/* Two rows, as in Newzik (#reader-two-rows): the page, the layer, the grip and the way out; then the bin, Undo and Redo,
                 the pens, and the tools. Where the bar is narrow the pens and tools scroll together; on a short screen all is

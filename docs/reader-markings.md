@@ -1136,9 +1136,9 @@ such strip: the page has that room, and the page number is on the bar.
   Done button (anywhere at the top, or anywhere else where there isn't another
   button to grab) should be the grab area." Press any part of it, with a finger
   or the Pencil, and move up or down: the bar comes along. Let go slowly, or
-  hold still first, and it stays exactly there. It goes up and down only, as
-  Newzik's does. (Until 2026-12-30 it could also stand on the left or right
-  side.)
+  hold still first, and it stays exactly there, unless an edge is near. It
+  goes up and down only, as Newzik's does. (Until 2026-12-30 it could also
+  stand on the left or right side.)
 - **A button is a handle too, once the press moves.** Held still, or slipping
   less than 10 points up or down (`MOVED_PX`), a press is the button's. Farther,
   it drags the bar and the button is not pressed. An empty part and Move follow
@@ -1150,6 +1150,17 @@ such strip: the page has that room, and the page number is on the bar.
   the buttons at the right. They take only what is left over, so no button
   moves for them, and where there is no room there are none. A mouse shows a
   hand.
+- **An edge takes hold of it (#reader-bar-edge, 1 Jan 2027).** Moved slowly to
+  within 90 points of the top or bottom (`BAR_PULL`), the bar is on that edge,
+  the finger still down; pulled away, it holds for as long and is then under the
+  finger again. On a small screen each edge has a quarter of the way at most, so
+  there is always a middle. Moving as fast as a throw it is never held
+  (`barHeld`), so the throw is as it was, but that one thrown off an edge can
+  stay on it for the first few hundredths of a second, until it is going that
+  fast; pulled off an edge, it is held again only below half that speed. Picked
+  up or caught beside an edge, it stays under the finger and where it is let go
+  (`barLoose`), until it has been on the edge or clear of it. The arrow keys stop
+  anywhere.
 - **The throw (#reader-throw).** Let go while moving, with a finger or the
   Pencil, and the bar carries on in that direction all the way to the top or the
   bottom (Grant: "It should slide all the way down there in a very Apple way").

@@ -271,6 +271,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
+  // The bar's edges (#reader-bar-edge). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bar-edge',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'The marking bar finds the edge',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Move the bar near the top or bottom of the page and it goes the rest of the way. A throw works as before.',
+    ],
+  }] : []),
   // The magnifier, thicker and fainter pens (#reader-loupe, #reader-pen-range). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-larger-glass',

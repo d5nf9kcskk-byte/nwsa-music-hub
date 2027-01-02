@@ -1134,6 +1134,9 @@ export const BAR_EDGE = 4;
 /** Tools let go moving at least this fast, in points a second, are thrown (#reader-throw): they go all the way to the edge
  *  they were headed for. Slower, they stay where they were let go. (Newzik throws at 1,440 and not at 120.) */
 export const BAR_THROW = 500;
+/** Slower than a throw, the tools take hold of an edge this near (#reader-bar-edge), the finger still down, and of no more
+ *  than a quarter of the way between the edges, so a small screen keeps a middle. */
+export const BAR_PULL = 90;
 /** A press on the grip moves the tools only once it has gone this far; less is a tap, which opens the grip's menu. */
 export const BAR_LIFT = 6;
 /** A panel opens this far from the tools. */
@@ -1149,6 +1152,17 @@ export function barArea(stage: ScreenBox, safe: ScreenBox): ScreenBox {
 }
 /** Tools whose top is put at `y`, held wholly inside the area. Too tall to fit, they start at its top and scroll. */
 export const barKeep = (y: number, size: { h: number }, area: ScreenBox) => Math.min(Math.max(y, area.y), area.y + Math.max(0, area.h - size.h));
+/** Where the tools are under a finger that puts their top at `y`, moving at `speed` points a second: on an edge that is
+ *  near, unless it is fast enough to be a throw. Off it in this drag (`was`, where they were a moment ago), it takes hold
+ *  again only at half that speed: a shaky hand near the line would throw them back and forth. */
+export function barHeld(y: number, speed: number, size: { h: number }, area: ScreenBox, was?: number): number {
+  const top = area.y, low = barKeep(Infinity, size, area), at = barKeep(y, size, area), near = Math.min(BAR_PULL, (low - top) / 4);
+  const fast = was === undefined || was === top || was === low ? BAR_THROW : BAR_THROW / 2;
+  return Math.abs(speed) >= fast ? at : at - top <= near ? top : low - at <= near ? low : at;
+}
+/** Is `y` near enough to an edge to be taken by it, and not on it? Tools picked up or caught there stay under the finger (`loose`)
+ *  until they have been on the edge or clear of it: no edge takes them back from where they were put or caught. */
+export const barLoose = (y: number, size: { h: number }, area: ScreenBox) => Math.abs(barHeld(y, 0, size, area) - barKeep(y, size, area)) > BAR_LIFT;
 /** Where the tools sit for a place: their top left corner, in the middle across and wholly inside the area. */
 export const barAt = (at: number, area: ScreenBox, size: { w: number; h: number }) =>
   ({ x: area.x + Math.max(0, area.w - size.w) / 2, y: area.y + at * Math.max(0, area.h - size.h) });
@@ -1158,9 +1172,9 @@ export function barPlace(y: number, size: { h: number }, area: ScreenBox): numbe
   return free > 0 ? Math.round(Math.min(1, Math.max(0, (y - area.y) / free)) * 1e4) / 1e4 : BAR_START;
 }
 /** Where tools let go with their top at `y` come to rest: `speed` is the finger's or the Pencil's, down the page, in points a
- *  second. Thrown, they carry on to the edge they were headed for; else they stay. */
-export const barLand = (y: number, speed: number, size: { h: number }, area: ScreenBox): number =>
-  barKeep(Math.abs(speed) < BAR_THROW ? y : speed > 0 ? Infinity : -Infinity, size, area);
+ *  second. Thrown, they carry on to the edge they were headed for; else they stay, or take the edge that is near (not when `loose`). */
+export const barLand = (y: number, speed: number, size: { h: number }, area: ScreenBox, loose = false): number =>
+  barHeld(Math.abs(speed) < BAR_THROW ? y : speed > 0 ? Infinity : -Infinity, loose ? Infinity : speed, size, area);
 /** The edge tools at a place rest against, in a word; '' anywhere between. */
 export const barEdge = (at: number): 'top' | 'bottom' | '' => (at === 0 ? 'top' : at === 1 ? 'bottom' : '');
 /** A kept place read back: BAR_START for anything this version did not write (an older one could be docked in the bar under

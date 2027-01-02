@@ -56,7 +56,7 @@ async function open(w, h, kept = {}, library = false) {
   const order = () => ev(`${BTN}.map(b => b.getAttribute('aria-label').replace(/, .*?(, not saved)?$/, '$1'))`);
   const kit = () => ev(`(() => { const r = document.querySelector('.dir-part-reader-bar').getBoundingClientRect(); return JSON.stringify({ bar: [r.left, r.top, r.width, r.height].map(Math.round), page: document.querySelector('.dir-part-reader-page canvas').getBoundingClientRect().top, marks: Object.keys(JSON.parse(localStorage.getItem('${MARKS}') ?? '{}')).filter(k => k !== 'readerSetup'), hand: document.querySelector('${ROW} > [aria-pressed="true"]')?.getAttribute('aria-label'), panel: !!document.querySelector('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])') }); })()`);
   const at = i => ev(`(() => { const b = ${BTN}[${i}]; b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; })()`);
-  const touch = (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  const touch = (type, x, y, at) => send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }], ...(at && { timestamp: at / 1000 }) });
   /** Hold pen `from`, carry it to `x` by way of the page, and let go there: or have the system take the finger. */
   const drag = async (from, to, { end = 'touchEnd', hold = 450, stay = 0 } = {}) => {
     const [x0, y0, pw] = await at(from), x1 = typeof to === 'function' ? await to(x0, pw) : x0 + (to - from) * pw;
@@ -203,12 +203,29 @@ const change = async (w, h) => {
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
 };
 
-/** The bar's panels point at their button and go back into it (#reader-bar-points). */
+/** The bar takes hold of an edge (#reader-bar-edge); its panels point at their button and go back into it (#reader-bar-points). */
 const bar = async (w, h, motion) => {
   const g = await open(w, h), name = `${w} by ${h}${motion ? '' : ', less motion'}`, short = h <= 500;
   const moving = on => g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'no-preference' : 'reduce' }] });
   await moving(motion);
+  const spot = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-bar').getBoundingClientRect(), b = document.querySelector('.dir-part-reader-grip').getBoundingClientRect(); return { top: r.top, x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+  /** The grip under a finger going `by` points in steps, `ms` apart; what the bar does after each. With `ms` 0 it is a throw:
+   *  the moves say they are 12 ms apart, or a busy computer would make it a slow finger. */
+  const carry = async (by, ms, n = 20) => { const a = await spot(), seen = [], t0 = Date.now(), at = i => (ms ? undefined : t0 + 12 * i); await g.touch('touchStart', a.x, a.y, at(0)); for (let i = 1; i <= n; i++) { await g.touch('touchMove', a.x, a.y + by * i / n, at(i)); await sleep(ms); seen.push([Math.round(by * i / n), Math.round((await spot()).top - a.top)]); } return { a, seen, up: async () => { await g.touch('touchEnd', undefined, undefined, at(n + 1)); await sleep(500); return (await spot()).top; } }; };
   const put = async word => { await g.press('Move the marking tools'); await g.ev(`[...document.querySelectorAll('[aria-label="Move the marking tools"] button')].find(b => b.textContent.trim().startsWith('${word}')).click()`); await sleep(300); };
+  await put('Top');
+  const top = (await spot()).top, free = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-room').getBoundingClientRect(); return r.height - document.querySelector('.dir-part-reader-bar').offsetHeight; })()`), near = Math.min(90, free / 4);
+  // Slowly away from the edge: it holds, then it is under the finger in one step.
+  const off = await carry(Math.round(near * 1.5), 60), stuck = off.seen.filter(([, at]) => at === 0).at(-1), free1 = off.seen.find(([, at]) => at !== 0);
+  check(stuck && free1 && stuck[0] > near * 0.7 && stuck[0] <= near + 8 && Math.abs(free1[1] - free1[0]) <= 3 + near * 0.075, `${name}: pulled away slowly the bar holds the edge, then is under the finger (${stuck} then ${free1}, near is ${Math.round(near)})`);
+  const left = await off.up(); check(Math.abs(left - top - near * 1.5) < 4, `${name}: and stays where it is let go (${Math.round(left - top)})`);
+  // Slowly back: it takes the edge before the finger is there.
+  const back = await carry(-Math.round(near * 0.9), 60); check(back.seen.at(-1)[1] === Math.round(top - left), `${name}: brought near the edge slowly it is on it, the finger still down (${back.seen.at(-1)})`);
+  check(Math.abs(await back.up() - top) < 1, `${name}: and rests there`);
+  // Fast: under the finger all the way, and the throw as it was.
+  const flick = await carry(Math.round(Math.min(free * 0.6, 270)), 0, 16), loose = flick.seen.every(([f, at], i) => at <= f + 3 && (i < 5 || at >= flick.seen[i - 3][0] - 3)) && flick.seen[4][1] > 0; // a move may show a frame or two late
+  check(loose, `${name}: as fast as a throw it never holds (${JSON.stringify(flick.seen)})`);
+  const thrown = await flick.up(); check(thrown - top > free * 0.8, `${name}: and is thrown across (${Math.round(thrown - top)} of ${Math.round(free)})`);
   await moving(true);
   const PANEL = `document.querySelector('.dir-part-reader-kit > :is(.dir-part-reader-tray, .dir-part-reader-sheet):not([data-open="off"])')`, GONE = `document.querySelector('.dir-part-reader-kit > [data-open="off"]:not(.dir-layers)')`;
   for (const place of ['Bottom', 'Top']) {

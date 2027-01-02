@@ -68,7 +68,10 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   after a change to any of it, and try the row that scrolls in the iPad Simulator.
 - **A throw carries on to the edge** (#reader-throw; Grant: "if I throw it or push it in one direction, it needs to
   keep going in that direction"). `BAR_THROW` (500 points a second over the last 100 ms) is the one line between a
-  throw and a drag; `barLand` decides where, `glide.ts` slides it there. Slower, it stays exactly where it was let go.
+  throw and a drag; `barLand` decides where, `glide.ts` slides it there. Slower, it stays exactly where it was let go, or takes an edge within
+  `BAR_PULL` (#reader-bar-edge, `barHeld`), but not when picked up or caught beside one (`barLoose`). Nothing that holds the tools may be asked at a throw's speed,
+  and once pulled off an edge they are held again only at half of it, or a hand that shakes near it throws them about. With less motion asked
+  for, every style change is a transition of no length, so the bar's `onTransitionEnd` does nothing while a finger has it.
 - **All the reader's motion is `readerMotion.css`**: one transition, 350 ms on a measured curve, on for the length of a
   slide only (`data-glide`), and none for reduced motion. The tools rest at the end place from the first moment, so
   nothing depends on the slide finishing. The curve is Newzik's own, measured; change it only against a new
