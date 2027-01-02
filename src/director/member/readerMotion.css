@@ -36,16 +36,21 @@
 /* The marking tools' panels go back into it as they shut (shrinkBack.ts), a little faster. */
 .dir-part-reader-kit > [data-open="off"]:not(.dir-layers) { scale: .15; opacity: 0; transition-duration: 180ms; pointer-events: none; }
 @starting-style { .dir-part-reader-kit > [data-open="off"]:not(.dir-layers) { scale: 1; opacity: 1; } }
+/* The cards under the bars and the Setlist go back too: shrinkBack.ts puts their holder back, and what is in it shrinks. */
+.dir-part-reader-changes-at[data-open="off"] > :is(.dir-part-reader-sheet, .dir-part-reader-changes), .dir-part-reader-changes-at[data-open="off"]::before { opacity: 0; transition-duration: 180ms; }
+.dir-part-reader-changes-at[data-open="off"] > :is(.dir-part-reader-sheet, .dir-part-reader-changes) { scale: .15; }
 /* What a row of the "…" menu opens unrolls under it. */
 .dir-part-reader-sub { transition: grid-template-rows 300ms ease-out; }
 @starting-style {
   .dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray), .dir-part-reader-changes-at:not([data-tool]) > .dir-part-reader-changes { scale: .15; opacity: 0; }
   .dir-part-reader-changes-at::before, .dir-part-reader-kit::before { opacity: 0; }
   .dir-part-reader-sub { grid-template-rows: 0fr; }
+  /* Put back to shrink, a card starts whole. */
+  .dir-part-reader-changes-at[data-open="off"] > :is(.dir-part-reader-sheet, .dir-part-reader-changes), .dir-part-reader-changes-at[data-open="off"]::before { scale: 1; opacity: 1; }
 }
 /* The pens make room for the one being moved (#reader-pen-order); the one in the hand follows it, with no lag. */
 @media (prefers-reduced-motion: no-preference) { .dir-part-reader-pens[data-moving] > button:not([data-held]) { transition: transform 150ms ease-out; } }
 /* The copy that melts as the reader shuts (hub2Dissolve.ts) is put back in the page, which would start its bars over. */
 .dir-part-reader.hub2-ghost *, .dir-part-reader.hub2-ghost *::before { transition: none !important; }
 /* Reduced motion: the same resting place, with no travel. The page number still says itself, and goes without a fade. */
-@media (prefers-reduced-motion: reduce) { [data-glide], .dir-part-reader[data-bars] > * { transition: none; } .dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray, .dir-part-reader-sub, .dir-part-reader-changes), .dir-part-reader-changes-at::before, .dir-part-reader-kit::before { transition: none !important; } .dir-part-reader[data-bars] > .dir-part-reader-flash { transition: opacity 0s 600ms; } }
+@media (prefers-reduced-motion: reduce) { .dir-part-reader-changes-at[data-open="off"] { display: none; } [data-glide], .dir-part-reader[data-bars] > * { transition: none; } .dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray, .dir-part-reader-sub, .dir-part-reader-changes), .dir-part-reader-changes-at::before, .dir-part-reader-kit::before { transition: none !important; } .dir-part-reader[data-bars] > .dir-part-reader-flash { transition: opacity 0s 600ms; } }

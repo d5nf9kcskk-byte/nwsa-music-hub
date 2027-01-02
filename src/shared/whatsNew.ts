@@ -141,6 +141,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-cards-shrink',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Cards go back into their button',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Shutting Bookmarks, the "…" menu, the title list or the Setlist in the reader now shrinks it back into the button it came from.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-sent-shows',
     personnel: true,
     date: '2027-01-01',

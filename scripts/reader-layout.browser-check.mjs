@@ -356,6 +356,16 @@ const cards = async (w, h) => {
     check(got.n === 1 && got.small[0] - 24 <= got.x && got.x <= got.small[1] + 24 && got.box[0] >= 0 && got.box[1] >= 0 && got.box[2] <= w && got.box[3] <= h, `${name}, marking: the panel grows out of ${button} and is on the screen (${JSON.stringify(got)})`);
     await sleep(300);
   }
+  // And the cards under the bars, and the Setlist: shut, each is put back where it stood, shrinks into its button and goes.
+  await m.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => b.textContent.trim() === 'Done')?.click()`); await sleep(500);
+  for (const [button, card] of [['[aria-label="More"]', '.dir-part-reader-menu'], ['.dir-part-reader-now', '[data-at="title"]'], ['[aria-label^="Bookmarks"]', '.dir-bm'], ['[aria-label^="Setlist: "]', '[aria-label="Setlist"]']]) {
+    await m.ev(`document.querySelector('${button}').click()`); await sleep(500);
+    const stood = await m.ev(`Math.round(document.querySelector('${card}').getBoundingClientRect().top)`);
+    await m.key('Escape'); await sleep(40);
+    const ghost = await m.ev(`(() => { const c = document.querySelector('${card}'); if (!c) return null; const a = c.getAnimations().filter(a => a.transitionProperty === 'scale'); for (const x of a) { x.pause(); x.currentTime = 0; } const top = Math.round(c.getBoundingClientRect().top); for (const x of a) x.play(); return [c.parentElement.inert, a.length, top]; })()`);
+    await sleep(400);
+    check(ghost && ghost[0] && ghost[1] === 1 && Math.abs(ghost[2] - stood) < 2 && await m.ev(`!document.querySelector('${card}')`), `${name}: shut, ${card} shrinks where it stood and is gone (${ghost}, stood at ${stood})`);
+  }
   await m.done();
   const q = await open(w, h); await q.ev(`document.querySelector('.dir-part-reader-now').click()`);
   check(await q.ev(`!document.getAnimations().some(a => a.effect.target.closest('.dir-part-reader-changes-at')) && document.querySelector('[data-at="title"]').getBoundingClientRect().width > 200`), `${name}: with reduced motion a panel is just there`);
