@@ -2183,7 +2183,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     redo.current = [];
     setCanUndo(true);
     setCanRedo(false);
-    if (back[0]) sayElsewhere(back[0].path); // every change to a mark comes by here, but Undo and Redo
+    for (const w of back) sayElsewhere(w.path); // every change to a mark comes by here, but Undo and Redo
   };
   /** Undo takes the last step back (a stroke, an erase, a cleared page); Redo does it again. */
   const stepBack = (from: UndoStep[], to: UndoStep[]) => {

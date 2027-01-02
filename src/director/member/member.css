@@ -1128,13 +1128,14 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-tools .dir-part-reader-layerbtn { display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 2px 4px; flex-direction: column; }
 /* The layer the pen is on (#reader-layer-name) is always in sight, however its row is scrolled: it says who will see the next mark.
    A shared one is filled in its colour, by PartReader. On a narrow bar the name is under its sign, as Send's word is. */
-.dir-part-reader-tools .dir-part-reader-layerbtn { position: sticky; left: 0; right: 0; z-index: 1; background: var(--rd-mark-tint); }
+/* Short of room, the name goes onto two lines between its words before the button lies over an arrow. */
+.dir-part-reader-tools .dir-part-reader-layerbtn { flex: 0 1 auto; min-width: min-content; position: sticky; left: 0; right: 0; z-index: 1; background: var(--rd-mark-tint); }
 .dir-part-reader-layerbtn > svg { flex: none; }
 .dir-part-reader-layerbtn > svg:first-child { width: 16px; height: 16px; color: inherit !important; }
 .dir-part-reader-layerbtn > svg:last-child { display: none; }
 /* A phone's bar has no room for all of it beside the name: the page count goes, whole (the page prints it), never the arrows, since
-   a bar let go half way up lies over the page's own. The narrowest has no room for the arrows either, and there the count fits. */
-@container (min-width: 331px) and (max-width: 499px) { .dir-part-reader-tools .dir-part-reader-at { display: none; } }
+   a bar let go half way up lies over the page's own. Only the narrowest has no room for the arrows either. */
+@container (max-width: 499.99px) { .dir-part-reader-tools .dir-part-reader-at { display: none; } }
 @container (max-width: 330px) { .dir-part-reader-nav > button:not(.dir-part-reader-layerbtn) { display: none !important; } }
 .dir-part-reader-layerbtn > b { font-size: var(--m-11); font-weight: 700; line-height: 1.1; max-width: min(8.5em, 27cqi); overflow-wrap: break-word; text-align: center; }
 .dir-part-reader-tools .dir-part-reader-at { padding: 0 6px; }

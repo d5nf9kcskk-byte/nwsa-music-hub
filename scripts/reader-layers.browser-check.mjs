@@ -146,11 +146,15 @@ const layers = async (w, h, shot) => {
   if (shot) { await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await sleep(300); await g.shot(`bar-section-${w}x${h}`); }
   // A draft brings Send onto the bar: the name still stands whole beside it.
   await g.pen(g.on(0.3, 0.6), g.on(0.6, 0.6)); await g.until(`document.querySelector('.dir-part-reader-out button')?.offsetWidth`); await sleep(1200); says = await g.ev(NAME); if (shot) await g.shot(`bar-draft-${w}x${h}`);
-  check(says.name === 'Section layer' && says.whole && says.top === 0, `${name}: and with Send beside it (${JSON.stringify(says)})`); await g.tap('Undo'); await sleep(300);
+  check(says.name === 'Section layer' && says.whole && says.top === 0, `${name}: and with Send beside it (${JSON.stringify(says)})`);
+  // Beside it the page arrows or the page count, each whole or not there, never a piece of one (Grant: no cut-off words), at the largest text too.
+  for (const size of ['', 'largest']) {
+    await g.ev(`void (document.documentElement.dataset.mSize = '${size}')`); await sleep(400);
+    const beside = await g.ev(`(() => { const n = document.querySelector('.dir-part-reader-nav').getBoundingClientRect(), l = document.querySelector('.dir-part-reader-layerbtn').getBoundingClientRect(), all = [...document.querySelectorAll('.dir-part-reader-nav > :not(.dir-part-reader-layerbtn)')].filter(e => e.offsetWidth), r = all.map(e => e.getBoundingClientRect()); return [all.length, r.every(b => b.left >= n.left - 1 && b.right <= n.right + 1 && (b.right <= l.left + 1 || b.left >= l.right - 1)), ...[l, ...r].map(b => Math.round(b.left) + '-' + Math.round(b.right)), Math.round(n.right)]; })()`);
+    says = await g.ev(NAME); check(beside[1] && says.whole && beside[0] === (w < 331 ? 0 : w < 500 ? 2 : 3), `${name}: what stands beside the name is whole, and so is the name${size && ', at the largest text'} (${beside})`); if (shot && size) await g.shot(`bar-largest-${w}x${h}`);
+  }
+  await g.ev(`void (document.documentElement.dataset.mSize = '')`); await sleep(300); await g.tap('Undo'); await sleep(300);
   await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300);
-  // Beside it the page arrows or the page count, each whole or not there, never a piece of one (Grant: no cut-off words).
-  const beside = await g.ev(`(() => { const n = document.querySelector('.dir-part-reader-nav').getBoundingClientRect(), l = document.querySelector('.dir-part-reader-layerbtn').getBoundingClientRect(), all = [...document.querySelectorAll('.dir-part-reader-nav > :not(.dir-part-reader-layerbtn)')].filter(e => e.offsetWidth), r = all.map(e => e.getBoundingClientRect()); return [all.length, r.every(b => b.left >= n.left - 1 && b.right <= n.right + 1 && (b.right <= l.left + 1 || b.left >= l.right - 1))]; })()`);
-  check(beside[1] && beside[0] === (w < 331 ? 1 : w < 500 ? 2 : 3), `${name}: what stands beside the name is whole (${beside})`);
   says = await g.ev(NAME); check(says.name === 'My marks' && says.fill !== `rgb(${rgb(LAYER_INK.s).join(', ')})`, `${name}: marking opens on their own marks again (${JSON.stringify(says)})`);
   await again(); await g.tap('My marks: write on it'); n = await g.ev(INKS); check(n.own > 50, `${name}: and come back with it (${JSON.stringify(n)})`);
 
