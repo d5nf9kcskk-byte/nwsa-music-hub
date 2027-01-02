@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { AudioLines, KeyboardMusic, Piano, Wind, Check, ChevronLeft, ChevronRight, GripHorizontal, Lock, LockOpen, Minus, Plus, Settings, X } from 'lucide-react';
 import { A4_MAX, A4_MIN, clampA4, sayPlaying } from './practice';
 import { FAMILIES, INSTRUMENTS, KEY_WIDTHS, OCT_MIN, TOUCH_MAX, dropGrand, hands, instrumentOf, keyAt, keyName, keysOf, loadGrand, octMax, output, readPiano, voice, whitesFor, type InstrumentId, type PianoKept, type Voice } from './piano';
@@ -96,6 +96,8 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const instrument = instrumentOf(set.sound);
   const up = card && !card.off ? card.kind : undefined;
   const away = () => setCard(c => c && { ...c, off: true });
+  // A shut card is still in the page, where it was left. To its top once shown: with no box it ignores scrollTop.
+  useLayoutEffect(() => { if (up && cardBox.current) cardBox.current.scrollTop = 0; }, [up]);
 
   useEffect(() => { Object.assign(eng.now, { sound: set.sound, touch: set.touch, a4 }); }, [eng, set.sound, set.touch, a4]);
   useEffect(() => {
@@ -188,7 +190,6 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
     // The card in hand goes with its focus: to the reader first, or the next Escape shuts the part.
     if (cardBox.current?.contains(document.activeElement)) root.current?.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true });
     if (up === kind) { away(); return; }
-    if (cardBox.current) cardBox.current.scrollTop = 0; // shut, it is still in the page, where it was left
     // Above the keyboard, or over its keys when it is up the page and there is more room that way.
     const r = room(), head = root.current!.querySelector<HTMLElement>('.dir-reader-piano-head')!.offsetHeight, above = r.me.top - r.page.top - 16, under = r.page.bottom - r.me.top - head - 12;
     setFamily(null);
