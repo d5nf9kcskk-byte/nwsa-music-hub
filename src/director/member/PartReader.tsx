@@ -605,7 +605,7 @@ const NOT_SAVING = 'Your marks are not saving. Check that you are still signed i
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
 const TAP_AGAIN = 'Your copy is ready.', SAVING_ALL = 'Making one PDF, with your marks…';
-const MARKS_LATE = 'The Hub has not answered yet, so some of your marks may be missing from this copy.';
+const MARKS_LATE = __ORG_STANDALONE__ ? '' : 'The Hub has not answered yet, so some of your marks may be missing from this copy.';
 /** Snippets and pictures (#reader-pictures): on one's own copy only (a shared layer carries none), never a TACET page. */
 const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Tap the layer’s name on the bar and choose one of your own.';
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
