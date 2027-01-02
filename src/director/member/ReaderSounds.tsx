@@ -389,7 +389,8 @@ function List({ owner, piece, title, canAdd, video, editing, onAny, playing, wai
   const choosing = sharing ? here.find(r => r.file?.id === sharing) ?? elsewhere.find(r => r.file?.id === sharing) : undefined;
   // What is loaded keeps the name its row has now, in the bar and on the lock screen: changed here, on another device, or told late.
   const nowNamed = playing ? [...here, ...given, ...elsewhere].find(r => isIt(r, playing))?.name : undefined;
-  const any = here.length + elsewhere.length > 0, sayAny = useEffectEvent(() => onAny(any));
+  const any = !choosing && here.length + elsewhere.length > 0, // in the chooser a Done in the card's head would share nothing
+     sayAny = useEffectEvent(() => onAny(any));
   useEffect(() => { sayAny(); }, [any]);
   const rename = useEffectEvent(() => { if (nowNamed) onNamed(playing, nowNamed); });
   useEffect(() => { rename(); }, [nowNamed, playing]);

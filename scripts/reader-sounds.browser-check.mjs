@@ -371,6 +371,7 @@ const shares = async () => {
   check(await g.ev(`[...document.querySelectorAll('.dir-reader-share .tick')].every(t => !t.checked) && ${GO} === 'Choose the parts' && document.querySelector('.dir-reader-share-go').ariaDisabled === 'true'`), 'nothing is chosen for them, and nothing goes');
   await g.tap('Choose the parts');
   check(await g.ev(`!!document.querySelector('.dir-reader-share')`), '...and pressing it anyway does nothing');
+  check(await g.ev(`!${HAS('Edit recordings')} && !${HAS('Done editing')}`), 'the card has no Done of its own there: it would share nothing');
   await tick('Violins I', true); await tick('Harp', true);
   check(await g.ev(`${GO} === 'Share with 2 parts' && [...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'All strings').firstChild.indeterminate`), 'two single parts: the button counts them, and their section is part ticked');
   await g.shot('share-834x1194');
@@ -626,6 +627,12 @@ const inReader = async (w, h) => {
   const after = await g.ev(wide), room = await g.ev(`Math.round(document.querySelector('.dir-reader-bar .dir-reader-slider').getBoundingClientRect().width)`);
   const at = await g.ev(`(() => { const c = document.querySelector('[data-tool=sounds] > *').getBoundingClientRect(), f = document.querySelector('.dir-part-reader-foot').getBoundingClientRect(); return { gap: Math.round(f.top - c.bottom), top: Math.round(c.top) }; })()`);
   await g.shot(`reader-${w}x${h}`);
+  if (w === 320) {
+    await g.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(400); await g.tap('Edit recordings'); await sleep(400); await g.shot(`reader-head-largest-${w}x${h}`);
+    const out = await g.ev(`(() => { const c = document.querySelector('[data-tool=sounds] .dir-reader-head').parentElement.getBoundingClientRect(); const all = [...document.querySelectorAll('[data-tool=sounds] .dir-reader-head button')], at = b => b.getBoundingClientRect(); return all.filter(b => { const r = at(b); return r.left < c.left || r.right > c.right - 1 || all.some(o => o !== b && at(o).left < r.right - 1 && at(o).right > r.left + 1 && at(o).top < r.bottom - 1 && at(o).bottom > r.top + 1); }).map(b => b.getAttribute('aria-label') ?? b.textContent).join(); })()`);
+    check(!out && await g.ev(HAS('Done editing')), `${name}, the largest words: every button at the top of the list is whole, none over another ${out}`);
+    await g.tap('Done editing'); await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(300);
+  }
   check(!after.over && !after.off && after.rows === 1 && before.rows === 1, `${name}: a foot of ${before.rows} then ${after.rows} rows, all on the screen`);
   // The timeline's own row on a phone has no button on it, and only the timeline is held to make it (#reader-sound-room).
   check(room >= (w < 375 ? 210 : w <= 520 ? 270 : 160), `${name}: a timeline ${room} px wide`);

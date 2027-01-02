@@ -678,9 +678,9 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   turns?: TurnsWith;
   /** The piece of the player's own library on screen, if it is one: its recording. */
   audio?: AudioWith;
-  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped; the list of recordings can show the new one.
+  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped on a take of this piece; the list of recordings can show the new one.
    *  `onRunning`: a recording goes on, or no longer. `listed`: the list of recordings is open, so a finished take's card gives way to it. */
-  takes?: { piece: string; onSaved?: () => void; onRunning?: (on: boolean) => void; listed?: boolean };
+  takes?: { piece: string; onSaved?: (piece: string) => void; onRunning?: (on: boolean) => void; listed?: boolean };
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   /** The metronome's tempo changed (the pill over the page shows it). */

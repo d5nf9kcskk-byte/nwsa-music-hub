@@ -84,7 +84,7 @@ To take the page away again: delete `sound-test.html` and `src/director/member/s
 ## The recording screen (#reader-rec-screen)
 
 After Newzik's. 3, 2, 1 stands large over the music. While a take goes on the top bar and the pills are
-away, the strip of pages stays, and the foot is a red clock, REC and Stop. Ended, the page is dimmed and
+away (but the metronome's, while it clicks), the strip of pages stays, and the foot is a red clock, REC and Stop. Ended, the page is dimmed and
 the take is in the middle: its player, Delete, Redo and Save. It is all in `readerTakes.css`, by the
 card's `data-phase`. Two taps still begin a take, where Newzik has one: an iPad records silence unless the
 microphone was open before the tap. While they mark, the card stays the small card it was.

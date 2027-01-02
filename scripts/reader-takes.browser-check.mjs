@@ -304,6 +304,33 @@ const inReader = async (w, h) => {
   check(!p.errors.length, `${name} no errors ${p.errors}`);
   } finally { await c.gone(); }
 };
+/** What may not lie over a take or take its card away, and where Save and Escape lead, in a book. */
+const around = async () => {
+  const c = await chrome('around'), p = await c.open(`http://localhost:${port}/director?role=member`, 'document.body');
+  try {
+    await p.cdp('Emulation.setDeviceMetricsOverride', { width: 834, height: 1194, deviceScaleFactor: 1, mobile: false });
+    const btn = n => `[...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`, tap = async n => { if (!await p.until(btn(n), 30_000)) throw new Error(`no button ${n}`); await p.ev(`${btn(n)}.click()`); };
+    const key = k => p.ev(`(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', code: '${k}', bubbles: true, cancelable: true })); 1`), says = t => `document.body.innerText.includes(${JSON.stringify(t)})`, SWITCH = `document.querySelector('.dir-part-reader-footright [role=switch]')`, CARD = `document.querySelector('[data-tool=takes]:not([hidden]) .dir-reader-rec')`;
+    const shown = `!!${SWITCH} && getComputedStyle(${SWITCH}).visibility === 'visible' && (r => ${SWITCH}.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))(${SWITCH}.getBoundingClientRect())`;
+    const begin = async () => { await tap('Recordings of this piece'); await p.until(`document.querySelector('[data-tool=sounds] [aria-label=Record]')`); await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await p.click('Record'); await p.until(says('Recording.')); await sleep(500); };
+    const stop = async () => { await p.click('Stop recording'); await finished(p); await sleep(300); };
+    await tap('Open all my music'); await p.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await p.ev(PAST_FRONT); await p.until(btn('Metronome click')); await tap('Metronome click'); await begin();
+    check(await p.ev(shown), 'the metronome clicks during a take: its switch is there, with nothing over it');
+    await p.ev(`${SWITCH}.click()`); await sleep(300);
+    check(await p.ev(`${SWITCH}.getAttribute('aria-checked') === 'false' && !(${shown}) && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), 'one tap stops the click and not the take, and the pill goes with the others');
+    const three = type => p.cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [0, 1, 2].map(i => ({ x: 300 + i * 90, y: 500, id: i })) });
+    await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await three('touchStart'); await sleep(60); await three('touchEnd'); await sleep(900);
+    check(await p.ev(`!document.querySelector('.crop-mode') && ${says('You are recording. Tap Stop first.')}`), 'three fingers in the middle of a take: Crop does not open over Stop, and it is said');
+    const now = `document.querySelector('.dir-part-reader-now').textContent.split(':')[0]`, was = await p.ev(now); for (let n = 0; n < 30 && await p.ev(now) === was; n++) { await key('PageDown'); await sleep(250); }
+    await stop(); await p.click('Save'); await sleep(600);
+    check(await p.ev(`${now} !== ${JSON.stringify(was)} && ${says('Saved. It is with the recordings of the piece you began it on.')} && !document.querySelector('[data-tool=sounds]')`), 'turned to the next piece: Save says where the recording is, and opens no list without it');
+    await begin(); await stop(); await p.click('Play'); await p.ev(`document.querySelector('.dir-part-reader').focus(); 1`); await key('Escape'); await sleep(500);
+    check(await p.ev(`!${CARD} && !!document.querySelector('.dir-part-reader')`), 'Escape shuts a finished take, also with the keys outside its card');
+    await begin(); await stop(); await p.ev(`document.querySelector('.dir-part-reader').focus(); 1`); await key('Escape'); await key('Escape'); await sleep(500);
+    check(await p.ev(`!${CARD}`), 'and however soon after');
+    check(!p.errors.length, `no errors ${p.errors}`);
+  } finally { await c.gone(); }
+};
 /** A single part, not a book: another part mounts the reader afresh, so it waits for Stop. */
 const onePart = async () => {
   const c = await chrome('one-part'), p = await c.open(`http://localhost:${port}/director?role=member`, 'document.body');
@@ -317,7 +344,10 @@ const onePart = async () => {
     await tap('Next piece: '); await sleep(1500);
     check(await p.ev(`/You are recording. Tap Stop first/.test(document.body.innerText) && !!document.querySelector('[aria-label="Stop recording"]')`), 'the next piece waits while a take goes on, and says why');
     await p.click('Stop recording'); await finished(p); check(await p.ev(`!/You are recording/.test(document.body.innerText)`), 'the word on it goes when the take ends'); const was = await p.ev(`document.querySelector('.dir-part-reader').getAttribute('aria-label')`);
-    await tap('Next piece: '); check(await p.until(`document.querySelector('.dir-part-reader') && document.querySelector('.dir-part-reader').getAttribute('aria-label') !== ${JSON.stringify(was)}`), 'and opens once it has stopped');
+    await tap('Next piece: '); await sleep(1500);
+    check(await p.ev(`/Save or delete your recording first/.test(document.body.innerText) && !!document.querySelector('.dir-reader-rec[data-phase="took"]')`), 'a finished take keeps its card, and how it ended, from a pedal that asks for the next piece');
+    await p.click('Save'); await p.until(`document.querySelector('[data-tool=sounds]')`);
+    await tap('Next piece: '); check(await p.until(`document.querySelector('.dir-part-reader') && document.querySelector('.dir-part-reader').getAttribute('aria-label') !== ${JSON.stringify(was)}`), 'and opens once it is saved');
     check(!p.errors.length, `no errors ${p.errors}`);
   } finally { await c.gone(); }
 };
@@ -360,10 +390,11 @@ try {
   { const c = await chrome('warm'); await c.open(`${url}&tools`); await sleep(6000); await c.gone(); }
   if (process.argv.includes('--signout')) { await signOut(); throw 0; }
   if (process.argv.includes('--part')) { await onePart(); throw 0; }
+  if (process.argv.includes('--around')) { await around(); throw 0; }
   const groups = async list => { for (const some of list) for (const r of await Promise.allSettled(some.map(f => f()))) if (r.status === 'rejected') check(false, r.reason?.stack ?? r.reason); };
-  if (process.argv.includes('--reader')) { await groups([[() => inReader(320, 568), () => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834), onePart]]); throw 0; }
+  if (process.argv.includes('--reader')) { await groups([[() => inReader(320, 568), () => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834), onePart], [around]]); throw 0; }
   // Two browsers at a time, no more: this may not be the only thing the Mac is doing.
-  await groups([[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut, () => inReader(320, 568)], [() => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834)], [onePart]]);
+  await groups([[screen, crash], [cut, () => listen(false)], [() => listen(true)], [signOut, () => inReader(320, 568)], [() => inReader(375, 812), () => inReader(667, 375)], [() => inReader(834, 1194), () => inReader(1194, 834)], [onePart, around]]);
 } catch (e) { if (e !== 0) throw e; } finally {
   try { process.kill(-server.pid); } catch { /* gone */ }
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the system clears it */ }
