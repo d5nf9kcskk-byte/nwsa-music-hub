@@ -205,6 +205,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-piano-bars',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'More music above the piano',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Opening the piano puts the bars away, so the music fills the screen above the keys. Tap the middle of the page to bring them back.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-piano-cards',
     personnel: true,
     date: '2027-01-01',

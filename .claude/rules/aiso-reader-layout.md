@@ -85,7 +85,8 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   the piece under it in a book), the page strip and its large picture. The Setlist shows none, since every piece begins on its own page 1.
 - **What goes hands its focus to the reader** (a bar that hides, the page strip, a note's Got it), or Tab no longer brings
   the bars back and Escape shuts the part.
-- **The piano's door is the "…" menu** (#reader-piano): its row shuts the menu and any card, and leaves the bars alone.
+- **The piano's door is the "…" menu** (#reader-piano): its row shuts the menu and any card, and clears the bars off the music at
+  once, as Newzik does (unless Auto-dismiss is off).
   While marking it is away, or its keys lie over the tools; Done brings it back.
 - **Concert mode keeps `ReaderSounds` mounted** (`concert`): silent, nothing shown, and a file being added goes on. When it
   ends, the list opens only if a file is still going up, went in or was refused meanwhile, and says which.
