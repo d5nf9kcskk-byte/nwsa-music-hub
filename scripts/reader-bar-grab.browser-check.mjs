@@ -77,6 +77,8 @@ const size = async (w, h) => {
   const dots = await ev(`(async () => { const out = [], s = document.head.appendChild(document.createElement('style')), o = document.querySelector('.dir-part-reader-out'), more = [], sleep = () => new Promise(r => setTimeout(r, 80));
     for (let n = 0; n < 4; n++) { s.textContent = ''; await sleep(); const on = ${boxes}; s.textContent = '.dir-part-reader-nav::after, .dir-part-reader-out::before { display: none; }'; await sleep(); out.push(on === ${boxes}); const b = o.querySelector('.dir-part-reader-done').cloneNode(true); more.push(b); o.prepend(b); }
     more.forEach(b => b.remove()); s.remove(); await sleep(); return out; })()`);
+  const fill = await ev(`[['nav', '::after'], ['out', '::before']].map(([c, side]) => { const row = document.querySelector('.dir-part-reader-' + c), r = row.getBoundingClientRect(), kids = [...row.children].filter(b => b.offsetWidth).map(b => b.getBoundingClientRect()); return [Math.round(c === 'nav' ? r.right - Math.max(...kids.map(k => k.right)) : Math.min(...kids.map(k => k.left)) - r.left), Math.round(parseFloat(getComputedStyle(row, side).width)) || 0]; })`);
+  say(fill.every(([room, filled]) => room < 20 || filled > room - 12), `dots fill the empty room on both sides of the grip: ${JSON.stringify(fill)}`);
   say(dots.every(Boolean), `no button is anywhere else for the dots, with one to four buttons at the bar's right: ${dots}`);
 
   let start = await home();

@@ -1156,7 +1156,6 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-tools .dir-part-reader-grip { min-width: 44px; touch-action: none; cursor: inherit; }
 .dir-part-reader-bar > .dir-part-reader-nav::after, .dir-part-reader-bar > .dir-part-reader-out::before { content: ''; flex: 1 1 0; height: 24px; background: radial-gradient(circle, var(--rd-muted) 1.3px, transparent 1.6px) 0 0 / 9px 8px round; opacity: 0.5; }
 .dir-part-reader-bar > .dir-part-reader-out::before { margin-right: -2px; }
-@container (max-width: 699px) { .dir-part-reader-bar > .dir-part-reader-nav::after { content: none; } } /* no room there for one whole dot */
 .dir-part-reader-grip > i { width: 36px; height: 5px; border-radius: 999px; background: var(--rd-muted); }
 .dir-part-reader-tools .dir-part-reader-grip[aria-expanded="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 /* An iPad: the pens take what the tools leave and scroll in it, and every tool is in view. */
