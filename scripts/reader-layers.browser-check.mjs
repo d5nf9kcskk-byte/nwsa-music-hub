@@ -178,6 +178,28 @@ const layers = async (w, h, shot) => {
   await g.done();
 };
 
+/** Two parts on the screen at once (half of the next page): the bar names one, and a mark on the other is said each time it is on another layer. */
+const join2 = async () => {
+  const g = await open(834, 1194), said = () => g.ev(`document.querySelector('.dir-part-reader-over')?.innerText ?? ''`), name = 'two parts on the screen';
+  await g.ev(`localStorage.setItem('hub.partReader.half', '1')`); await g.start();
+  const label = () => g.ev(`document.querySelector('.dir-part-reader-layerbtn').getAttribute('aria-label')`);
+  const seat = async () => { await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await g.until(CARD); await sleep(300); const ok = await g.ev(`!!(${g.FIND('Section layer: write on it')})`); if (ok) await g.tap('Section layer: write on it'); else await g.ev(`document.querySelector('.dir-part-reader-layerbtn').click()`); await sleep(300); return ok; };
+  // On until a half turn shows, over a part of theirs to write on, a part that is not.
+  let found = false;
+  for (let i = 0; i < 30 && !found; i++) {
+    await g.tap('Next page'); await sleep(600);
+    if (!(await label()).startsWith('Section') && !await seat()) continue;
+    await g.pen(g.on(0.2, 0.15), g.on(0.5, 0.15)); await sleep(200); found = (await said()).startsWith('That page is another part');
+    if (!found) await g.tap('Undo');
+  }
+  check(found && (await label()).startsWith('Section layer'), `${name}: a line on the other part says it is on their own marks there (${await said()})`);
+  await g.pen(g.on(0.2, 0.2), g.on(0.5, 0.2)); await sleep(200); check((await said()).includes('on “My marks” there. Only you see it.'), `${name}: and says so for the next line too (${await said()})`);
+  await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300); await seat();
+  await g.pen(g.on(0.2, 0.25), g.on(0.5, 0.25)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and after Done and Mark again (${await said()})`); if (shots) await g.shot('two-parts');
+  await g.tap('Eraser'); await g.pen(g.on(0.3, 0.17), g.on(0.3, 0.23)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and for what the eraser takes there (${await said()})`);
+  await g.done();
+};
+
 try {
   for (let i = 0; i < 200 && !(await fetch(`${base}/director`).then(r => r.ok, () => false)); i++) await sleep(200);
   /** A player's own layers: made, written on, hidden, named, deleted, put back. */
@@ -355,7 +377,8 @@ const own = async (w, h, shot) => {
 };
 
 // One size alone with --size 834x1194, so two can run side by side.
-for (const [w, h] of [[834, 1194], [390, 844], [320, 568], [844, 390]]) if (!arg('--size') || arg('--size') === `${w}x${h}`) { await layers(w, h, true); await own(w, h, true); }
+if (!arg('--size') || arg('--size') === 'join') await join2();
+if (arg('--size') !== 'join') for (const [w, h] of [[834, 1194], [390, 844], [375, 812], [320, 568], [844, 390]]) if (!arg('--size') || arg('--size') === `${w}x${h}`) { await layers(w, h, true); await own(w, h, true); }
 } catch (e) { check(false, String(e?.stack ?? e)); }
 check(!errors.length, `no errors ${errors.slice(0, 2).join(' ')}`);
 await new Promise(r => { p.once('exit', r); p.kill(); });

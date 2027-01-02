@@ -1130,9 +1130,9 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-layerbtn > svg { flex: none; }
 .dir-part-reader-layerbtn > svg:first-child { width: 16px; height: 16px; color: inherit !important; }
 .dir-part-reader-layerbtn > svg:last-child { display: none; }
-/* The narrowest bar with Send and the score both on it: the layer keeps its place, and an arrow scrolls (the page has its own). */
-@container (max-width: 330px) { .dir-part-reader-tools .dir-part-reader-layerbtn { order: -1; } }
-.dir-part-reader-layerbtn > b { font-size: var(--m-11); font-weight: 700; line-height: 1.1; max-width: 76px; overflow-wrap: break-word; text-align: center; }
+/* The narrowest bar, with Send on it, has no room for the page arrows beside the name: the page has its own. */
+@container (max-width: 330px) { .dir-part-reader-nav > button:not(.dir-part-reader-layerbtn) { display: none !important; } }
+.dir-part-reader-layerbtn > b { font-size: var(--m-11); font-weight: 700; line-height: 1.1; max-width: min(8.5em, 27cqi); overflow-wrap: break-word; text-align: center; }
 .dir-part-reader-tools .dir-part-reader-at { padding: 0 6px; }
 /* The way out: filled in the marking colour, at the bar's right end, always. */
 .dir-part-reader-tools .dir-part-reader-done { min-height: 40px; padding: 0 12px; background: var(--rd-mark); color: var(--rd-mark-ink); font-size: var(--m-15); font-weight: 800; }

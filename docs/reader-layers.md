@@ -570,7 +570,8 @@ and "Everyone with this part", and a line under them.
 
 What that line also said is said only when it matters, over the page and
 without moving it, until the next touch: that the pen is back on their own
-copy, that a line landed on another part where the pen is on another layer, and
+copy, that a mark was made or rubbed out on another part (two pages up, or half of
+the next) where the pen is on another layer, and
 that a Tacet or front page takes no marks (once they try). Pages not sent are
 the number on Send.
 

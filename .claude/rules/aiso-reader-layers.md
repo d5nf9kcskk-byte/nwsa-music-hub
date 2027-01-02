@@ -23,7 +23,8 @@ for the player's own marks. The shared Section and Orchestra layers are `aiso-pl
   the bar in whole words at every width and is `sticky`, so it never scrolls away; a shared layer has its shape, fills the button and
   frames the page in its colour; each row of the card says who sees it (`sees`); and a screen reader hears each change.
 - **What is said about it lies over the page** (`liesOver`) until the next touch, and only when it matters: the pen put back on
-  their own (`OWN_AGAIN`), a line that landed on another part where the pen is on another layer (`sayElsewhere`, in `keepMark`),
+  their own (`OWN_AGAIN`), a mark made, pasted or rubbed out on another part than the bar names, where the pen is on another layer
+  (`sayElsewhere`, every time; a new way to write marks calls it),
   a page that takes no marks once they try (`nowhere`). Pages not sent are the number on Send.
 - **The first layer is the marks a player always had**, on the part's own path (`ownPath(path, 'my')` is `path`). It is
   never moved, rewritten or deleted. Every other layer is one more private marks space at
