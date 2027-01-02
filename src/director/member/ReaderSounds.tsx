@@ -102,7 +102,10 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   useEffect(() => { videoNow.current = video; }, [video]);
   /** The list is there at once and YouTube's window a moment later (#reader-bar-start): a quick tap waits for it. */
   const tube = async () => { for (let n = 0; !videoNow.current && n < 30; n++) await new Promise(r => window.setTimeout(r, 100)); return videoNow.current; };
-  const find = async () => { const v = videoNow.current ?? await tube(); if (onStage.current) return; if (v) v.search(); else setNote('YouTube could not be opened. Check your internet and try again.'); };
+  const showing = useRef(show);
+  useEffect(() => { showing.current = show; }, [show]);
+  // Gone from the list meanwhile (shut it, marks, records): the search stays away.
+  const find = async () => { const v = videoNow.current ?? await tube(); if (onStage.current || showing.current !== 'list') return; if (v) v.search(); else setNote('YouTube could not be opened. Check your internet and try again.'); };
   useEffect(() => { video?.missed(what => setNote(was => [was, what].filter(Boolean).join('\n'))); }, [video]);
 
   const stop = () => {
