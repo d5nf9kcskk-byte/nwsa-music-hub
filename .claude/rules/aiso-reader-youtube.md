@@ -48,9 +48,27 @@ row in the piece's recordings (#reader-recordings).
     (`asks`). The large one's height is kept the same way (`asksTall`): a lower screen draws it shorter and keeps what was asked. 0 is never set, and only the handle, its keys or a pinch sets it: until then it goes with the page's width (`fullTall`).
     What went wrong, said above the video, is measured at each width tried (`more`): at today's, the window went to and fro without end.
   - **Nothing is laid out under a hand** that moves it, has the gold edge, or pinches (`lay()` leaves at once): the page under a large one moves at the lift. (Its handle moves the page as it is pulled.) So every such lift ends in `layNow` (in `rest`, before it slides), or what opened meanwhile lies under the video.
-  - The narrowest strip holds the grip, YouTube's mark, Larger and Close, each 44 wide at least, and 28 tall on the smallest. While something was just said, its
-    button stands there in place of the mark and Larger.
+  - The narrowest strip holds the grip, YouTube's mark, Minimize, Larger and Close, each 44 wide at least (40 under 222), and 28 tall on the smallest. While something was just said, Minimize
+    and Larger are away, button or no button, or the words do not fit.
   - After a change here: `node scripts/reader-sounds.browser-check.mjs --only sizes`, and two fingers in the iPad Simulator.
+- **Smaller than the smallest it is a line, and silent** (#reader-tube-line; Grant, 2027-01-02: "shrink to the size of a simple
+  audio line player, essentially minimized, just showing the title"). Play, YouTube's mark, the whole name, Close. YouTube
+  allows no sound without its picture, so it pauses BEFORE it is drawn (`toLine`), and Play brings the window back and goes on
+  (`fromAway`). Never let it play on as a line.
+  - It is one more value of `away`, and the SAME box: its frame stays where it is in the page, only `visibility: hidden`. So the drag, the
+    corners, the menus and Close are the window's own. The push off a side still leaves its tab: Grant chose that.
+  - **Hard to do by accident** (`asksLine`): only a pinch that BEGAN at the smallest makes it; one that brings a larger window down stops at
+    the smallest. The strip turns gold when letting go would do it. A key does it at the smallest, not held down. Minimize does it at any size.
+  - Its size and corner are not touched: neither `size` nor `big` is written. Its name is on screen only, never stored.
+  - It stands clear of notes, the floating pills, the page number with the saved sign (as tall as it is) and a low phone's page strip. With
+    too little room it gives them up in that order, one by one: over a pill is better than gone. Never over an arrow: on a phone it stands between them (`--line-in`).
+  - **Nothing ends with nothing on the screen**: with no room for the window every Play (its own, the bar's, a row's) leaves
+    the line, or the side's tab. Another video chosen from the list leaves the line too, but NOT the tab: with the window off the side and
+    no room, nothing shows, and it starts once there is room (`start()` drops the tab). With no room for the line Minimize leaves the window. The strip says "No room for it now" over what is
+    there (`full`), and what went wrong or Undo comes back after. The tap's play is forgotten, or the video would start by itself later.
+  - The bar keeps an old `play`: it asks `playNow` for today's, and the keys stay on the bar.
+  - A key held down does one thing: its repeats on the strip's buttons are swallowed (`onKeyDown`), or they would press what takes the keys next.
+  - A new name given in the list reaches it through `named`.
 - **The frame is never moved in the page tree.** Moved, a frame loads again
   and stops. Another video goes into the same frame.
 - **The way to YouTube is a real link, never `window.open`** (#tube-link). In
