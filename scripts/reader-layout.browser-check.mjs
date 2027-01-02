@@ -71,6 +71,27 @@ const still = async (g, before, what) => { const now = await g.ev(PAGE), n = awa
 const SEEN = sel => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter(b => b.offsetWidth).filter(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }).map(b => b.getAttribute('aria-label') ?? b.className).join()`;
 const OFF = `document.querySelector('.dir-part-reader').dataset.bars === 'off'`;
 
+/** The metronome and the tuner from the home page (#reader-home-tools): no part open. */
+const home = async (w, h) => {
+  const g = await open(w, h), name = `${w} by ${h}, home`;
+  const CARD = `document.querySelector('.dir-home-tools .dir-part-reader-changes')`;
+  await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
+  for (const tool of ['Metronome', 'Tuner']) {
+    await g.ev(`{ const b = [...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === '${tool}'); b.scrollIntoView({ block: 'center' }); b.focus(); b.click(); }`);
+    await g.until(CARD); await sleep(300); await g.shot(`${w}x${h}-home-${tool}`);
+    const r = await g.ev(`(() => { const r = ${CARD}.getBoundingClientRect(); const holder = document.querySelector('.dir-home-tools').getBoundingClientRect(); const under = document.elementFromPoint(5, innerHeight - 5); return [r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, r.height > 100, !under.closest('.dir-home-tools'), getComputedStyle(${CARD}).pointerEvents]; })()`);
+    check(r[0] && r[1] && r[2] && r[3] === 'auto', `${name}: the ${tool} card is whole on the screen and covers nothing else (${r})`);
+    await g.key('Escape'); await sleep(200);
+    check(await g.ev(`!document.querySelector('.dir-home-tools') && document.activeElement.textContent.trim() === '${tool}'`), `${name}: Escape shuts the ${tool} and its button has the keys`);
+  }
+  await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === 'Metronome').click()`); await g.until(CARD);
+  await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music')).click()`);
+  await g.until(HAS('Metronome, '), 30_000);
+  check(await g.ev(`!document.querySelector('.dir-home-tools')`), `${name}: a part shuts it`);
+  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
+  await g.done();
+};
+
 const reads = async (w, h) => {
   const g = await open(w, h), name = `${w} by ${h}`;
   await calm(g);
@@ -316,27 +337,6 @@ const pills = async (w, h) => {
 };
 /** What opens comes out of its button (#reader-cards, #reader-title): it points at it, grows from it in 200 ms, stays on the
  *  screen, and the page stays where it is. The title lists the program; a menu's group unrolls. */
-/** The metronome and the tuner from the home page (#reader-home-tools): no part open. */
-const home = async (w, h) => {
-  const g = await open(w, h), name = `${w} by ${h}, home`;
-  const CARD = `document.querySelector('.dir-home-tools .dir-part-reader-changes')`;
-  await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
-  for (const tool of ['Metronome', 'Tuner']) {
-    await g.ev(`{ const b = [...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === '${tool}'); b.scrollIntoView({ block: 'center' }); b.focus(); b.click(); }`);
-    await g.until(CARD); await sleep(300); await g.shot(`${w}x${h}-home-${tool}`);
-    const r = await g.ev(`(() => { const r = ${CARD}.getBoundingClientRect(); const holder = document.querySelector('.dir-home-tools').getBoundingClientRect(); const under = document.elementFromPoint(5, innerHeight - 5); return [r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, r.height > 100, !under.closest('.dir-home-tools'), getComputedStyle(${CARD}).pointerEvents]; })()`);
-    check(r[0] && r[1] && r[2] && r[3] === 'auto', `${name}: the ${tool} card is whole on the screen and covers nothing else (${r})`);
-    await g.key('Escape'); await sleep(200);
-    check(await g.ev(`!document.querySelector('.dir-home-tools') && document.activeElement.textContent.trim() === '${tool}'`), `${name}: Escape shuts the ${tool} and its button has the keys`);
-  }
-  await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => b.textContent.trim() === 'Metronome').click()`); await g.until(CARD);
-  await g.ev(`[...document.querySelectorAll('.dir-member button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('Open all my music')).click()`);
-  await g.until(HAS('Metronome, '), 30_000);
-  check(await g.ev(`!document.querySelector('.dir-home-tools')`), `${name}: a part shuts it`);
-  check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`);
-  await g.done();
-};
-
 const cards = async (w, h) => {
   const g = await open(w, h, { motion: true }), name = `${w} by ${h}`;
   await calm(g);
@@ -678,6 +678,7 @@ try {
   const parts = [
     ['numbers', [() => numbers(), () => first(320, 568, 'largest')]],
     ['piano', [piano]],
+    ...two('home', home, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
     ...two('notch', notch, [[667, 375], [874, 402]]),
     ...two('starts', starts, [[320, 568, ''], [320, 568, 'largest']], [[375, 812, ''], [360, 640, '']], [[568, 320, ''], [640, 520, '']], [[744, 1133, ''], [1194, 834, '']]),
     ['missed', [() => missed(834, 1194)]],
@@ -686,7 +687,6 @@ try {
     ...two('first', first, [[375, 812, 'largest'], [834, 1194, '']], [[568, 320, 'largest'], [667, 375, '']], [[320, 568, ''], [375, 667, 'larger']], [[402, 714, ''], [874, 402, '']], [[600, 560, ''], [640, 520, '']]),
     ['bars', [() => slides(375, 812), () => slides(834, 1194)]], ['bars', [() => waits(834, 1194), () => noFlash(375, 812)]],
     ...two('pills', pills, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
-    ...two('home', home, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
     ...two('cards', cards, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
     ...two('late', late, [[320, 568], [375, 812]], [[568, 320], [834, 1194]]),
     ...two('take', take, [[375, 812], [834, 1194]]),
