@@ -3,7 +3,7 @@
  *   node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
  */
 import { readFileSync } from 'node:fs';
-import { messageQuestion, chosenPlayers, onlyBroadcasts,
+import { messageQuestion, chosenPlayers, inboxRows, onlyBroadcasts, type Broadcast,
   BODY_MAX, DAILY_MAIL_CAP, STALE_MS, SUBJECT_MAX, announcementLink, announcementMail, askedAlready, postMailId, sendQuestion, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
   lapsedWord, sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
@@ -19,17 +19,17 @@ assert(readStamp(t({ lastAt: 9e12 }), 5) === 9e12, 'a mark never sits behind a m
 
 assert(sectionSlug(' Violin I ') === 'violin-i' && sectionSlug('Low Brass/Tuba') === 'low-brass-tuba', 'a section becomes a document id');
 assert(linkOk('https://chat.whatsapp.com/abc') && !linkOk('http://x.org') && !linkOk('javascript:alert(1)') && !linkOk('https://a b') && !linkOk('https://x.org/' + 'a'.repeat(290)), 'chat links are https, one word, short');
-assert(tally([{ personnelId: 'a', name: 'A', state: 'sent' }, { personnelId: 'b', name: 'B', state: 'failed' }, { personnelId: 'c', name: 'C', state: 'sent' }]) === 'Sent 2 · Failed 1', 'a Sent row says the counts');
+assert(tally([{ personnelId: 'a', name: 'A', state: 'sent' }, { personnelId: 'b', name: 'B', state: 'failed' }, { personnelId: 'c', name: 'C', state: 'sent' }]) === 'Emailed 2 · Failed 1', 'a Sent row says the counts');
 // The Sent list says what arrived, what failed and what waits; a wait past a day did not go.
 const NOW = 10 * STALE_MS;
 assert(tally([{ personnelId: 'a', name: 'A', state: 'queued', updatedAt: NOW - 60_000 }, { personnelId: 'b', name: 'B', state: 'queued', updatedAt: NOW - STALE_MS - 1 }, { personnelId: 'c', name: 'C', state: 'shared' }], NOW)
-  === 'Waiting 1 · Not sent 1 · Same email 1', 'a row still waiting after a day reads Not sent; a shared address reads Same email');
-assert(rowLabel({ state: 'queued', updatedAt: NOW - STALE_MS - 1 }, NOW) === 'Not sent' && rowLabel({ state: 'sent', updatedAt: 0 }, NOW) === 'Sent', 'only a waiting row goes stale');
+  === 'Waiting 1 · Not emailed 1 · Same email 1', 'a row still waiting after a day reads Not emailed; a shared address reads Same email');
+assert(rowLabel({ state: 'queued', updatedAt: NOW - STALE_MS - 1 }, NOW) === 'Not emailed' && rowLabel({ state: 'sent', updatedAt: 0 }, NOW) === 'Emailed' && rowLabel({ state: 'hub', updatedAt: 0 }, NOW) === 'Sent', 'only a waiting row goes stale');
 const pill = (counts: { send: number; noAddress: number; sent?: number; failed?: number }, queuedAt = NOW - 60_000, status: 'queued' | 'refused' = 'queued') => broadcastPill({ status, counts, queuedAt }, NOW);
-assert(pill({ send: 10, noAddress: 0, sent: 7, failed: 1 }).text === 'Sent 7 · Failed 1 · Waiting 2' && pill({ send: 10, noAddress: 0, sent: 7, failed: 1 }).tone === 'failed', 'the pill: sent, failed, waiting');
-assert(pill({ send: 3, noAddress: 0, sent: 3 }).text === 'Sent 3' && pill({ send: 3, noAddress: 0, sent: 3 }).tone === 'sent', 'all arrived');
-assert(pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }).text === 'Waiting 3' && pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }, NOW - STALE_MS - 1).text === 'Not sent 3'
-  && pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }, NOW - STALE_MS - 1).tone === 'failed', 'a wait older than a day reads as not sent');
+assert(pill({ send: 10, noAddress: 0, sent: 7, failed: 1 }).text === 'Emailed 7 · Failed 1 · Waiting 2' && pill({ send: 10, noAddress: 0, sent: 7, failed: 1 }).tone === 'failed', 'the pill: emailed, failed, waiting');
+assert(pill({ send: 3, noAddress: 0, sent: 3 }).text === 'Emailed 3' && pill({ send: 3, noAddress: 0, sent: 3 }).tone === 'sent', 'all arrived');
+assert(pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }).text === 'Waiting 3' && pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }, NOW - STALE_MS - 1).text === 'Not emailed 3'
+  && pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }, NOW - STALE_MS - 1).tone === 'failed', 'a wait older than a day reads as not emailed');
 // A request queued before the counts existed ({ send, noAddress } only) went out; nothing tallied it. Never "Not sent".
 assert(pill({ send: 12, noAddress: 1 }, NOW - 9 * STALE_MS).text === 'To 12 players' && pill({ send: 12, noAddress: 1 }, NOW - 9 * STALE_MS).tone === 'plain'
   && pill({ send: 1, noAddress: 0 }, NOW - 9 * STALE_MS).text === 'To 1 player' && pill({ send: 0, noAddress: 2 }).text === 'Nothing to send',
@@ -333,7 +333,8 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   assert(q.startsWith('Send this message to 12 players (all contracted players)?') && q.includes('Nobody will be emailed.') && messageQuestion(2, 1, 'x').includes('1 player will also be emailed that they have a message, without the message itself.'), `the question says who is emailed: ${q}`);
   const ppl = [{ id: 'a', section: 'Cello', status: 'Contracted' }, { id: 'b', section: 'Cello', status: 'Contracted' }, { id: 'c', section: 'Cello', status: 'Inactive' }];
   assert(chosenPlayers({ audience: 'all' }, ppl).map(p => p.id).join() === 'a,b' && chosenPlayers({ audience: 'section' }, ppl).length === 0, 'a message goes to every chosen player, with or without an email');
-  assert(broadcastPill({ status: 'queued', queuedAt: 0, counts: { hub: 12, send: 0, noAddress: 0, sent: 0, failed: 0 } }, 1).text === 'On the Hub 12', 'a message with no email reads "On the Hub 12"');
+  assert(broadcastPill({ status: 'queued', queuedAt: 0, counts: { hub: 12, send: 0, noAddress: 0, sent: 0, failed: 0 } }, 1).text === 'Sent to 12', 'a message with no email reads "Sent to 12"');
+  assert(broadcastPill({ status: 'queued', queuedAt: 0, counts: { hub: 12, send: 9, noAddress: 3, sent: 8, failed: 1 } }, 1).text === 'Sent to 12 · Emailed 8 · Failed 1', 'an emailed one says both');
   const base = { personnelId: 'a', name: 'A', lastText: '' } as const;
   const only = { ...base, lastAt: 5, lastFrom: 'staff', broadcastAt: 5 } as const;
   const waits = { ...base, lastAt: 5, lastFrom: 'member', broadcastAt: 9 } as const;
@@ -345,5 +346,25 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   }
   const hook = src('./useOffice.ts');
   assert(hook.includes('email: req.email,') && hook.includes('...(email ? { email: true } : {})'), 'the tick is written, and only as the sender set it');
+}
+// A message sent for the office shows as sent wherever the office looks (#sent-shows; Grant, 2027-01-01).
+{
+  const b = (o: Partial<Broadcast>): Broadcast => ({ id: 'b', byEmail: 'a@x.org', subject: 's', body: '', audience: 'section', section: 'Horn', queuedAt: 50, status: 'queued', counts: { hub: 4, send: 0, noAddress: 0 }, ...o });
+  const only = t({ personnelId: 'only', lastAt: 50, lastFrom: 'staff', broadcastAt: 50 }), waits = t({ personnelId: 'waits', lastAt: 40, broadcastAt: 50 });
+  const { rows, groupOnly } = inboxRows([only, waits], [
+    b({ id: 'section' }), b({ id: 'all', audience: 'all', queuedAt: 30 }), b({ id: 'person', audience: 'person', queuedAt: 20 }), b({ id: 'call', audience: 'call', queuedAt: 1, sendAt: 60 }),
+    b({ id: 'refused', status: 'refused' }), b({ id: 'later', status: undefined, counts: undefined, sendAt: 99 }), b({ id: 'post', postId: 'p' }), b({ id: 'nobody', counts: { hub: 0, send: 0, noAddress: 0 } }),
+  ]);
+  assert(rows.map(r => ('thread' in r ? r.thread.personnelId : r.sent.id)).join() === 'call,section,waits,all,person',
+    'Conversations lists every message that went out, at the time it went, among the conversations');
+  assert(groupOnly.map(x => x.personnelId).join() === 'only', 'a player who has only been sent such messages can still be found there');
+  assert([only, waits].filter(staffUnread).length === 1, "and a message to many never raises the office's unread count or hides what a player wrote");
+  const view = src('./OfficeView.tsx'), hook = src('./useOffice.ts');
+  assert(view.includes('inboxRows(threads, broadcasts)') && view.includes('{rows.map(r =>') && view.includes('{groupOnly.map(threadRow)}'), 'the screen draws both lists');
+  assert(view.includes("{b.byEmail === mine ? 'From you' : <>From <EmailText>{b.byEmail}</EmailText></>} to {sentTo(b, events, nameOf)}"), 'Sent says who each message is from and who it went to');
+  assert(view.includes("{load === 'ok' && broadcasts.length === 0 && <p className=\"off-hint\">Nothing sent yet.</p>}") && (view.match(/Sent messages did not load/g) ?? []).length === 2
+    && view.includes("load === 'failed' && <p role=\"alert\" className=\"off-hint off-warn\">Conversations did not load") && view.includes("empty={failed ? 'These messages did not load."),
+  'a list that did not load says so, never "Nothing sent yet"');
+  assert((hook.match(/watchCollection\(query\(/g) ?? []).length === 2 && (hook.match(/\(\) => setLoad\('failed'\)/g) ?? []).length === 2, 'both lists try again after a failure');
 }
 console.log('officeCore self-check: all pass');

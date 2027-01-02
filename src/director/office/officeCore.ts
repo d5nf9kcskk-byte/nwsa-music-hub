@@ -98,8 +98,24 @@ export const staffUnread = (t: ThreadSummary) => t.lastFrom === 'member' && t.la
 /** The player has something unread from the office. */
 export const memberUnread = (t: ThreadSummary | null | undefined) => !!t
   && ((t.lastFrom === 'staff' && t.lastAt > (t.memberReadAt ?? 0)) || (t.broadcastAt ?? 0) > (t.memberReadAt ?? 0));
-/** Nothing in it but messages to many: no conversation yet, so the office's inbox leaves it out. */
+/** Nothing in it but messages to many: no conversation yet, so the office's inbox lists it apart (`inboxRows`). */
 export const onlyBroadcasts = (t: ThreadSummary) => t.broadcastAt !== undefined && t.lastAt === t.broadcastAt;
+/** How many players a message to many went to. */
+export const sentCount = (b: Pick<Broadcast, 'counts'>) => b.counts?.hub ?? b.counts?.send ?? 0;
+/**
+ * The office's Conversations list (#sent-shows). A message from Write to
+ * players is one row at the time it went, among the conversations, whoever or
+ * whatever wrote the request; never one that did not go, or a post's email. A
+ * player who has only been sent such messages is in `groupOnly`, listed after,
+ * so a message to everyone cannot bury the conversations.
+ */
+export function inboxRows(threads: ThreadSummary[], broadcasts: Broadcast[]): { rows: ({ at: number; thread: ThreadSummary } | { at: number; sent: Broadcast })[]; groupOnly: ThreadSummary[] } {
+  const rows = [
+    ...threads.filter(t => !onlyBroadcasts(t)).map(thread => ({ at: thread.lastAt, thread })),
+    ...broadcasts.filter(b => b.status === 'queued' && !b.postId && sentCount(b) > 0).map(sent => ({ at: sent.sendAt ?? sent.queuedAt, sent })),
+  ].sort((a, b) => b.at - a.at);
+  return { rows, groupOnly: threads.filter(onlyBroadcasts) };
+}
 /** A stamp that cannot sit behind the message it marks, whichever clock is ahead. */
 export const readStamp = (t: ThreadSummary, now = Date.now()) => Math.max(now, t.lastAt, t.broadcastAt ?? 0);
 
@@ -198,24 +214,25 @@ export function announcementMail(a: { id: string; title: string; body?: string }
   return { audience: 'all', subject: a.title.trim().slice(0, SUBJECT_MAX), body: shown ? `${shown}\n\n${link}` : link, postId: a.id, email: true };
 }
 
-export const STATE_LABEL: Record<ToState, string> = { hub: 'On the Hub', queued: 'Waiting', sent: 'Sent', failed: 'Failed', 'no-address': 'No email', shared: 'Same email' };
+export const STATE_LABEL: Record<ToState, string> = { hub: 'Sent', queued: 'Waiting', sent: 'Emailed', failed: 'Failed', 'no-address': 'No email', shared: 'Same email' };
 
 /** A mail still waiting after a day did not go: the extension settles one in seconds. */
 export const STALE_MS = 86_400_000;
-/** What one player's row says: a row still waiting after a day reads "Not sent". */
+/** What one player's row says: a row still waiting after a day reads "Not emailed". */
 export const rowLabel = (r: Pick<BroadcastTo, 'state' | 'updatedAt'>, now: number) =>
-  r.state === 'queued' && now - (r.updatedAt ?? now) > STALE_MS ? 'Not sent' : STATE_LABEL[r.state];
+  r.state === 'queued' && now - (r.updatedAt ?? now) > STALE_MS ? 'Not emailed' : STATE_LABEL[r.state];
 
-/** "Sent 12 · Failed 1 · Waiting 3 · No email 2 · Same email 1" for a Sent row. */
+/** "Emailed 12 · Failed 1 · Waiting 3 · No email 2 · Same email 1" for a Sent row. */
 export function tally(rows: BroadcastTo[], now = Date.now()): string {
   const n = (label: string) => rows.filter(r => rowLabel(r, now) === label).length;
-  return ['On the Hub', 'Sent', 'Failed', 'Waiting', 'Not sent', 'No email', 'Same email'].filter(l => n(l)).map(l => `${l} ${n(l)}`).join(' · ');
+  return ['Sent', 'Emailed', 'Failed', 'Waiting', 'Not emailed', 'No email', 'Same email'].filter(l => n(l)).map(l => `${l} ${n(l)}`).join(' · ');
 }
 
 /**
  * The pill on one request in the Sent list, from its counts (the function's
  * plan plus each verdict as it lands): what arrived, what failed, what is
- * still waiting, and a wait past a day as not sent. `tone` picks the colour.
+ * still waiting, and a wait past a day as not emailed. "Sent to N" is the players who
+ * have it on their page, "Emailed N" the emails (#sent-shows). `tone` picks the colour.
  * The function writes `sent` and `failed` (0) with its plan, so a request
  * with neither was queued before the counts existed: it went out, nothing
  * tallied it, and it says only whom it went to (`plain`), never "Not sent".
@@ -229,7 +246,7 @@ export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'reason' 
   if (!b.status || !b.counts) return now - from > STALE_MS ? { text: 'Not sent', tone: 'failed' } : { text: 'Waiting', tone: 'queued' };
   // On the players' pages and nobody emailed: not asked for, or no room today (`reason`).
   if (b.counts.hub !== undefined && !b.counts.send) {
-    return { text: b.counts.hub ? `On the Hub ${b.counts.hub}${b.reason ? ' · Not emailed' : ''}` : 'Nobody to send to', tone: b.reason ? 'failed' : 'sent' };
+    return { text: b.counts.hub ? `Sent to ${b.counts.hub}${b.reason ? ' · Not emailed' : ''}` : 'Nobody to send to', tone: b.reason ? 'failed' : 'sent' };
   }
   if (b.counts.sent === undefined && b.counts.failed === undefined) {
     const n = b.counts.send;
@@ -238,7 +255,7 @@ export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'reason' 
   const sent = b.counts.sent ?? 0, failed = b.counts.failed ?? 0;
   const waiting = Math.max(0, b.counts.send - sent - failed);
   const stale = waiting > 0 && now - from > STALE_MS;
-  const parts = [sent && `Sent ${sent}`, failed && `Failed ${failed}`, waiting && `${stale ? 'Not sent' : 'Waiting'} ${waiting}`].filter(Boolean);
+  const parts = [b.counts.hub && `Sent to ${b.counts.hub}`, sent && `Emailed ${sent}`, failed && `Failed ${failed}`, waiting && `${stale ? 'Not emailed' : 'Waiting'} ${waiting}`].filter(Boolean);
   return { text: parts.join(' · ') || 'Nothing to send', tone: failed || stale ? 'failed' : waiting ? 'queued' : 'sent' };
 }
 
