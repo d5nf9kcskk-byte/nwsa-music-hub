@@ -86,8 +86,9 @@ export function seatRows(people: SeatRow[], doubles: (DoubleSeat & { principal?:
     const p = by.get(d.personnelId);
     if (!p || sat.has(`${p.id}|${key(d.section)}`)) return [];
     sat.add(`${p.id}|${key(d.section)}`);
-    const { principal: _roster, ...rest } = p;
-    return [{ ...rest, section: d.section, seat: d.seat, extraSeat: d.n, ...(d.principal ? { principal: true as const } : {}) }];
+    const row: SeatRow = { ...p, section: d.section, seat: d.seat, extraSeat: d.n };
+    delete row.principal;
+    return [d.principal ? { ...row, principal: true as const } : row];
   })];
 }
 

@@ -49,7 +49,7 @@ export function PubRepertoire({ pieces, eventsById, studentInstrument }: Props) 
                 <div className="pub-rep-by">
                   {p.composer}
                   {p.composerDates && <span className="pub-rep-dates"> ({p.composerDates})</span>}
-                  {p.arranger ? ` · arr. ${p.arranger}` : ''}
+                  {p.arranger ? `${p.composer ? ' · ' : ''}arr. ${p.arranger}` : ''}
                 </div>
               )}
               {facts.length > 0 && <div className="pub-rep-facts">{facts.join(' · ')}</div>}

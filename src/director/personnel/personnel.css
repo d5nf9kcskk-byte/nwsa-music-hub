@@ -264,7 +264,7 @@
 .dir-pay-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; }
 .dir-pay-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 /* Wide enough for "$ 260.00 (balance)" and "Check # (optional)", whole (#no-cut-words). */
-.dir-pay-form .dir-signup-qedit-row > :is(.dir-input, .dir-select) { min-width: min(100%, 190px); }
+.dir-pay-form .dir-signup-qedit-row > :is(.dir-input, .dir-select) { min-width: min(100%, 235px); }
 
 /* Importer preview. */
 .pers-import-refused { color: var(--dir-danger); font-size: 13px; }
@@ -583,12 +583,8 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .dir-field-hint + .dir-contract-actions { margin-top: 8px; }
 
 /* Phone layout (Dec 2026). The More details button wraps rather than widening
-   the card; on the narrowest phones the contract's money columns wrap rather
-   than sliding the drawer sideways. */
+   the card. */
 .pc-more { white-space: normal; text-align: left; justify-content: flex-start; }
-@media (max-width: 359px) {
-  .contract-comp td:nth-child(2) { white-space: normal; }
-}
 /* Below 600px the concert and the search take a line each, and a menu spans the line its button is on. */
 @media (max-width: 599px) {
   .pm-top > .pm-concert, .pm-top > .pm-search { flex: 1 1 100%; max-width: none; }
@@ -622,3 +618,12 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 
 /* A contract's calls on its sheet (#contract-calls), one line each. */
 .dir-contract-call { padding: 2px 0; font-size: 13px; }
+
+/* On a phone a line of the pay has its name above and its numbers below, as the player's own card does (member.css). */
+@media screen and (max-width: 599px) {
+  .dir-drawer .contract-comp tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .dir-drawer .contract-comp td:first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
+  .dir-drawer .contract-comp td:nth-child(2) { white-space: normal; }
+  .dir-drawer .contract-comp tfoot tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .dir-drawer .contract-comp tfoot td:first-child { grid-column: auto; }
+}

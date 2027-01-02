@@ -572,7 +572,10 @@ everything needs to be fixed... this should never be a problem."
   They are a `<span class="pick">` and a `<textarea>`: a style that names `input`
   or `select` stops reaching the box, so change that rule in the same commit.
 - **Wrap with `overflow-wrap: break-word`**, and `min-width: min-content` where a
-  row could squeeze a name. `anywhere` splits names: it is for links and emails.
-- **Measure with `node scripts/button-fit.mjs`** (`--org nwsa` for the school,
-  `--names` for long real-world names, `--text 130`, `--dark`, `--again`). By
-  hand, not in CI.
+  row could squeeze a name. `anywhere` splits names: it is for links.
+- **An email on screen goes in `EmailText`** (`src/shared/`): it turns after
+  the `@` or a dot, and copies plain.
+- **The save tray sits over the update toast** (`writeTray.css`): never both.
+- **Measure with `node scripts/button-fit.mjs`**, by hand, not in CI (`--org
+  nwsa`, `--names`, `--text 130`, `--dark`; `--notes` draws every error,
+  banner and question at once).

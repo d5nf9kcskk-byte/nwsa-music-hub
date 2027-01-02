@@ -8,6 +8,7 @@ import { withoutExt } from './phoneFormat';
 import { PersonnelMenu, MenuAction } from './PersonnelMenu';
 import { selectedWords } from './ticks';
 import type { Personnel, PersonnelContact } from '../types';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * The bar over ticked people (#personnel, #select-all): Email, Text, Export,
@@ -143,7 +144,7 @@ export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bar
               {invites > 0 && notInvited.length > 0 && <p><b>{invites} of the {people.length} selected.</b> {notInvited.length} left out: see the end for who and why.</p>}
               {inviteNames.length > 0 && <p>Email a Hub invitation to {players(inviteNames.length)}: {inviteNames.join(', ')}? Each gets a link to choose a password.</p>}
               {againNames.length > 0 && <p>{inviteNames.length ? 'And send another' : 'Send another invitation'} to {players(againNames.length)} invited before who {againNames.length === 1 ? 'has' : 'have'} not signed in: {againNames.join(', ')}?</p>}
-              {notInvited.length > 0 && <p>{invites ? 'Not invited' : 'Nobody here to invite'}: {notInvited.join('; ')}.</p>}
+              {notInvited.length > 0 && <p>{invites ? 'Not invited' : 'Nobody here to invite'}: <EmailText>{notInvited.join('; ')}</EmailText>.</p>}
             </>
           ), invites > 0 && <button className="dir-tool-btn main" onClick={() => { back(); onInvite(); }}>Send {invites} {invites === 1 ? 'invitation' : 'invitations'}</button>)}
           {ask === 'sent' && question('Confirm marking sent', (
@@ -158,7 +159,7 @@ export function PersonnelEmailBar({ people, onScreen, contacts, readyDrafts, bar
       )}
       {(inviting || note) && (
         <div className="pers-note">
-          <p role="status">{inviting || note}</p>
+          <p role="status"><EmailText>{inviting || note}</EmailText></p>
           {!inviting && <button className="pers-bar-clear" onClick={() => { if (!people.length) onClear(); else { setNote(''); bar.current?.focus(); } }}>Close</button>}
         </div>
       )}

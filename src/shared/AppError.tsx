@@ -3,6 +3,7 @@ import { Music } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { ORG } from '../org';
 import { onStaffShell } from './staffShell';
+import { EmailText } from './EmailText';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -65,7 +66,7 @@ export function AppError() {
         {__ORG_PERSONNEL__
           ? 'Try Reload. If you are offline, the page may not open until you are back online. If it keeps happening, email '
           : 'The page hit an unexpected error. Reloading usually fixes it. If it keeps happening, email '}
-        {__ORG_PERSONNEL__ ? <a href={`mailto:${ORG.contactEmail}`} style={{ color: crashLook().accent, fontWeight: 700 }}>{ORG.contactEmail}</a> : ORG.contactEmail} with what you tapped.
+        {__ORG_PERSONNEL__ ? <a href={`mailto:${ORG.contactEmail}`} style={{ color: crashLook().accent, fontWeight: 700 }}><EmailText>{ORG.contactEmail}</EmailText></a> : ORG.contactEmail} with what you tapped.
       </p>
       <details style={__ORG_PERSONNEL__ ? { fontSize: 12, color: crashLook().muted, maxWidth: 420, overflowWrap: 'anywhere' } : { fontSize: 12, color: '#6b7686', maxWidth: 420, overflowWrap: 'anywhere' }}>
         <summary>Technical details</summary>

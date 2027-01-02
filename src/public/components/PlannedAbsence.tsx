@@ -11,6 +11,7 @@ import type { Student } from '../../director/types';
 import { ORG } from '../../org';
 import './plannedAbsence.css';
 import { backdropClose } from '../../shared/backdropClose';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * Planned-absence pre-report (#27): a student/parent tells the director ahead
@@ -73,7 +74,7 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
                 <input className="pub-absence-input" type="date" min={todayStr()} value={date} onChange={e => setDate(e.target.value)} />
                 <label className="pub-absence-label">{t('abs.reason')}</label>
                 <LineBox className="pub-absence-input" value={reason} onChange={e => setReason(e.target.value)} placeholder={t('pab.reasonPh')} maxLength={300} />
-                {error && <div className="pub-absence-error">⚠ {error}</div>}
+                {error && <div className="pub-absence-error">⚠ <EmailText>{error}</EmailText></div>}
                 <div className="pub-confirm-actions">
                   <button className="pub-confirm-no" onClick={() => setOpen(false)}>{t('pdf.cancel')}</button>
                   <button className="pub-confirm-yes" disabled={state === 'saving' || !reason.trim()} onClick={submit}>
