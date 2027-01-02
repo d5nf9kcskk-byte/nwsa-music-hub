@@ -66,7 +66,8 @@ function engine(onDeaf: () => void) {
   };
 }
 
-type Card = { kind: 'list' | 'set'; below: boolean; max: number };
+/** `off`: shut. It stays in the page, so that the style sheet can shrink it back into its button. */
+type Card = { kind: 'list' | 'set'; below: boolean; max: number; off?: boolean };
 
 export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const [set, setSet] = useState<PianoKept>(() => readPiano(kept(KEPT_KEY)));
@@ -92,6 +93,8 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const oct = Math.min(set.oct, octMax(whites));
   const keys = keysOf(oct, whites);
   const instrument = instrumentOf(set.sound);
+  const up = card && !card.off ? card.kind : undefined;
+  const away = () => setCard(c => c && { ...c, off: true });
 
   useEffect(() => { Object.assign(eng.now, { sound: set.sound, touch: set.touch, a4 }); }, [eng, set.sound, set.touch, a4]);
   useEffect(() => {
@@ -159,7 +162,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
     if (!d || d.id !== e.pointerId) return;
     if (!d.moved && Math.abs(e.clientY - d.from) < 6) return;
     d.moved = true;
-    setCard(null);
+    away();
     setSet(v => ({ ...v, y: Math.round(Math.max(0, Math.min(room().top, d.bottom + d.from - e.clientY))) }));
   };
   const drop = (e: PointerEvent) => {
@@ -182,7 +185,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const open = (kind: Card['kind']) => {
     // The card in hand goes with its focus: to the reader first, or the next Escape shuts the part.
     if (cardBox.current?.contains(document.activeElement)) root.current?.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true });
-    if (card?.kind === kind) { setCard(null); return; }
+    if (up === kind) { away(); return; }
     // Above the keyboard, or over its keys when it is up the page and there is more room that way.
     const r = room(), head = root.current!.querySelector<HTMLElement>('.dir-reader-piano-head')!.offsetHeight, above = r.me.top - r.page.top - 16, under = r.page.bottom - r.me.top - head - 12;
     setFamily(null);
@@ -194,7 +197,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   /** A card shuts: a keyboard goes back to the button that opened it, a finger's focus to the reader (a pedal's keys). */
   const shut = (byKeyboard: boolean) => {
     const to = byKeyboard ? root.current?.querySelector<HTMLElement>('[aria-expanded="true"]') : root.current?.closest<HTMLElement>('.dir-part-reader');
-    setCard(null);
+    away();
     to?.focus({ preventScroll: true });
   };
   const pick = (id: InstrumentId, e: MouseEvent) => { eng.silence(); setLit([]); change({ sound: id }); shut(e.detail === 0); };
@@ -219,7 +222,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
       // A touch here never takes the keyboard focus from the reader (pedals), but the search box must get it.
       onPointerDown={e => { e.stopPropagation(); if (!(e.target as Element).closest('input')) e.preventDefault(); }}
       onPointerUp={eng.wake} onClick={eng.wake} onContextMenu={e => e.preventDefault()}
-      onKeyDown={e => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (card) shut(true); else onClose(); }}>
+      onKeyDown={e => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (up) shut(true); else onClose(); }}>
       <div className="dir-reader-piano-head" onPointerDown={grab} onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}>
         <button type="button" onClick={() => { if (oct > OCT_MIN) change({ oct: oct - 1 }); }} aria-disabled={oct <= OCT_MIN} aria-label="Octave down"><ChevronLeft size={22} aria-hidden /></button>
         <output aria-live="polite" aria-label={`Octave ${oct}`}>{oct}</output>
@@ -228,15 +231,15 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
           {locked ? <Lock size={18} aria-hidden /> : <LockOpen size={18} aria-hidden />}
         </button>
         <span className="dir-reader-piano-middle">
-          <button type="button" className="dir-reader-piano-name" onClick={() => open('list')} aria-expanded={card?.kind === 'list'} aria-label={`Sound: ${instrument.name}. Choose another`}>{instrument.name}</button>
+          <button type="button" className="dir-reader-piano-name" onClick={() => open('list')} aria-expanded={up === 'list'} aria-label={`Sound: ${instrument.name}. Choose another`}>{instrument.name}</button>
         </span>
         <button type="button" data-grip onClick={e => { if (e.timeStamp - touchedAt.current > 100) flip(); }} aria-label="Move the keyboard up or down" title="Drag to move"><GripHorizontal size={22} aria-hidden /></button>
-        <button type="button" onClick={() => open('set')} aria-expanded={card?.kind === 'set'} aria-label="Piano settings" title="Piano settings"><Settings size={20} aria-hidden /></button>
+        <button type="button" onClick={() => open('set')} aria-expanded={up === 'set'} aria-label="Piano settings" title="Piano settings"><Settings size={20} aria-hidden /></button>
         <button type="button" onClick={onClose} aria-label="Close the piano" title="Close"><X size={22} aria-hidden /></button>
       </div>
 
       {card && (
-        <div key={card.kind} ref={cardBox} tabIndex={-1} className="dir-reader-piano-card" data-kind={card.kind} data-below={card.below || undefined} style={{ maxHeight: card.max }} role="group" aria-label={card.kind === 'set' ? 'Piano settings' : family ? 'Instruments' : 'Categories'}>
+        <div key={card.kind} ref={cardBox} tabIndex={-1} className="dir-reader-piano-card" data-kind={card.kind} data-below={card.below || undefined} data-off={card.off || undefined} inert={card.off} style={{ maxHeight: card.max }} role="group" aria-label={card.kind === 'set' ? 'Piano settings' : family ? 'Instruments' : 'Categories'}>
           {card.kind === 'set' ? <>
             {step('Key size', '', () => change({ keyW: KEY_WIDTHS[sizeAt - 1] }), () => change({ keyW: KEY_WIDTHS[sizeAt + 1] }), sizeAt <= 0, sizeAt >= KEY_WIDTHS.length - 1)}
             {step('Tuning', `${a4} Hz`, () => tune(a4 - 1), () => tune(a4 + 1), a4 <= A4_MIN, a4 >= A4_MAX)}

@@ -138,6 +138,10 @@ const piano = async () => {
   await g.ev(`document.querySelector('.dir-reader-piano-card').focus()`); await g.tap('Piano settings'); await sleep(300);
   check(await g.ev(`document.activeElement !== document.body`), 'switching from a card that has the keys keeps them in the reader');
   await g.tap('Sound: '); await sleep(300);
+  await g.ev(`window.shrank = false; document.addEventListener('transitionrun', e => { if (e.target.matches('.dir-reader-piano-card[data-off]') && e.propertyName === 'scale') window.shrank = true; }, true)`);
+  await g.tap('Sound: '); await sleep(400);
+  check(await g.ev(`window.shrank && getComputedStyle(document.querySelector('.dir-reader-piano-card')).display === 'none'`), 'shut, the card shrinks back into its button and is gone');
+  await g.tap('Sound: '); await sleep(300);
   await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await g.tap('Sound: '); await g.tap('Move the keyboard'); await sleep(300); await g.tap('Sound: '); await sleep(500);
   const under = await g.ev(`(() => { const p = document.querySelector('.dir-reader-piano'), c = p.querySelector('.dir-reader-piano-card').getBoundingClientRect(), n = p.querySelector('.dir-reader-piano-name').getBoundingClientRect(); return [c.top >= n.bottom, c.bottom <= innerHeight]; })()`);
