@@ -762,7 +762,7 @@ const sizeOf = async (w, h) => {
     await g.until(`document.querySelector('.dir-reader-tube-sheet input')`, 10_000); await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Play A sample'));
     await g.tap('Play A sample'); await g.until(`document.querySelector('.dir-reader-tube-box')`);
     await sleep(600); // a phone's list goes by itself
-    if (!listStays && await g.ev(HAS('Close Recordings'))) await g.tap('Close Recordings');
+    if (!listStays) await g.ev(`[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Close Recordings')?.click()`); // in one step: a phone's goes by itself, and may between a look and a tap
     await sleep(300);
     // Its first page: after that, one more load is the frame moved or asked again.
     check(await g.until('loads', 20_000) && await g.ev('loads') === 1, `${name}: its page is loaded, once (${await g.ev('loads')})`);
