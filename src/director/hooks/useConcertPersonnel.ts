@@ -11,6 +11,7 @@ import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_CONCERT_PERSONNEL } from './fixturesAdult';
 import { fxPatch, fxApply, useFxVersion } from '../personnel/fixtureWrites';
 import { applyPartChange, confirmedSave, savePartChange, PART_SAVE_MS, type PartChange } from '../personnel/partAssignment';
+import { plainError } from '../../shared/plainError';
 
 /**
  * The concert link (#aiso-personnel, docs/aiso-personnel-screen.md): one doc
@@ -138,7 +139,7 @@ export function useConcertPersonnel() {
       }), PART_SAVE_MS, CHAIR_NOT_SAVED);
       return true;
     } catch (e) {
-      reportWriteError(e instanceof Error ? e.message : CHAIR_NOT_SAVED);
+      reportWriteError(plainError(e, CHAIR_NOT_SAVED));
       return false;
     }
   }

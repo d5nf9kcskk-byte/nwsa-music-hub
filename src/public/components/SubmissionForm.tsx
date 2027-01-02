@@ -1,3 +1,4 @@
+import { plainError } from '../../shared/plainError';
 import { Pick } from '../../shared/Pick';
 import { useEffect, useRef, useState } from 'react';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
@@ -392,7 +393,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
     const friendly =
       /permission|unauthorized|insufficient|app-?check/i.test(`${code} ${raw}`) ? t('vid.errPermission')
       : /quota|retry-limit|network|offline/i.test(`${code} ${raw}`) ? t('vid.errNetwork')
-      : raw || t('vid.errGeneric');
+      : plainError(e instanceof Error && e.name === 'Error' ? new Error(raw) : null, t('vid.errGeneric'));
     return code ? `${friendly} (${code})` : friendly;
   }
 

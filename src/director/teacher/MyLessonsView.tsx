@@ -57,6 +57,7 @@ import './lessonLog.css';
 import { LessonAttachmentsCell } from './LessonAttachmentsCell';
 import { backdropClose } from '../../shared/backdropClose';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -1763,7 +1764,7 @@ function LessonLogPage({
         : Date.now();
       await whenQueued(onSave(buildPayload(studentInitials, keepAt)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
       setSaving(false);
     }
   }
@@ -1814,7 +1815,7 @@ function LessonLogPage({
     try {
       await whenQueued(onSave(buildPayload('', undefined)));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
       setSaving(false);
     }
   }

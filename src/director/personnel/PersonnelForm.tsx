@@ -15,6 +15,7 @@ import { displayName, parseName } from '../../shared/personName';
 import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPlan';
 import { usableEmail } from './concertRoster';
 import { InstrumentFields, type AddingInstrument } from './InstrumentFields';
+import { plainError } from '../../shared/plainError';
 
 /** The player card's own sentences, so both doors refuse a value the same way. */
 const TAX_ID = 'That looks like a Social Security or employer id number. The Hub never stores those.';
@@ -214,7 +215,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
+      setSaveError(plainError(e, 'Could not save. Try again.'));
     }
   }
 
@@ -227,7 +228,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not delete. Try again.');
+      setSaveError(plainError(e, 'Could not delete. Try again.'));
     }
   }
 

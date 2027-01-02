@@ -491,7 +491,7 @@
    size is zoom on .pub-app, so these are in the page's own px. */
 /* Coming up: the label wraps by words and the date may take two lines, so the
    row's arrow stays inside it (it sat 46px past the edge at 390px, Largest). */
-.pub-app .pub-upcoming-label { flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+.pub-app .pub-upcoming-label { flex: 1 1 0; min-width: 0; overflow-wrap: break-word; }
 .pub-app .pub-upcoming-date { flex-shrink: 1; }
 /* The month grid's seven columns may shrink: at 280px with Largest text the
    Saturday column sat off the screen. */

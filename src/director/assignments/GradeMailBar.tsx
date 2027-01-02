@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Copy, Mail, Send, X } from 'lucide-react';
 import { gradeMailDigest, type GradeMailPlan } from './gradeMailLinks';
 import { lastFirst } from '../../shared/personName';
+import { plainError } from '../../shared/plainError';
 
 /**
  * "Email every graded student" (#grade-email), stepped one at a time.
@@ -63,7 +64,7 @@ export function GradeMailBar({ plan, onClose, onSendAll, missing, top }: {
       await onSendAll(list.map(i => i.studentId));
       setConfirming(false);
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : 'Could not queue those — try again.');
+      setSendError(plainError(e, 'Could not queue those. Try again.'));
     } finally {
       setSending(false);
     }

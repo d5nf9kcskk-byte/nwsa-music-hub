@@ -10,6 +10,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
 import { ORG } from '../../org';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Editor for the reusable agreement prose (#personnel — `contractTemplates`).
@@ -107,7 +108,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
       await whenQueued(current ? onUpdate(current.id, data) : onAdd(data).then(() => undefined));
       setEditing(null);
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
+      setSaveError(plainError(e, 'Could not save. Try again.'));
     } finally {
       setSaving(false);
     }

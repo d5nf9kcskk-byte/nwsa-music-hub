@@ -579,5 +579,6 @@ everything needs to be fixed... this should never be a problem."
   `inputMode="email"` (`emailWrap.ts`), except a sign-in box (autofill).
 - **The save tray sits over the update toast** (`writeTray.css`): never both.
 - **Measure with `node scripts/button-fit.mjs`**, by hand, not in CI (`--org
-  nwsa`, `--names`, `--text 130`, `--dark`; `--notes` draws every error,
-  banner and question at once).
+  nwsa`, `--names`, `--text 130`, `--dark`; `--notes` draws each error,
+  banner and question, and lists what it could not).
+- **A caught error is shown through `plainError`** (`src/shared/`).

@@ -14,6 +14,7 @@ import { COLLEGE_CLASSES, COLLEGE_ENSEMBLES } from '../collegeClasses';
 import { importContactsFile } from '../contactsImport';
 import { RosterImport } from '../roster/RosterImport';
 import { IcsImport } from '../schedule/IcsImport';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Setup and tools (#quiet-pages): the things a director does once a year, on
@@ -41,7 +42,7 @@ export function SetupView() {
       const count = await importContactsFile(JSON.parse(await file.text()), new Set(students.map(s => s.id)));
       setContacts({ said: `Loaded contact info for ${count} students.`, error: false });
     } catch (e) {
-      setContacts({ said: `The contacts file did not load: ${e instanceof Error ? e.message : String(e)}`, error: true });
+      setContacts({ said: `The contacts file did not load: ${e instanceof SyntaxError ? 'it is not a contacts file. Choose the .json file the contacts were saved in.' : plainError(e, 'check your connection, then try again.')}`, error: true });
     }
   }
 
@@ -167,7 +168,7 @@ function SetupRow({ name, note, there, wait, warn, run }: {
       setSaid(await run());
       setState('done');
     } catch (e) {
-      setSaid(e instanceof Error ? e.message : String(e));
+      setSaid(plainError(e, 'That did not finish. Check your connection, then try again.'));
       setState('error');
     }
     // The button may be gone now; leave the keyboard where the answer is.

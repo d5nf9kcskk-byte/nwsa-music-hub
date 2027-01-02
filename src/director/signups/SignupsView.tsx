@@ -58,6 +58,7 @@ import { ShareButton } from '../../shared/ShareButton';
 import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import './signups.css';
 import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -1019,7 +1020,7 @@ function SignupLessonConverter({ form, bookings, students, today }: {
       });
       setConfirming(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not add the lessons.');
+      setError(plainError(e, 'Could not add the lessons. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -1298,7 +1299,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
       onClose();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 

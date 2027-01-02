@@ -33,6 +33,7 @@ import { auth } from '../firebaseAuth';
 import { ownerSendPasswordLink } from '../passwordSetupClient';
 import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, scopedRolesOf, type ScopedRole } from '../scopedRoles';
 import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 // Build-time literal (vite.config.ts `define`): an adult orchestra has no
 // teachers, classes or student assistants, so it is offered Director alone.
@@ -654,7 +655,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         phone: phone.trim() || undefined,
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     } finally {
       setSaving(false);
     }
