@@ -117,7 +117,7 @@
 .dir-sc-student { min-width: 0; }
 .dir-sc-student-name { font-size: 19px; font-weight: 800; color: var(--dir-text); }
 .dir-sc-error { margin: 4px 16px; padding: 8px 12px; font-size: 13px; color: var(--dir-danger); background: var(--dir-absent-bg); border-radius: 8px; }
-.dir-sc-small { flex-shrink: 0; padding: 7px 12px; min-height: 0; font-size: 13px; }
+.dir-sc-small { flex: 1 1 auto; padding: 7px 12px; min-height: 0; font-size: 13px; }
 .dir-sc-ov {
   display: flex; align-items: center; gap: 8px;
   padding: 11px 12px; margin-bottom: 8px;

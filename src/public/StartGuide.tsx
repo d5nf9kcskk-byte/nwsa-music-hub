@@ -8,6 +8,7 @@ import { PageHeader } from './components/PageHeader';
 import { printViaPopup } from '../shared/printPopup';
 import { ORG } from '../org';
 import { t, useLang } from '../shared/i18n';
+import { EmailText } from '../shared/EmailText';
 
 type Audience = 'students' | 'parents' | 'directors';
 
@@ -393,7 +394,7 @@ export function StartGuide() {
 
       <p className="pub-sg-contact">
         Still stuck, or something looks wrong? Email the music office at{' '}
-        <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+        <a href={`mailto:${ORG.contactEmail}`}><EmailText>{ORG.contactEmail}</EmailText></a>.
       </p>
     </div>
   );

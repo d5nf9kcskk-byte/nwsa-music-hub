@@ -11,6 +11,7 @@ import { QUIZ_TEXT_MAX, allQuestions, type QuizAnswers, type QuizDefinition } fr
 import type { Assignment, Student } from '../../director/types';
 import '../quiz.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * The online test on a public assignment page (#online-test).
@@ -216,7 +217,7 @@ export function QuizForm({ assignment, quiz, students }: {
           {blankChoices} question{blankChoices === 1 ? ' is' : 's are'} still blank. Send anyway?
         </p>
       )}
-      {state === 'error' && <p className="pub-quiz-error">{error}</p>}
+      {state === 'error' && <p className="pub-quiz-error"><EmailText>{error}</EmailText></p>}
       {!nameOk && roster.length > 0 && <p className="pub-quiz-hint">Choose your name to send.</p>}
 
       <button

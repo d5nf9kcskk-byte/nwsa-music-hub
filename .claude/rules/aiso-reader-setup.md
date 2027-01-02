@@ -20,7 +20,7 @@ the same for every single view."
 - **A new `hub.partReader.*` key is sorted when it is made**: `SETUP_KEYS` in `readerSettings.ts` (it follows the
   account; `split` for a key whose parts change on their own) or `DEVICE` in `readerSetup.selfcheck.ts` (it stays, on
   purpose). The self-check fails on a key in neither. On the device today: where the tools sit, half-page turns, the
-  automatic turn's seconds, one-time hints, the open part and the piano.
+  automatic turn's seconds, one-time hints, the open part, the piano, the YouTube window's size.
 - **The metronome, the tuner and the tuner's A follow the account** (#reader-tool-settings), `metro` and `tuner` one
   field at a time. They joined after records were kept, so a value a record never had takes the oldest time (`LATE`):
   an old device's tempo never covers a later choice. A card already open keeps what it read when it was first opened,
