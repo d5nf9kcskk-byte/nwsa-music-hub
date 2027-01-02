@@ -339,7 +339,23 @@ const cards = async (w, h) => {
     }
     await g.key('Escape');
   }
-  await g.tap('Setlist: '); const there = await g.ev(`document.querySelectorAll('.dir-part-reader-setlist > li').length`); await g.key('Escape');
+  await g.tap('Setlist: '); const there = await g.ev(`document.querySelectorAll('.dir-part-reader-setlist > li').length`);
+  { // Its search box: the pieces that match, under their own numbers, and an iPhone keyboard leaves it in what is seen.
+    const LIST = `[...document.querySelectorAll('.dir-part-reader-setlist > li')].map(l => l.querySelector('.dir-part-reader-setno').textContent + ' ' + l.querySelector('span').firstChild.textContent).join('|')`;
+    const all = (await g.ev(LIST)).split('|'), want = all[2], page = await g.ev(`document.querySelector('.dir-part-reader-pageno').textContent`);
+    await g.ev(`document.querySelector('input[aria-label="Search the setlist"]').focus()`);
+    await g.send('Input.insertText', { text: want.slice(want.indexOf(' ') + 1) }); await sleep(100);
+    check(await g.ev(LIST) === want, `${name}: the search shows that piece, under its own number (${await g.ev(LIST)} for ${want})`);
+    await g.key('ArrowLeft'); await g.key('ArrowRight'); await sleep(200);
+    check(await g.ev(`document.querySelector('.dir-part-reader-pageno').textContent`) === page, `${name}: arrows in the search box turn no page`);
+    await g.ev(`{ const r = document.documentElement; r.dataset.keyboard = 'up'; r.style.setProperty('--vv-top', '0px'); r.style.setProperty('--vv-h', '${Math.round(h * 0.55)}px'); }`); await sleep(100);
+    const box = await g.ev(`(() => { const r = document.querySelector('[aria-label="Setlist"]').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; })()`);
+    check(box[0] >= 0 && box[1] <= Math.round(h * 0.55), `${name}: with a keyboard up the Setlist stands above it (${box})`);
+    await g.ev(`{ const r = document.documentElement; delete r.dataset.keyboard; r.style.removeProperty('--vv-top'); r.style.removeProperty('--vv-h'); }`);
+    await g.key('Escape'); await g.tap('Setlist: ');
+    check((await g.ev(LIST)).split('|').length === there, `${name}: opened again, every piece is listed`);
+  }
+  await g.key('Escape');
   await g.ev(`document.querySelector('.dir-part-reader-now').click()`);
   check(await g.ev(`document.querySelectorAll('[data-at="title"] .dir-part-reader-setlist > li').length`) === there && there > 1, `${name}: the title lists the program`);
   const said = await g.ev(`document.querySelector('.dir-part-reader-now').innerText`);
