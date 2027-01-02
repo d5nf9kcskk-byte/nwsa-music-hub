@@ -199,7 +199,7 @@ assert.ok(vite.includes("...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.wo
     'every build must give the latin-ext fonts a unicode-range (fontRanges in vite.config.ts)');
   const spans = (r: string) => r.split(',').map(p => p.trim().slice(2).split('-').map(h => parseInt(h, 16))).map(([a, b = a]) => [a, b]);
   const ours = spans(range), has = (lo: number, hi = lo) => ours.some(([a, b]) => lo >= a && hi <= b);
-  for (const c of 'Dvořák Nguyễn Thị Phượng Trần Văn Trường'.normalize('NFC').match(/[^\x00-\xff]/g)!) assert.ok(has(c.codePointAt(0)!), `latin-ext is asked for ${c}`);
+  for (const c of 'Dvořák Nguyễn Thị Phượng Trần Văn Trường'.normalize('NFC').match(/[\u0100-\uffff]/g)!) assert.ok(has(c.codePointAt(0)!), `latin-ext is asked for ${c}`);
   for (const c of '\u0301\u0303\u0323') assert.ok(has(c.codePointAt(0)!), 'latin-ext is asked for an accent kept as a mark of its own');
   for (const c of 'Aé\u00f1\u00bf\u2019\u2014\u20ac') assert.ok(c === '\u20ac' || !has(c.codePointAt(0)!), `an ordinary page fetches no latin-ext font for ${c}`);
   for (const f of fontFiles) {
