@@ -532,7 +532,7 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 .dir-today-rep { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 13.5px; color: var(--dir-text); }
 .dir-today-rep svg { margin-top: 2px; flex-shrink: 0; color: var(--dir-text-muted); }
 .dir-today-rep em { color: var(--dir-text-muted); }
-.dir-today-actions { display: flex; gap: 8px; margin-top: 10px; }
+.dir-today-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .dir-today-action { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 
 /* ── Ensemble hub ── */
@@ -1580,7 +1580,9 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
   border: 1px dashed var(--dir-border); border-radius: var(--dir-radius);
   padding: 16px; text-align: center; color: var(--dir-text-muted); font-size: 13px;
 }
-.dir-plan-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+/* Side by side, or one over the other when a word is too long for half the width (#no-cut-words). */
+.dir-plan-diff { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.dir-plan-diff > div { flex: 1 1 calc(50% - 5px); }
 .dir-plan-mini { font-size: 12.5px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius-sm); padding: 6px 8px; }
 .dir-plan-mini-head { font-size: 11px; font-weight: 600; color: var(--dir-text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 4px 0 2px; }
 .dir-plan-mini-row { padding: 2px 4px; border-radius: 6px; color: var(--dir-text-muted); }

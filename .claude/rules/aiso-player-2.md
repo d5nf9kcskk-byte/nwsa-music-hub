@@ -220,7 +220,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   and `docs/reader-layers.md`): breath mark and fingering stamps, typed
   text (`tx`, one point and `s`), and white-out (`wo`), which is drawn as
   paper white on ITS OWN canvas under every other mark, shared layers
-  included: do not draw it on the ink canvas (that one is multiplied). Per
+  included: do not draw it on the ink canvas (that one is multiplied). On
+  screen it is the page's own colour (`paperNow`: cream with Sepia on), white
+  in every copy and print; never tint its canvas, pictures lie on it too. Per
   player per part, on the settings doc's `prefs`: trim margins, fit width,
   more contrast, zoom, bookmarks (`bm`, by the part file's own page),
   `bare`, and `two` (score view, #reader-score-view: on a wide area this page

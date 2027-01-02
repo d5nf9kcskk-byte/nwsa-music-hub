@@ -412,6 +412,8 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   }) as unknown as Parameters<typeof drawStroke>[0];
   drawStroke(ctx, { tool: 'wo', color: 'r', w: WIDTH.wo }, [10, 10, 60, 10], '#15803d');
   check(ctx.strokeStyle === PAPER && ctx.globalAlpha === 1, 'white-out is paper white whatever colour is picked, and on a shared layer too');
+  drawStroke(ctx, { tool: 'wo', color: 'r', w: WIDTH.wo }, [10, 10, 60, 10], '#15803d', 'rgb(244, 235, 217)');
+  check(ctx.strokeStyle === 'rgb(244, 235, 217)', 'and the page\'s own colour where the screen gives one (#reader-sepia)');
   calls.length = 0;
   drawStroke(ctx, { tool: 'tx', color: 'r', w: 12, s: 'ritard.' }, [40, 50]);
   check(calls.join() === 'fillText(ritard.)' && ctx.textAlign === 'left' && /^12px Helvetica/.test(String(ctx.font)), 'text is drawn upright from its left end');

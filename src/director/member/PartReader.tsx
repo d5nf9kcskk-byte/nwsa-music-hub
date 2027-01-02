@@ -14,7 +14,7 @@ import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHa
 import {
   alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pairOf, partOf, upright, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom, BAR_START, type ScreenBox,
-  SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, PAPER, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, MAX_ZOOM, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
 import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -326,9 +326,9 @@ function heldMark(ctx: CanvasRenderingContext2D, s: Stroke, m: { pts: string; w?
 /** A picture's bytes, decoded, or null while they are not here (#reader-pictures). */
 type PictureOf = (id: string) => ImageBitmap | null | undefined;
 /** One mark: a picture from its bytes (a frame while they are not here), anything else as drawStroke draws it. */
-function drawMark(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number[], ink?: string, pic?: PictureOf) {
+function drawMark(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number[], ink?: string, pic?: PictureOf, paper?: string) {
   const b = s.tool === 'im' && s.i ? pic?.(s.i) : null;
-  if (!b) { drawStroke(ctx, s, xy, ink); return; }
+  if (!b) { drawStroke(ctx, s, xy, ink, paper); return; }
   ctx.globalAlpha = alphaOf(s);
   const [x0, y0, x1, y1] = upright(xy, s.r), w = x1 - x0, h = y1 - y0;
   if (!s.r) { ctx.drawImage(b, x0, y0, w, h); return; }
@@ -1866,26 +1866,30 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A picture on the player's own marks, decoded (#reader-pictures): null while it loads, and the page is drawn again once it is here. */
   const picOf: PictureOf = id => (marks ? pictureOf(marks.ownerId, id) : null);
   /** Draw them: what goes on the paper (`wo`: white-out and pictures), or everything else. On screen and in a marked copy, the same code.
-   *  `bright`: the layer the pen is on; every other is gray (#reader-own-layers). Given by the screen while marking, and by nothing else. */
-  const drawMarks = (ctx: CanvasRenderingContext2D, wo: boolean, { shared, list }: ReturnType<typeof marksOn>, pic: PictureOf = picOf, bright?: string) => {
+   *  `bright`: the layer the pen is on; every other is gray (#reader-own-layers). Given by the screen while marking, and by nothing else.
+   *  `paper`: white-out's colour. Given by the screen alone too (`paperNow`); anywhere else it is white. */
+  const drawMarks = (ctx: CanvasRenderingContext2D, wo: boolean, { shared, list }: ReturnType<typeof marksOn>, pic: PictureOf = picOf, bright?: string, paper?: string) => {
     for (const [kind, under] of shared) for (const [id, s] of under) {
       if (id === lifted.current || liftedMany.current.has(id) || (s.tool === 'wo') !== wo) continue;
       const xy = decodePts(s.pts);
       if (xy.length < 2) continue;
       const gray = !!bright && bright !== kind;
-      drawStroke(ctx, gray ? grayed(s) : s, xy, gray ? GRAY_INK : LAYER_INK[kind]);
+      drawStroke(ctx, gray ? grayed(s) : s, xy, gray ? GRAY_INK : LAYER_INK[kind], paper);
       drawLayerTag(ctx, kind, ...tagAt(s, xy), 2.2, gray ? GRAY_INK : LAYER_INK[kind]);
     }
     for (const { id, s, own } of list) {
       if (id === lifted.current || liftedMany.current.has(id) || onPaper(s) !== wo) continue;
       const gray = !!bright && bright !== own;
-      drawMark(ctx, gray ? grayed(s) : s, decodePts(s.pts), gray ? GRAY_INK : undefined, pic);
+      drawMark(ctx, gray ? grayed(s) : s, decodePts(s.pts), gray ? GRAY_INK : undefined, pic, paper);
     }
   };
+  /** The colour of the page on screen, cream with Sepia on (member.css has the one value): white-out is drawn in it. White for the browser's own Print. */
+  const paperNow = () => (onSheet.current ? PAPER : getComputedStyle(canvasRef.current!.parentElement!).backgroundColor);
   /** The kept marks of what is on screen, and which of those pages carry marks from an older copy. */
   const paintInk = () => {
-    const c = wiped(inkRef.current), paper = wiped(woRef.current);
+    const c = wiped(inkRef.current), under = wiped(woRef.current);
     if (!c) return;
+    const paper = paperNow();
     woLive.current = inkDue.current = false;
     const stale: PageRef[] = [];
     for (const g of shown.current) {
@@ -1894,7 +1898,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const m = marksOn(ref, painted.current.get(ref.path) ?? NO_DOCS);
       // White-out first, on its own canvas under the ink: everyone's, then every other mark over it.
       const t = penOn(ref.path), bright = !draw || concert || onSheet.current ? undefined : t === 'mine' ? ownIdOn(ref.path) : t;
-      for (const [cv, wo] of [[paper, true], [c, false]] as const) if (cv) inRegion(cv, g, ctx => drawMarks(ctx, wo, m, picOf, bright));
+      for (const [cv, wo] of [[under, true], [c, false]] as const) if (cv) inRegion(cv, g, ctx => drawMarks(ctx, wo, m, picOf, bright, paper));
       if (ownRefs(ref).some(on => SPILLS.some(sp => { const d = store.current.get(on.path)?.get(pageDocId(ref.page, sp)); return !!d && madeOnOlderCopy(d.sha256, ref.sha256) && liveStrokes(d.strokes).length > 0; }))) stale.push(ref);
     }
     setOlder(was => (was.length === stale.length && was.every((r, i) => r.path === stale[i].path && r.page === stale[i].page) ? was : stale));
@@ -1937,6 +1941,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Marking begins or ends, or the pen goes to another layer: the others go gray or come back. The marks alone are drawn, never
   // the page (#reader-still). By a Pencil's first line this comes after the line is kept (`keepMark`), never under the pen.
   useEffect(() => { onInk(); }, [draw, concert, target]);
+  // Sepia goes on or off: white-out changes with the page, before the screen shows either (#reader-sepia).
+  useLayoutEffect(() => { onInk(); }, [rs.sepia]);
   useLayoutEffect(() => { inkNow.current = { paint: paintInk, moves: inkMoves }; });
   // The browser's own Print prints the whole page, so the ink goes over all of it first. Only if it is not there already:
   // Chrome prints a hole in the music where a canvas is cleared at its own size as the print begins.
@@ -1949,8 +1955,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     document.addEventListener('visibilitychange', seen);
     return () => { window.clearTimeout(inkTimer.current); document.removeEventListener('visibilitychange', seen); window.removeEventListener('beforeprint', all); window.removeEventListener('afterprint', back); };
   }, []);
-  // And while marking it goes there in full colour, whatever the pen is on (after the step above; `wiped` keeps the hole away).
-  const onPrint = useEffectEvent((on: boolean) => { onSheet.current = on; if (draw && !concert) paintInk(); });
+  // And while marking it goes there in full colour, whatever the pen is on, and white-out in white, with Sepia on too (after the step above; `wiped` keeps the hole away).
+  const onPrint = useEffectEvent((on: boolean) => { onSheet.current = on; if ((draw && !concert) || rs.sepia) paintInk(); });
   useEffect(() => {
     const go = (e: Event) => { onPrint(e.type === 'beforeprint'); };
     window.addEventListener('beforeprint', go);
@@ -2807,7 +2813,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (centre) showLoupe(centre); else noLoupe();
     }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
-    else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
+    else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy, undefined, paperNow())); } }
     else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.snap || g.straight ? g.xy : smooth(g.xy, tool).concat(g.guess ?? []), g.on.ink)); // as it is kept (#reader-smooth), and a little ahead
   };
   /** The time of the last move that has been drawn (the pen test). */
@@ -2838,7 +2844,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const dpr = window.devicePixelRatio || 1, size = Math.round(LOUPE_PX * dpr), span = LOUPE_PX / LOUPE_ZOOM;
     if (l.width !== size) { l.width = size; l.height = size; }
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = paperNow();
     ctx.fillRect(0, 0, size, size);
     for (const c of panel.current.querySelectorAll<HTMLCanvasElement>('.dir-part-reader-page > canvas')) {
       const b = c.getBoundingClientRect();
@@ -3043,7 +3049,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // the line lies over it only until the hand rests.
     const cv = onPaper(s) ? woRef.current : inkRef.current, xy = decodePts(s.pts), home = homeOf(ref.path);
     const here = !pages || inView(on, xy[0], xy[1]) === on, kind = LAYER_KINDS.find(k => LAYER_INK[k] === on.ink);
-    if (cv && here) inRegion(cv, on, ctx => { drawMark(ctx, s, xy, on.ink, picOf); if (kind) drawLayerTag(ctx, kind, ...tagAt(s, xy)); });
+    if (cv && here) inRegion(cv, on, ctx => { drawMark(ctx, s, xy, on.ink, picOf, paperNow()); if (kind) drawLayerTag(ctx, kind, ...tagAt(s, xy)); });
     if (kind || (home && ownRefs({ ...ref, path: home.path })[0]?.path !== ref.path)) { inkDue.current = true; inkRests(); }
     // And among the kept marks at once: the Hub's listener answers a moment later, and a redraw before then (marking opening after a
     // Pencil's first line, a page turned) would take the line off the screen until it did.
