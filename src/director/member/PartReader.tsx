@@ -651,6 +651,7 @@ const OWN = readOwn(null);
 const ORDER_OFF = 'This part was replaced by a copy with another number of pages, so it shows as posted. Open Rearrange in the “…” menu to use your page order again.';
 const PAGE_OUT = 'That page is taken out of your page order. Open Rearrange in the “…” menu to put it back.';
 const MARKS_LEFT_OUT = 'Your marks could not be put on this copy. It is the part as posted.';
+const PAGES_LEFT_OUT = 'Your crop and page order could not be put in this copy. Its pages are as posted.';
 const PICTURE_LEFT_OUT = 'A picture on your marks could not be had here (check your internet): on this copy it shows as a crossed box.';
 
 /**
@@ -2191,6 +2192,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   });
   // Save and Print hand over the part with the marks on it (#reader-marked-pdf): the player's own and the shared
   // layers they have switched on, on every page of what is open. A part set to "no marks", or with none, goes as posted.
+  // Its pages are as the player has them (#reader-rearrange): cropped and straightened by hand, in their own order, unless
+  // the part is set to go as posted.
   const markedCopy = async (): Promise<File> => {
     const plain = asFile(bytes, fileName);
     if (!marks || !posted || !postedMarks) return plain;
@@ -2211,13 +2214,29 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         try { drawMarks(ctx, wo, m, id => got.get(id)); } finally { for (const b of got.values()) b.close(); }
       } });
     }
-    if (!overlays.length) return plain;
+    const own = (path?: string) => { const p = path && prefs.get(path); return p && !p.asis ? p : undefined; };
+    const laid = __ORG_STANDALONE__ ? null : layOrder(postedMarks.parts, posted.numPages, path => own(path)?.ord);
+    const seen = __ORG_STANDALONE__ ? [] : (laid?.rows ?? Array.from({ length: posted.numPages }, (_, i) => ({ raw: i + 1, q: 0 as const }))).map(({ raw, q }) => {
+      const ref = raw ? pageRef(postedMarks.parts, raw) : null, set = own(ref?.path);
+      return { raw, q, crop: ref && set ? cropFor(set, ref.page) : null };
+    });
+    const mine = !__ORG_STANDALONE__ && (!!laid || seen.some(s => s.crop));
+    if (!overlays.length && !mine) return plain;
+    const named = (b: Uint8Array, as: string) => asFile(b, `${fileName.replace(/\.pdf$/i, '')} (${as}).pdf`);
     try {
-      const { markedPdf } = await import('./markedPdf');
-      const file = asFile(await markedPdf(bytes, overlays), `${fileName.replace(/\.pdf$/i, '')} (marked).pdf`);
+      let file = plain;
+      if (overlays.length) {
+        const { markedPdf } = await import('./markedPdf');
+        file = named(await markedPdf(bytes, overlays), 'marked');
+      }
+      let whole = true;
+      if (mine) try {
+        const { arrangedPdf } = await import('./arrangedPdf');
+        file = named(await arrangedPdf(overlays.length ? new Uint8Array(await file.arrayBuffer()) : bytes, seen), overlays.length ? 'marked' : 'my pages');
+      } catch { whole = false; setInkNote(PAGES_LEFT_OUT); }
       // Kept only if nothing changed while it was made: a mark written meanwhile must not be missing from the next hand-over.
       // Nor a picture that could not be had (no signal): the next hand-over tries again.
-      copy.current = at === changed.current && !missing ? { at, file } : null;
+      copy.current = at === changed.current && !missing && whole ? { at, file } : null;
       if (missing) setInkNote(PICTURE_LEFT_OUT);
       return file;
     } catch { setInkNote(MARKS_LEFT_OUT); return plain; }
@@ -5036,6 +5055,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <h3>Tools</h3>
                 <Row word="Insert picture" go onClick={() => { closeSheet(); if (!draw) toggleDraw(); window.setTimeout(() => { if (pictureOn()) pictureInput.current?.click(); }, 0); }} />
                 {!viewOnly && onPart && <Row word="Save and Print with marks" sw={!view.bare} onClick={() => savePrefs(onPart, { bare: !view.bare })} />}
+                {!viewOnly && !__ORG_STANDALONE__ && onPart && (view.asis || view.ord.length > 0 || view.crop || view.pc.length > 0 || view.turn.length > 0) && <Row word="Save and Print with my crop and page order" sw={!view.asis} onClick={() => savePrefs(onPart, { asis: !view.asis })} />}
                 {onPart && <><h3>Your marks</h3><div className="dir-part-reader-opts">{marksOpts}</div></>}
               </>}
               {menuAt === 'turn' && <>

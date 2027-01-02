@@ -1,0 +1,53 @@
+---
+paths:
+  - "src/director/member/RearrangeMode.tsx"
+  - "src/director/member/RearrangeMode.css"
+  - "src/director/member/pageOrder.ts"
+  - "src/director/member/pageOrder.selfcheck.ts"
+  - "src/director/member/orderedDoc.ts"
+  - "src/director/member/arrangedPdf.ts"
+  - "src/director/member/arrangedPdf.selfcheck.ts"
+  - "scripts/reader-rearrange*"
+---
+
+# A player's own order of the pages (#reader-rearrange, AISO)
+
+"…", Edition, Rearrange: move, turn, copy, add a blank page, take out, bring back, put back as posted.
+
+- **It is a list laid over the posted file, and nothing else.** The file never changes and nobody else sees the order.
+  Marks, bookmarks, jumps, crops, straightening and half turn lines stay kept by the page of the POSTED file, so no order
+  can move or lose one. A page taken out keeps all of them. A page shown twice is one page with one set of marks.
+- **Kept as `prefs.ord`**: `[{n: 12}, {p: 3}, {p: 0}, {p: 1, q: 90}]`. First how many pages the copy had, then the pages:
+  `p` the posted page (0 is a blank one), `q` a quarter turn, the same for every copy of a page. `[]` is as posted. A list,
+  never a map: a save merges, and a map would keep a page that was taken out. Read through `readOrder`, written through `packOrder`.
+- **In the reader there are two of each thing.** `posted`, `postedMarks`, `postedPieces` are the file as it is. `doc`, `marks`,
+  `pieces` are the same in the player's order, and the very same objects where there is no order, so a part never rearranged
+  takes the old path. What turns, draws or counts goes by the second. What is KEPT, sent, or said to another device goes by
+  the posted page: `pageRef` gives it from either, `rawOf` and `placeOf` go there and back. The listeners, Turn together,
+  the score beside the part and the marked copy use the posted ones. A new thing that stores a page number does too.
+- **The parts are cut into runs** (`PartSpan.first`), so one path can have several. Never look for a part's page count or
+  first page on a run: `countOf` and `spanOf` ask the posted parts.
+- **A page on its side is a cut with a large `r`** (`quarterCut`): `pagePoints.ts` does the rest, as for Straighten. A new stamp or
+  word is turned the other way (`stands`) and so stands upright for the eye; nothing kept is ever rewritten. A screen that
+  shows a picture of a page and asks nothing of its points uses `eyeDoc`.
+- **An order is used only on a copy with the same number of pages.** With more or fewer the part is shown as posted, a note says
+  so, and Rearrange offers the old order again (`fittedOrder`): new pages at the end, gone ones out. So no music is ever
+  missing without a word.
+- **Nothing is saved before Done, nor before this part's own list has come** (`whenKnown` with `ord`), or a list saved over one
+  not read yet would put it out. Two devices: the last save wins whole, as for bookmarks.
+- **An order from another device waits while a hand is on the music** (`calm`), and the page on screen stays the same page
+  (`follow`), or the nearest one on where that page is out.
+- **A spot on a page that is out is set aside** while Jump or Smart buttons are open, and put back with the save
+  (`spotsShown`, `spotsKept`). Dropped there, the next save would lose it.
+- **A blank page belongs to no part**: no mark, no bookmark and no spot. It says so, and Rearrange opens from it all the same.
+- **The page noted for a reload** is the posted page and the place (`OpenPlace.place`), or a part left on the second copy opens on the first.
+- **Save and Print hand over the pages as the player has them** (`arrangedPdf.ts`): cropped and straightened by hand, in their
+  order, the marks laid on first. Trim margins is not in it: that is worked out from the screen's own drawing. `prefs.asis`, a row under
+  "Save and Print with marks", sends the pages as posted. A copy that could not be made so is the one as posted, says so,
+  and is not kept for the next tap. It is a PDF page still, never a picture of one.
+- **Not in the standalone reader** (`__ORG_STANDALONE__`): no row, and its saved copy is as it was.
+- **Left out**: Newzik's Renumber and Uncount, and pages from another part. On the Jump and Smart buttons screens a page on its
+  side is shown as it was posted.
+
+After a change run the two self-checks and `node scripts/reader-rearrange.browser-check.mjs`. The section print
+(`functions/src/sectionPrint.ts`) draws turned stamps and words with the same `markings.ts`, so a change there deploys the functions first.

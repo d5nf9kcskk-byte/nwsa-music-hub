@@ -300,6 +300,8 @@ export interface PartPrefs {
   bm: Bookmark[];
   /** Save and Print hand this part over as posted, without the marks (#reader-marked-pdf). */
   bare: boolean;
+  /** ...and with its pages as posted: not cropped, straightened or in the player's own order (#reader-rearrange). */
+  asis: boolean;
   /** Score view (#reader-score-view): on a screen wider than tall, this page and the next side by side. */
   two: boolean;
   /** The player's jumps and smart buttons on this part (#reader-jumps, spots.ts). */
@@ -316,7 +318,7 @@ const MAX_BOOKMARK_NAME = 40;
 /** As far as two fingers zoom in. Newzik goes to about 4.3. It costs no more memory than 2 does: the page's canvas is at
  *  MAX_CANVAS_EDGE by then, and the ink never holds more than a screenful (#reader-ink-sharp). */
 export const MAX_ZOOM = 4.5;
-export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [], hs: [], ord: [] };
+export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, asis: false, two: false, btn: [], hs: [], ord: [] };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string, c?: unknown): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -338,6 +340,7 @@ export function readPrefs(v: unknown): PartPrefs {
     zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= MAX_ZOOM ? p.zoom : 1,
     boost: p.boost === true,
     bare: p.bare === true,
+    asis: p.asis === true,
     two: p.two === true,
     btn: readSpots(p.btn),
     hs: readSplits(p.hs),

@@ -1623,11 +1623,16 @@ check(/if \(onSheet\.current\) h\+\+;/.test(reader) && /onSheet\.current = on; i
   'the browser\'s own Print gets full colour, and the gray is back once it is done');
 check(/store\.current\.set\(ref\.path, new Map\(pages\)\.set\(doc, \{ \.\.\.was, sha256: ref\.sha256, strokes: applyPatch\(/.test(reader),
   'a new mark is among the kept ones at once, so no redraw takes it off the screen while the Hub\'s listener has yet to answer');
-check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length\) return plain;/.test(reader)
+check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length && !mine\) return plain;/.test(reader)
   && /catch \{ setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
-  'a part with no marks, or set to go without them, is handed over as posted; one that cannot take them says so; pdf-lib loads only then');
+  'a part with no marks, or set to go without them, and with no crop or order of its own, is handed over as posted; one that cannot take them says so; pdf-lib loads only then');
+// The copy is as the player has the pages (#reader-rearrange, arrangedPdf.ts): by the POSTED page, the marks laid on first, and never half done without a word.
+check(/const own = \(path\?: string\) => \{ const p = path && prefs\.get\(path\); return p && !p\.asis \? p : undefined; \};/.test(reader)
+  && /const laid = __ORG_STANDALONE__ \? null : layOrder\(postedMarks\.parts, posted\.numPages, path => own\(path\)\?\.ord\);/.test(reader) && /const mine = !__ORG_STANDALONE__ && \(!!laid \|\| seen\.some\(s => s\.crop\)\);/.test(reader)
+  && /catch \{ whole = false; setInkNote\(PAGES_LEFT_OUT\); \}/.test(reader) && /word="Save and Print with my crop and page order" sw=\{!view\.asis\}/.test(reader),
+  'Save and Print hand over the pages cropped, straightened and in the player\'s own order, unless the part is set to go as posted; a copy that could not be made so says so and is not kept');
 check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\) return 'again';/.test(reader) && /if \(\(await go\(await markedCopy\(\)\)\) === 'again'\) setInkNote\(TAP_AGAIN\);/.test(reader)
-  && /if \(copy\.current\?\.at === at\) return copy\.current\.file;/.test(reader) && /copy\.current = at === changed\.current && !missing \? \{ at, file \} : null;/.test(reader)
+  && /if \(copy\.current\?\.at === at\) return copy\.current\.file;/.test(reader) && /copy\.current = at === changed\.current && !missing && whole \? \{ at, file \} : null;/.test(reader)
   && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && !/copy\.current = null;/.test(reader),
   'when making the copy outlasts the tap, the copy is kept and the next tap hands it over; any change to marks, layers or settings (and nothing else: not a repaint) makes a new one, and a copy that a change overtook is not kept');
 const copyMaker = readFileSync(new URL('./markedPdf.ts', import.meta.url), 'utf8');
@@ -1669,7 +1674,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select, and a photo that finishes after the reader is closed is on its page');
   check(/Math\.min\(x1 - x0, y1 - y0\) < MIN_PICTURE\) \{ setInkNote\(SNIP_SMALL\); return; \}/.test(reader) && /createImageBitmap\(file, \{ imageOrientation: 'from-image' \}\)/.test(reader),
     'a snippet too small to keep is refused before anything is made, and a photo is turned the way the camera says');
-  check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /&& !missing \?/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
+  check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /&& !missing && whole \?/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
     'Save and Print wait for every picture, and a copy that lacks one is never kept for next time');
 }
 
