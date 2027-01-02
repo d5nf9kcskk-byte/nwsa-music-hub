@@ -1388,7 +1388,7 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
   // One score at a time (#reader-phone-memory; Grant, 2026-12-20): a whole concert in one book closed iPhone Safari.
   check(/hubParts: \[s\], fetchHubPart,/.test(scores) && /items: \[\{ k: 'part' as const, path: s\.path/.test(scores)
-    && /setlist: b\.scores\.map\(\(x, j\) => \(\{ title: x\.piece, by: x\.label, here: j === at, open: j === at \? undefined : ok => open\(b, opener, j, ok\) \}\)\)/.test(scores)
+    && /setlist: b\.scores\.map\(\(x, j\) => \(\{ title: x\.piece, by: x\.label, composer: x\.composer, here: j === at, open: j === at \? undefined : ok => open\(b, opener, j, ok\) \}\)\)/.test(scores)
     && /\{\.\.\.\(reading\.setlist \? \{ setlist: reading\.setlist \} : \{\}\)\}/.test(library),
     'a score book opens one score at a time; the reader\'s Setlist opens the others');
   // My library's rows (Grant, 2026-12-19: chips that looked tappable did nothing). The title opens the piece as Open does,
@@ -1692,7 +1692,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
   // Jumps on the music (#reader-jumps).
   check(/const PlaceMode = lazy\(\(\) => import\('\.\/PlaceMode'\)/.test(reader) && !/^import .*'\.\/PlaceMode'/m.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(placing \|\| cropping\) return;/.test(reader)
-    && /const busy = \[recording, draw, concert, cropping \|\| !!placing,/.test(reader) && /const quiet = rs\.autoHide && !placing/.test(reader),
+    && /const busy = \[recording, draw, concert, cropping \|\| !!placing,/.test(reader) && /const quiet = rs\.autoHide && !noFinger && !placing/.test(reader),
     'the Jump screen is loaded when asked, and the reader under it takes no key, hides no bar and lets no part in');
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
   check(/if \(g\.spot\) \{ lastTap\.current = null; g\.spot\.click\(\); return; \}/.test(reader) && /if \(spot && g\?\.kind === 'ink' && !g\.rub\) g\.over = spot;/.test(reader) && reader.includes(`.closest('button:not([data-side]):not(.spot-on), a')`) && !/onPointer/.test(readFileSync(new URL('./MusicSpots.tsx', import.meta.url), 'utf8')),
@@ -1820,7 +1820,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => \{ bmSent\.current\.delete\(got\.path\); setSheet\(null\); setInkNote\(BOOKMARK_LOST\); panel\.current\?\.focus\(/.test(reader)
   && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /bmSent\.current\.set\(got\.path, asSent\(got\.bm\)\);/.test(reader) && /\{write && waiting && <p /.test(bmPanel) && /!s\.metadata\.fromCache \|\| s\.get\(`prefs\.\$\{field\}`\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
   && /if \(why\) \{ setBad\(why\); return; \}/.test(bmPanel)
-  && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
+  && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide && !noFinger\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list and a failed save say so; a tap goes there, the bars get out of the way and the reader has the keys back');
 // ── Pieces in a book (#book-pieces, Grant 2026-12-19: "each piece should automatically get a bookmark to jump to that piece's beginning page") ──
 {
@@ -2793,9 +2793,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const r = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
-check(/setPiano\(true\); if \(rs\.autoHide\) \{ setBarsOff\(true\); setHint\(false\); \}/.test(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8')), 'opening the piano puts the bars away, and a note hidden with them takes no Escape of its own (#reader-piano)');
+check(/setPiano\(true\); if \(rs\.autoHide && !noFinger\) \{ setBarsOff\(true\); setHint\(false\); \}/.test(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8')), 'opening the piano puts the bars away, and a note hidden with them takes no Escape of its own (#reader-piano)');
   check(r.includes('export const BARS_IDLE_MS = 4000;')
-    && r.includes('const quiet = rs.autoHide && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;')
+    && r.includes('const quiet = rs.autoHide && !noFinger && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
     && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !question && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);'),
     'the bars hide 4 s after the last touch, never while marking, in concert mode or with something open');
@@ -2810,7 +2810,7 @@ check(/setPiano\(true\); if \(rs\.autoHide\) \{ setBarsOff\(true\); setHint\(fal
     'pages are drawn for the whole reader: showing or hiding the bars, marking and zoom never throw the drawn pages away');
   check(css.includes('@media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }')
       && r.includes('<div ref={roomRef} className="dir-part-reader-room" aria-hidden />')
-      && /const barsStay = draw \|\| concert \|\| !rs\.autoHide;/.test(r) && /if \(barsStay\) \{ top = /.test(r)
+      && /const barsStay = draw \|\| concert \|\| !rs\.autoHide \|\| noFinger;/.test(r) && /if \(barsStay\) \{ top = /.test(r)
       && r.includes('const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();') && r.includes('seen: bottom - top };')
       && r.includes('o = was.all === r.all ? r : was;') && r.includes('a.scrollTop = (top + o.top + o.h / 2 - topOf(oh, was)) * k + topOf(h, r) - r.top - r.h / 2;'),
     'the page lies under the bars across the whole reader, and clears the ones that stay: marking, concert mode, hiding switched off');
@@ -2869,6 +2869,20 @@ for (const file of ['PartReader.tsx', 'ReaderAudio.tsx']) check(!/window\.(confi
   check(/if \(say && field && window\.innerHeight < 500\) d\.querySelector<HTMLButtonElement>\('button\[type=button\]'\)!\.focus\(\);/.test(ask), 'a phone held sideways raises no keyboard for the optional note, and Cancel has the keys');
 }
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
+// The joined reader tools (#reader-ask, #reader-piano, #reader-home-tools): what no browser check can press.
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/maxLength: 200, onKeyDown: noEnter \}/.test(reader) && /const noEnter = [^\n]+if \(e\.key === 'Enter'\) e\.preventDefault\(\); \};/.test(reader),
+    'Enter in the note of Send sends nothing');
+  check(/const noFinger = pencil && !rs\.fingers;/.test(reader) && /const quiet = rs\.autoHide && !noFinger &&/.test(reader)
+    && (reader.match(/rs\.autoHide && !noFinger/g) ?? []).length === 3 && !/if \(rs\.autoHide\)[^\n]{0,10}setBarsOff\(true\)/.test(reader),
+    'the bars are not put away where a finger\'s tap is dropped and could not bring them back');
+  check(/data-stay=\{!rs\.autoHide \|\| noFinger \|\| undefined\}/.test(reader) && /if \(noFinger\) setBarsOff\(off => off && false\);/.test(reader),
+    'bars that cannot be put away are fitted round, and come back if they were away');
+  check(/title: s\.title, by: s\.by, composer: s\.composer,/.test(reader) && /by: x\.label, composer: x\.composer,/.test(readFileSync(new URL('./ScoreBooks.tsx', import.meta.url), 'utf8')),
+    'the Setlist search finds a composer in a score book');
+  check(/const HomeTools = lazy\(\(\) => \(READS \? import\('\.\/HomeTools'\)/.test(app), 'the home cards are behind the reader\'s switch');
+}
 console.log('playerPage self-check OK');
 
 // #piece-pages (Grant, 2026-12-20): the page number and Go to page are the current piece's, not the whole book's.

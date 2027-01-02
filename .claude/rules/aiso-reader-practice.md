@@ -100,3 +100,4 @@ must not regress.
   shuts or a part opens, so nothing clicks or listens unseen.
   Escape and Back shut the card alone (`useModalA11y`), the screen stays awake (`useAwake`), and what the reader's own
   class brings that covers a page (Player view's bar put away, Print showing the part alone) must leave `.dir-home-tools` out.
+  The card shuts when MemberApp's own reader opens; My library's reader (`LIBRARY_SHOWN` is false) would not shut it.

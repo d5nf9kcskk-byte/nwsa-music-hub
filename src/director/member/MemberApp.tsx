@@ -130,7 +130,7 @@ declare const __ORG_STANDALONE__: boolean;
 const READS = __ORG_READER__ !== 'off';
 const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFile')).catch(() => ({ default: ReaderUnavailable })));
 /** The metronome and the tuner with no part open (#reader-home-tools). */
-const HomeTools = lazy(() => import('./HomeTools').catch(() => ({ default: (): null => null })));
+const HomeTools = lazy(() => (READS ? import('./HomeTools') : Promise.reject(new Error('no reader'))).catch(() => ({ default: (): null => null })));
 /** Rename a part (#part-rename): asked for only in Player view, by those who may; a player's page never loads it. */
 const RenamePart = lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.RenamePart })));
 /** My library (#reader-library): its code loads when the page shows it, never with the page. A failed load shows nothing. It is the reader's: no reader, no library. */

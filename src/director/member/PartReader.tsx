@@ -800,6 +800,8 @@ const NO_PIECES: readonly BookPiece[] = [];
  *  no, since they may have begun to record or write meanwhile. It answers with what went wrong, in words, for the reader to say. */
 export type SetlistRow = { /** Its number in My parts; 0 for none. */ no?: number; title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
+/** A pedal that types Enter must not send what the note field was asked about: Send is pressed (#reader-ask). */
+const noEnter = (e: { key: string; preventDefault: () => void }) => { if (e.key === 'Enter') e.preventDefault(); };
 /** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
 /** As the search compares: an iPhone types a curly apostrophe where a title has a straight one. */
 const plain = (s: string) => normalizeText(s.replace(/[\u2018\u2019]/g, "'"));
@@ -1565,8 +1567,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The page stays put when the bars come and go (#reader-still; Grant, 2026-12-30: "no hesitation"). Pages are drawn for
   // the whole reader (`drawBox`), which the bars and marking never change, and laid out in the room there is (`roomOf`):
   // a style, never a new drawing.
-  /** Bars that stay while the player plays or writes: marking, concert mode, hiding switched off. Never for a card that opens. */
-  const barsStay = draw || concert || !rs.autoHide;
+  // A finger's tap on the middle is dropped then (`down`, below), so nothing puts the bars away that a finger could not bring
+  // back: they stay, the page is fitted between them, and any that were away come back.
+  const noFinger = pencil && !rs.fingers;
+  useEffect(() => { if (noFinger) setBarsOff(off => off && false); }, [noFinger]);
+  /** Bars that stay while the player plays or writes: marking, concert mode, hiding switched off, no finger to hide them. Never for a card that opens. */
+  const barsStay = draw || concert || !rs.autoHide || noFinger;
   /** The size pages are drawn for: the reader, or its half beside a score. */
   const drawBox = (): Box => {
     const w = panel.current?.clientWidth ?? 0, h = panel.current?.clientHeight ?? 0;
@@ -4262,7 +4268,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // program"): a book's pieces, each to its first page (a TACET page says so), or a single part's program, each to its part.
   const setRows: { no?: number; title: string; by?: string; composer?: string; mark?: string; here: boolean; go?: () => void }[] = piecesOn
     ? pieces.map((p, i) => ({ no: p.no, title: p.title, composer: p.composer, mark: marks && !pageRef(marks.parts, p.at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
-    : setlist.length > 1 ? setlist.map(s => ({ no: s.no, title: s.title, by: s.by, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
+    : setlist.length > 1 ? setlist.map(s => ({ no: s.no, title: s.title, by: s.by, composer: s.composer, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
   const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
   /** The title is a button (#reader-title) once there is another part or piece to go to. */
@@ -4394,7 +4400,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
-  const quiet = rs.autoHide && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;
+  const quiet = rs.autoHide && !noFinger && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;
   const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
@@ -4666,6 +4672,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         ))}
       </ol>
   );
+  const found = setRows.map((r, i) => ({ ...r, n: i, no: r.no ?? i + 1 })).filter(r => plain(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(plain(find.trim())));
   const setlistPanel = (
     <>
       {(prevRow || nextRow) && <div className="dir-part-reader-opts">
@@ -4674,7 +4681,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       </div>}
       <label className="dir-part-reader-find"><Search size={16} aria-hidden /><input type="search" placeholder="Search" aria-label="Search the setlist" value={find} onChange={e => setFind(e.target.value)} /></label>
       {/* The number stays the program's own, however few are shown. */}
-      {rowList(setRows.map((r, i) => ({ ...r, n: i, no: r.no ?? i + 1 })).filter(r => plain(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(plain(find.trim()))))}
+      {found.length ? rowList(found) : <p role="status">Nothing found.</p>}
     </>
   );
   /** One switch a shared layer, with its shape, only where that layer has marks on this part or this person writes it. */
@@ -4725,7 +4732,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-stay={!rs.autoHide || undefined} data-bars={barsOff === undefined || concert || draw ? undefined : barsOff ? 'off' : 'on'} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-stay={!rs.autoHide || noFinger || undefined} data-bars={barsOff === undefined || concert || draw ? undefined : barsOff ? 'off' : 'on'} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault(); } : undefined}
       onPointerDownCapture={e => {
         window.clearTimeout(tapTimer.current);
@@ -4867,7 +4874,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   </>
                   : <Row Icon={Hash} word="Go to page" go onClick={() => { closeSheet(); goTo(); }} />}
               </Sub>}
-              {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); if (rs.autoHide) { setBarsOff(true); setHint(false); } panel.current?.focus({ preventScroll: true }); }} />}
+              {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); if (rs.autoHide && !noFinger) { setBarsOff(true); setHint(false); } panel.current?.focus({ preventScroll: true }); }} />}
               <Row Icon={Info} word="Piece details" go onClick={() => setMenuAt('details')} />
               {!viewOnly && onPart && <>
                 <Row Icon={Share} word="Share and export" open={menuOpen === 'share'} onClick={() => setMenuOpen(menuOpen === 'share' ? null : 'share')} />
@@ -4961,7 +4968,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <div className="dir-part-reader-sheet dir-part-reader-menu dir-bm" role="group" aria-label="Bookmarks">
             <BookmarksPanel list={bookmarks} page={page} write={WRITES} canAdd={!!onPart && prefs.has(onPart) && bmKnown.has(onPart)} waiting={!!onPart && !(prefs.has(onPart) && bmKnown.has(onPart))} suggested={suggestedName(bookmarks)} pieceOf={pieceOf}
               picture={(n, gone) => thumbOf(n).catch(() => null).then(u => u ?? drawPicture(doc!, n, 480, () => (gone() ? '' : undefined)))} onSave={saveBookmark} onRemove={at => { saveBookmark(at, ''); }}
-              onGo={at => { setSheet(null); if (rs.autoHide) setBarsOff(true); turnTo(at); panel.current?.focus({ preventScroll: true }); }} />
+              onGo={at => { setSheet(null); if (rs.autoHide && !noFinger) setBarsOff(true); turnTo(at); panel.current?.focus({ preventScroll: true }); }} />
           </div>
         </div>
       )}
@@ -4982,7 +4989,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && question && <ReaderAsk key={question.to} onNo={() => setQuestion(null)} onYes={answer}
         {...(question.to === 'page' ? { title: 'Go to page', yes: 'Go', field: { label: `Page, 1 to ${pCount}`, type: 'number', inputMode: 'numeric' as const, min: 1, max: pCount, placeholder: String(page - pFirst + 1) } }
-          : question.to === 'send' ? { title: 'Send to everyone', say: question.say, yes: 'Send', field: { label: 'A note for them, if you like', maxLength: 200 } }
+          : question.to === 'send' ? { title: 'Send to everyone', say: question.say, yes: 'Send', field: { label: 'A note for them, if you like', maxLength: 200, onKeyDown: noEnter } }
           : { title: 'Clear marks', say: question.to === 'clear' ? question.say : 'Clear your marks on this page? Undo brings them back.', yes: 'Clear' })} />}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
       {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}</p>}

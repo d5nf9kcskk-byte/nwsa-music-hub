@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type InputHTMLAttributes } from 'react';
+import { useEffect, useLayoutEffect, useRef, type InputHTMLAttributes } from 'react';
+import { registerOverlayClose } from '../../shared/overlayBack';
 import './readerAsk.css';
 
 /**
@@ -19,6 +20,8 @@ export function ReaderAsk({ title, say, field, yes, onYes, onNo }: {
     if (say && field && window.innerHeight < 500) d.querySelector<HTMLButtonElement>('button[type=button]')!.focus();
     return () => d.close();
   }, []);
+  // Where the browser does not turn Back into the dialog's `cancel`, Back answers no and leaves the reader open.
+  useEffect(() => registerOverlayClose(onNo), []);
   // The 500 ms starts again when the question is asked anew with other words (what would be cleared or sent has changed).
   useLayoutEffect(() => { at.current = performance.now(); }, [say]);
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();

@@ -103,7 +103,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'The reader asks in its own boxes',
     audience: 'both' as const,
     expires: '2027-01-16',
-    bullets: ['Go to page, Send, Clear and removing a recording now ask in the reader itself, not in a grey browser box.'],
+    bullets: ['Go to page, Send and Clear now ask in the reader itself, not in a grey browser box.'],
   }] : []),
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-white-out-sepia',
@@ -123,7 +123,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-16',
     bullets: [
       'The metronome has a low wood block beside the high one.',
-      'Every row in the reader\'s "…" menu has its own small picture.',
+      'Every row in the first list of the reader\'s "…" menu has its own small picture.',
     ],
   }] : []),
   {

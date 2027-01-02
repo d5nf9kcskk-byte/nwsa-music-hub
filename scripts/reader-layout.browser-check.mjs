@@ -379,6 +379,8 @@ const ask = async (w, h) => {
   for (const type of ['rawKeyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await sleep(200);
   check(await g.ev(`!(${UP}) && !!document.querySelector('.dir-part-reader-page canvas')`), `${name}: Escape shuts the question and not the reader`);
+  await counter(); await g.until(UP); await sleep(300); await g.ev(`history.back()`); await sleep(1200);
+  check(await g.ev(`!(${UP}) && !!document.querySelector('.dir-part-reader-page canvas')`), `${name}: Back shuts the question and not the reader`);
   const sheet = () => g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page canvas').getBoundingClientRect(); return Math.round(r.width) + ' by ' + Math.round(r.height); })()`);
   const size = async tall => { await g.send('Emulation.setDeviceMetricsOverride', { width: w, height: tall, deviceScaleFactor: 1, mobile: false }); await sleep(900); };
   await counter(); await g.until(UP);
@@ -472,6 +474,9 @@ const cards = async (w, h) => {
       check(seen.length === 2 && seen.every(([top, bottom]) => top >= 0 && bottom <= 54), `${name}: over a sideways keyboard the box and a match are seen (${seen})`); // a row is 52 tall
       await g.ev(`{ const r = document.documentElement; delete r.dataset.keyboard; r.style.removeProperty('--vv-top'); r.style.removeProperty('--vv-h'); }`);
     }
+    await g.ev(`document.querySelector('input[aria-label="Search the setlist"]').select()`);
+    await g.send('Input.insertText', { text: 'zzzz' }); await sleep(100);
+    check(await g.ev(`document.querySelector('[aria-label="Setlist"] [role="status"]')?.textContent`) === 'Nothing found.', `${name}: a search that finds nothing says so`);
     await g.key('Escape'); await g.tap('Setlist: ');
     check((await g.ev(LIST)).split('|').length === there, `${name}: opened again, every piece is listed`);
   }
