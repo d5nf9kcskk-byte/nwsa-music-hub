@@ -112,14 +112,14 @@ export function EventRoster({ event, ensembles, onClose, onNavigate }: Props) {
         <div className="dir-drawer-body">
           <div className="dir-roster-event-name">{eventIcon(event.type, eventEnsembles)} {eventName}</div>
           <div className="dir-roster-sub-date">
-            {event.type} · {formatDate(event.date)}{timeLabel ? ` · ${timeLabel}` : ''}
+            {event.type}&nbsp;· {formatDate(event.date)}{timeLabel ? `\u00a0· ${timeLabel}` : ''}
           </div>
 
           {shared && (
             <div className="dir-roster-sub-date">
               <span className="dir-shared-badge">⇄ Combined</span>{' '}
               {eventEnsembles.map(e => e.name).join(' + ')} together
-              {event.location ? ` in ${event.location}` : ''} · roll is taken per ensemble
+              {event.location ? ` in ${event.location}` : ''}&nbsp;· roll is taken per ensemble
             </div>
           )}
 
@@ -143,7 +143,7 @@ export function EventRoster({ event, ensembles, onClose, onNavigate }: Props) {
                     {isSub && <span className="dir-sub-badge">Sub</span>}
                     <span className="dir-sub-instr">{student.instrument}</span>
                     <span className="dir-sub-instr">
-                      {ensembleIds.map(id => ensembles.find(e => e.id === id)?.name ?? id).join(' · ')}
+                      {ensembleIds.map(id => ensembles.find(e => e.id === id)?.name ?? id).join('\u00a0· ')}
                     </span>
                   </div>
                   {excuseButton(student)}
@@ -175,7 +175,7 @@ export function EventRoster({ event, ensembles, onClose, onNavigate }: Props) {
                     <span className="dir-sub-name">{student!.name}</span>
                     <span className="dir-sub-instr">
                       {o.startTime && o.endTime ? `${o.startTime}–${o.endTime}` : 'window TBD'}
-                      {o.reason ? ` · ${o.reason}` : ''}
+                      {o.reason ? `\u00a0· ${o.reason}` : ''}
                     </span>
                   </div>
                 </div>

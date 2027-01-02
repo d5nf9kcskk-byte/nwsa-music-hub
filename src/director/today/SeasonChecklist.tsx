@@ -42,7 +42,7 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
     {
       done: futureEvents > 10,
       label: 'Season calendar loaded',
-      detail: futureEvents > 10 ? `${futureEvents} upcoming events on the calendar` : 'Fewer than 10 upcoming events — load or import the season',
+      detail: futureEvents > 10 ? `${futureEvents} upcoming events on the calendar` : 'Fewer than 10 upcoming events: load or import the season',
       action: () => onNavigate(__ORG_PERSONNEL__ ? 'schedule' : 'setup'),
       actionLabel: __ORG_PERSONNEL__ ? 'Open Schedule' : 'Open Setup and tools',
     },
@@ -116,7 +116,7 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
             </div>
           ))}
           <div className="dir-field-hint" style={{ marginTop: 10 }}>
-            This list recomputes from live data — items check themselves off as the work gets done.
+            This list recomputes from live data: items check themselves off as the work gets done.
           </div>
         </div>
       </div>

@@ -99,7 +99,7 @@ export function useStudents(ensembleId?: string) {
     if (gone) {
       const { id: _id, ...data } = gone;
       void _id;
-      offerUndo('students', id, data, `Deleted ${gone.name} — restore?`, [
+      offerUndo('students', id, data, `Deleted ${gone.name}. Restore?`, [
         { collection: 'studentsPublic', docId: id, data: publicStudentFields(data) },
       ]);
     }

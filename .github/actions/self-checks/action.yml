@@ -650,6 +650,12 @@ runs:
       run: node scripts/nav-intent.selfcheck.mjs
       shell: bash
 
+    # A staff screen is a file of its own, so it must bring every style it wears
+    # (#screens-apart): a sheet only another screen imports is not there yet.
+    - name: Check every staff screen brings its own styles
+      run: node scripts/screen-styles.selfcheck.mjs
+      shell: bash
+
     # High School lesson log (#applied): payroll defaults, initials gate,
     # "do not enqueue mail for incomplete / cancelled rows", one sheet per
     # student per term, and the five-line jury list.

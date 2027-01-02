@@ -24,8 +24,8 @@ const STUDENT_QA: QA[] = [
     q: 'Is rehearsal cancelled or changed today?',
     a: (
       <>
-        Check the <Link to="/">Home page</Link> first. Anything unusual today — a
-        cancellation, a double block, a room move — appears in a red{' '}
+        Check the <Link to="/">Home page</Link> first. Anything unusual today (a
+        cancellation, a double block, a room move) appears in a red{' '}
         <strong>“Schedule change today”</strong> strip at the very top. No red strip
         means today runs as normal.
       </>
@@ -35,7 +35,7 @@ const STUDENT_QA: QA[] = [
     q: 'Where do I find my part (sheet music)?',
     a: (
       <>
-        Go to <Link to="/lookup">{LABELS.mySchedule}</Link> and find yourself once —
+        Go to <Link to="/lookup">{LABELS.mySchedule}</Link> and find yourself once:
         the app remembers you. After that, pieces on your schedule show a{' '}
         <strong>“My part”</strong> link matched to your instrument. You can also browse
         everything under <Link to="/repertoire">{LABELS.repertoire}</Link>.
@@ -43,12 +43,12 @@ const STUDENT_QA: QA[] = [
     ),
   },
   {
-    q: 'What time do I need to be at the concert — and what do I wear?',
+    q: 'What time do I need to be at the concert, and what do I wear?',
     a: (
       <>
         Open the concert from <Link to="/concerts">{LABELS.concerts}</Link> (or from
         Home). The event page lists the <strong>call time</strong> (when you must
-        arrive — earlier than the concert start), the dress code, the venue address,
+        arrive, earlier than the concert start), the dress code, the venue address,
         and the pickup time, all in one place.
       </>
     ),
@@ -57,7 +57,7 @@ const STUDENT_QA: QA[] = [
     q: 'Where do I sit? (chairs / seating)',
     a: (
       <>
-        Published seating charts live on your ensemble’s page — pick yours under{' '}
+        Published seating charts live on your ensemble’s page: pick yours under{' '}
         <Link to="/ensembles">{LABELS.ensembles}</Link>, or under{' '}
         <Link to="/college">College</Link> for College Chamber Orchestra. Seat 1
         in a section is the <strong>principal</strong> (first chair).
@@ -69,14 +69,14 @@ const STUDENT_QA: QA[] = [
     a: (
       <>
         Everything due is on <Link to="/assignments">{LABELS.assignments}</Link>.
-        Open the exam — if it accepts video, record or upload right on that page
+        Open the exam: if it accepts video, record or upload right on that page
         and tap <strong>Submit</strong>. Some exams may also link a Google Form;
         use whichever the assignment shows.
       </>
     ),
   },
   {
-    q: 'I have to miss a rehearsal — what do I do?',
+    q: 'I have to miss a rehearsal: what do I do?',
     a: (
       <>
         Open <Link to="/lookup">{LABELS.mySchedule}</Link>, tap <strong>More</strong>{' '}
@@ -89,7 +89,7 @@ const STUDENT_QA: QA[] = [
     q: 'Can I get the schedule on my phone’s calendar?',
     a: (
       <>
-        Yes — open the <Link to="/calendar">{LABELS.calendar}</Link> (or{' '}
+        Yes. Open the <Link to="/calendar">{LABELS.calendar}</Link> (or{' '}
         <strong>More</strong> on your own schedule page) and tap{' '}
         <strong>Subscribe</strong>. Your phone’s calendar app
         stays up to date automatically.
@@ -100,7 +100,7 @@ const STUDENT_QA: QA[] = [
     q: 'What does “call time” (or “sectional”, “pull-out”…) mean?',
     a: (
       <>
-        See the <a href="#glossary">glossary</a> at the bottom of this page — it
+        See the <a href="#glossary">glossary</a> at the bottom of this page: it
         defines the words you’ll hear around the music department.
       </>
     ),
@@ -132,7 +132,7 @@ const PARENT_QA: QA[] = [
     q: 'What should my student wear on stage?',
     a: (
       <>
-        The dress code is on each concert’s own page — find the concert on{' '}
+        The dress code is on each concert’s own page: find the concert on{' '}
         <Link to="/concerts">{LABELS.concerts}</Link> and look for{' '}
         <strong>Dress</strong>.
       </>
@@ -143,22 +143,22 @@ const PARENT_QA: QA[] = [
     a: (
       <>
         <Link to="/concerts">{LABELS.concerts}</Link> lists every concert of the
-        season, month by month — and it prints nicely if you want one on the fridge.
+        season, month by month, and it prints nicely if you want one on the fridge.
       </>
     ),
   },
   {
-    q: 'I have more than one student in the program — can I follow both?',
+    q: 'I have more than one student in the program: can I follow both?',
     a: (
       <>
         Yes. Look up each student on <Link to="/lookup">{LABELS.mySchedule}</Link> and
-        choose to save them — the app remembers all of your students and shows each
+        choose to save them: the app remembers all of your students and shows each
         one’s schedule.
       </>
     ),
   },
   {
-    q: 'My student will be absent — who do I tell?',
+    q: 'My student will be absent: who do I tell?',
     a: (
       <>
         Use <strong>“{LABELS.plannedAbsence}”</strong>, under <strong>More</strong> on
@@ -172,7 +172,7 @@ const PARENT_QA: QA[] = [
     q: '¿La información está disponible en español?',
     a: (
       <>
-        Sí — en <Link to="/announcements">{LABELS.announcements}</Link>, los avisos que
+        Sí, en <Link to="/announcements">{LABELS.announcements}</Link>, los avisos que
         tienen traducción muestran un botón <strong>ES</strong> para leerlos en
         español.
       </>
@@ -182,7 +182,7 @@ const PARENT_QA: QA[] = [
     q: 'Can I put the whole schedule on my phone’s calendar?',
     a: (
       <>
-        Yes — tap <strong>Subscribe</strong> on the{' '}
+        Yes. Tap <strong>Subscribe</strong> on the{' '}
         <Link to="/calendar">{LABELS.calendar}</Link> page (or under{' '}
         <strong>More</strong> on your student’s schedule page for just their events).
       </>
@@ -197,12 +197,12 @@ const DIRECTOR_QA: QA[] = [
       <>
         In the <Link to="/director">director app</Link>, edit the event: cancel it or
         add a change note. That alone drives the red “Schedule change today” banner on
-        the public Home page — nothing else to post.
+        the public Home page, nothing else to post.
       </>
     ),
   },
   {
-    q: 'How do I post an announcement — or a site-wide urgent alert?',
+    q: 'How do I post an announcement, or a site-wide urgent alert?',
     a: (
       <>
         Use {LABELS.announcements} in the <Link to="/director">director app</Link>.
@@ -223,7 +223,7 @@ const DIRECTOR_QA: QA[] = [
     ),
   },
   {
-    q: 'A student is subbing into another ensemble for one concert — how?',
+    q: 'A student is subbing into another ensemble for one concert: how?',
     a: (
       <>
         In the <Link to="/director">director app</Link>, open{' '}
@@ -240,7 +240,7 @@ const DIRECTOR_QA: QA[] = [
       <>
         In the <Link to="/director">director app</Link>, open your ensemble under{' '}
         <strong>Ensembles</strong> and use its <strong>{LABELS.seating}</strong>{' '}
-        section — seat 1 is the principal. Students see published charts on their
+        section: seat 1 is the principal. Students see published charts on their
         ensemble’s public page.
       </>
     ),
@@ -260,7 +260,7 @@ const DIRECTOR_QA: QA[] = [
     a: (
       <>
         On the roll screen for that date in the{' '}
-        <Link to="/director">director app</Link> — each planned absence is ready to be
+        <Link to="/director">director app</Link>: each planned absence is ready to be
         converted to Excused or dismissed on the spot.
       </>
     ),
@@ -272,7 +272,7 @@ const DIRECTOR_QA: QA[] = [
 const GLOSSARY: { term: string; def: string }[] = [
   {
     term: 'Call time',
-    def: 'The time performers must be in place, warmed up and ready — always earlier than the concert start. Arrive by call time, not by the concert time.',
+    def: 'The time performers must be in place, warmed up and ready, always earlier than the concert start. Arrive by call time, not by the concert time.',
   },
   {
     term: 'Pull-out',
@@ -280,7 +280,7 @@ const GLOSSARY: { term: string; def: string }[] = [
   },
   {
     term: 'Sub',
-    def: 'A student temporarily performing with an ensemble that is not their usual one — for a single event or a set of dates.',
+    def: 'A student temporarily performing with an ensemble that is not their usual one, for a single event or a set of dates.',
   },
   {
     term: 'Sectional',
@@ -288,11 +288,11 @@ const GLOSSARY: { term: string; def: string }[] = [
   },
   {
     term: 'Class',
-    def: 'A scheduled academic class — music theory, musicianship, and the like. Roll is taken, so it shows on the calendar like a rehearsal but in its own category.',
+    def: 'A scheduled academic class: music theory, musicianship, and the like. Roll is taken, so it shows on the calendar like a rehearsal but in its own category.',
   },
   {
     term: 'Score order',
-    def: 'The standard top-to-bottom ordering of instruments in a conductor’s score — woodwinds, brass, percussion, then strings. Rosters and lists often follow it.',
+    def: 'The standard top-to-bottom ordering of instruments in a conductor’s score: woodwinds, brass, percussion, then strings. Rosters and lists often follow it.',
   },
   {
     term: 'Seating / chair',
@@ -300,7 +300,7 @@ const GLOSSARY: { term: string; def: string }[] = [
   },
   {
     term: 'Downbeat',
-    def: 'The very first beat — the moment playing actually starts. “Downbeat at 7:00” means the music begins at 7:00, so be seated before then.',
+    def: 'The very first beat: the moment playing actually starts. “Downbeat at 7:00” means the music begins at 7:00, so be seated before then.',
   },
   {
     term: 'Principal',
@@ -324,7 +324,7 @@ export function StartGuide() {
   const pageRef = useRef<HTMLDivElement>(null);
   useLang(); // the Home Screen step is translated (EN/ES)
   function handlePrint() {
-    if (pageRef.current) printViaPopup(`${ORG.brandName} — Start Here Guide`, pageRef.current.outerHTML);
+    if (pageRef.current) printViaPopup(`${ORG.brandName}: Start Here Guide`, pageRef.current.outerHTML);
     else window.print();
   }
 
@@ -381,7 +381,7 @@ export function StartGuide() {
       ))}
 
       <h2 className="pub-sg-glossary-title" id="glossary">
-        <BookOpen size={17} /> Glossary — words you’ll hear
+        <BookOpen size={17} /> Glossary: words you’ll hear
       </h2>
       <dl className="pub-sg-glossary">
         {GLOSSARY.map(({ term, def }) => (

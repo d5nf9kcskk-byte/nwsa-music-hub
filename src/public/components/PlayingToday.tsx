@@ -3,7 +3,7 @@ import { Music2 } from 'lucide-react';
 import { useSignupForms, useAllSignupSlotBookings } from '../../director/hooks/useSignups';
 import { useStudentsPublic } from '../hooks/usePublicRoster';
 import { performersForEvent } from '../../shared/eventPerformers';
-import { formatTime } from '../../director/utils';
+import { formatTime, keepTimes } from '../../director/utils';
 import { formatClock24 } from '../../shared/signupBooking';
 import { t, useLang } from '../../shared/i18n';
 import type { PerformerEventLike } from '../../shared/eventPerformers';
@@ -47,7 +47,7 @@ export function PlayingToday({ event }: { event: PerformerEventLike }) {
             <li key={`${p.studentId ?? p.name}-${i}`} className="pub-playing-row">
               <span className="pub-playing-name">{p.name}</span>
               {p.startMin != null && (
-                <span className="pub-playing-time">{formatTime(formatClock24(p.startMin))}</span>
+                <span className="pub-playing-time">{keepTimes(formatTime(formatClock24(p.startMin)))}</span>
               )}
               {p.source === 'guest' && <span className="pub-playing-guest">{t('play.guest')}</span>}
             </li>

@@ -1,5 +1,7 @@
 import { LineBox } from '../../shared/LineBox';
 import { useState, useMemo } from 'react';
+import { useBackCloses, useLeaveForm } from '../useLeaveForm';
+import { mayLeave } from '../../shared/overlayBack';
 import { ChevronLeft, ChevronRight, Search, UserPlus, UserMinus, UserCheck, Trash2, CalendarClock, GraduationCap, Clock, FileText, Repeat, CornerUpRight } from 'lucide-react';
 import { useConcertExcusals } from '../hooks/useConcertExcusals';
 import { excusalOverrideIds } from '../concertExcusal';
@@ -12,7 +14,7 @@ import { useStaffNotices } from '../hooks/useStaffNotices';
 import { usePlannedAbsences } from '../hooks/usePlannedAbsences';
 import { currentDirectorName } from '../currentDirector';
 import { resolveRoster } from '../rosterResolver';
-import { ensembleColor, parseDate, todayStr, toDateStr, formatTimeRange, addMinutesToTime, musicEnsembles, isClassGroup, takesAttendance, WEEKDAY_LABELS } from '../utils';
+import { ensembleColor, parseDate, todayStr, toDateStr, formatTimeRange, keepTimes, addMinutesToTime, musicEnsembles, isClassGroup, takesAttendance, WEEKDAY_LABELS } from '../utils';
 import { eventIcon } from '../groupIcon';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { sortStudents, type StudentSort } from '../scoreOrder';
@@ -201,7 +203,7 @@ export function ScheduleChangeView({ initialEnsembleId = '', initialStudentId, i
                       {eventIcon(e.type, e.ensembleIds.map(id => ensembleMap[id]))} {e.title || e.ensembleIds.map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') || e.type}
                     </div>
                     <div className="dir-ens-sub">
-                      {formatTimeRange(e.startTime, e.endTime) || 'No time set'}{e.location ? ` · ${e.location}` : ''}
+                      {keepTimes(formatTimeRange(e.startTime, e.endTime)) || 'No time set'}{e.location ? `\u00a0· ${e.location}` : ''}
                     </div>
                   </div>
                   <ChevronRight size={18} style={{ opacity: 0.45, flexShrink: 0 }} />
@@ -231,7 +233,7 @@ export function ScheduleChangeView({ initialEnsembleId = '', initialStudentId, i
                           {ensembleMap[eid].name}
                         </button>
                       ) : (ensembleMap[eid]?.name ?? 'Ensemble')}
-                      {' '}— expected roster ({roster.length})
+                      : expected roster ({roster.length})
                     </div>
                     {roster.map(s => (
                       <button
@@ -322,6 +324,8 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { typed, leave } = useLeaveForm({ arriveTime, endDate, destId, reason, lessonStart, lessonEnd });
+  useBackCloses(() => leave(onBack), !!typed);
 
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
 
@@ -366,23 +370,23 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
 
   const consequences: string[] =
     needsFrom && !fromId
-      ? [`No rehearsal for ${student.name} ${whenText} — nothing to pull them from. Sub in works, or pick another day.`]
+      ? [`No rehearsal for ${student.name} ${whenText}: nothing to pull them from. Sub in works, or pick another day.`]
       : verb === 'send' ? [
           `${fromName}’s roll ${whenText}: ${student.name} flagged → ${destName || '…'}, not marked absent.`,
           ...(destId ? [`${destName}’s roll: ${student.name} as sub.`] : []),
-          'Staff-only — no family banner. Directors get a heads-up on Today.',
+          'Staff-only: no family banner. Directors get a heads-up on Today.',
         ]
       : verb === 'lesson' ? [
-          `${fromName}’s roll ${whenText}: ${student.name} shows a lesson badge ${fmtTime(lessonStart)}–${fmtTime(lessonEnd)} — still on the roster, present the rest of rehearsal.`,
+          `${fromName}’s roll ${whenText}: ${student.name} shows a lesson badge ${fmtTime(lessonStart)}–${fmtTime(lessonEnd)}: still on the roster, present the rest of rehearsal.`,
           'Staff-only. Directors get a heads-up on Today.',
         ]
       : verb === 'late' ? [
-          `${fromName}’s roll ${whenText}: ${student.name} shows “Arriving late” with the time and reason — still on the roster, never pre-marked absent.`,
+          `${fromName}’s roll ${whenText}: ${student.name} shows “Arriving late” with the time and reason; still on the roster, never pre-marked absent.`,
           'Mark them Late (Excused) if they arrive after the start, or leave them Present if they’re there on time.',
         ]
       : verb === 'out' ? [
-          `${fromName}’s roll ${whenText}: ${student.name} is off the roster — shows on Who’s Out with the reason.`,
-          'Staff-only — no family banner. Directors get a heads-up on Today.',
+          `${fromName}’s roll ${whenText}: ${student.name} is off the roster, shows on Who’s Out with the reason.`,
+          'Staff-only: no family banner. Directors get a heads-up on Today.',
         ]
       : [
           `${destName || '…'}’s roll ${whenText}: ${student.name} listed as a sub.`,
@@ -403,7 +407,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
       if (verb === 'late') {
         await addReport({
           studentId: student.id, studentName: student.name, date,
-          reason: `Arriving about ${fmtTime(arriveTime)}${reason.trim() ? ` — ${reason.trim()}` : ''}`.slice(0, 300),
+          reason: `Arriving about ${fmtTime(arriveTime)}${reason.trim() ? `: ${reason.trim()}` : ''}`.slice(0, 300),
           category: 'arriving-late', timeWindow: 'specific', endTime: arriveTime,
           ensembleIds: [fromId],
         });
@@ -438,8 +442,8 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
       const affected = verb === 'send' ? [fromId, destId] : verb === 'subIn' ? [destId] : [fromId];
       const noticeText =
         verb === 'send' ? `${student.name} is with ${destName} instead of ${fromName} ${whenText}.`
-        : verb === 'lesson' ? `${student.name} — lesson pull-out from ${fromName}, ${fmtTime(lessonStart)}–${fmtTime(lessonEnd)} ${whenText}.`
-        : verb === 'out' ? `${student.name} is out ${whenText} (${reason.trim()}) — off ${fromName}.`
+        : verb === 'lesson' ? `${student.name}: lesson pull-out from ${fromName}, ${fmtTime(lessonStart)}–${fmtTime(lessonEnd)} ${whenText}.`
+        : verb === 'out' ? `${student.name} is out ${whenText} (${reason.trim()}), off ${fromName}.`
         : `${student.name} subs into ${destName} ${whenText}.`;
       const by = currentDirectorName();
       try {
@@ -488,9 +492,9 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
   );
 
   return (
-    <div className="dir-tab-page">
+    <div className="dir-tab-page" data-typed={typed}>
       <div className="dir-sc-panel-head">
-        <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
+        <button className="dir-drawer-back" onClick={() => { if (mayLeave()) onBack(); }}><ChevronLeft size={18} /> Back</button>
         <div className="dir-sc-student">
           <div className="dir-sc-student-name">{student.name}</div>
           <div className="dir-ens-sub">{student.instrument || '—'}</div>
@@ -506,7 +510,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
               key={c.verb}
               className={`dir-tool-btn dir-verb-chip ${verb === c.verb ? 'active' : ''}`}
               aria-pressed={verb === c.verb}
-              onClick={() => setVerb(c.verb)}
+              onClick={() => { if (verb !== 'excuse' || c.verb === verb || mayLeave()) setVerb(c.verb); }}
             >
               {c.icon} {c.label}
             </button>
@@ -514,7 +518,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
         </div>
 
         {verb === 'excuse' ? (
-          <ConcertExcusalForm student={student} students={students} events={events} eventsById={eventsById} ensembleMap={ensembleMap} />
+          <ConcertExcusalForm student={student} students={students} events={events} eventsById={eventsById} ensembleMap={ensembleMap} onBack={onBack} />
         ) : (<>
         <div className="dir-sent">
           <b>{student.name}</b>{student.instrument ? <span className="dir-sent-muted"> ({student.instrument.toLowerCase()})</span> : null}
@@ -523,7 +527,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
             <input className="dir-sent-ctl" type="time" value={lessonStart} onChange={e => setLessonStart(e.target.value)} aria-label="Lesson starts" />–
             <input className="dir-sent-ctl" type="time" value={lessonEnd} onChange={e => setLessonEnd(e.target.value)} aria-label="Lesson ends" />
             {' '}instead of {fromBit} {dateBit}.</>}
-          {verb === 'out' && <> is out (trip, excused) — not at {fromBit} — {dateBit}, because{' '}
+          {verb === 'out' && <> is out (trip, excused), not at {fromBit} {dateBit}, because{' '}
             <input className="dir-sent-ctl dir-sent-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="field trip, released early…" aria-label="Reason" />.</>}
           {verb === 'late' && <> is arriving late to {fromBit} {dateBit}, about{' '}
             <input className="dir-sent-ctl" type="time" value={arriveTime} onChange={e => setArriveTime(e.target.value)} aria-label="Expected arrival" />
@@ -535,7 +539,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
           <LineBox
             className="dir-input" style={{ marginBottom: 4 }}
             value={reason} onChange={e => setReason(e.target.value)}
-            placeholder="Note (optional) — e.g. Trumpet lesson, Dr. Rivera"
+            placeholder="Note (optional), e.g. Trumpet lesson, Dr. Rivera"
             aria-label="Lesson note"
           />
         )}
@@ -574,7 +578,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
                     : o.kind === 'rotation' ? <Repeat size={14} />
                     : o.action === 'add' ? <UserPlus size={14} /> : <UserMinus size={14} />}
                   {o.kind === 'lesson'
-                    ? `Lesson — out of ${ensembleMap[o.ensembleId]?.name ?? 'rehearsal'}`
+                    ? `Lesson: out of ${ensembleMap[o.ensembleId]?.name ?? 'rehearsal'}`
                     : o.kind === 'rotation'
                       ? 'Standing weekly rotation'
                     : o.action === 'remove' && o.destEnsembleId
@@ -589,7 +593,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
                   )}
                   <div className="dir-sc-ov-line"><CalendarClock size={12} /> {describeWhen(o)}</div>
                   {o.kind === 'lesson' && o.startTime && o.endTime && (
-                    <div className="dir-sc-ov-line"><Clock size={12} /> Out {formatTimeRange(o.startTime, o.endTime)} (present the rest of rehearsal)</div>
+                    <div className="dir-sc-ov-line"><Clock size={12} /> Out {keepTimes(formatTimeRange(o.startTime, o.endTime))} (present the rest of rehearsal)</div>
                   )}
                   {o.reason && !(o.destEnsembleId && o.reason.startsWith('Subbing into')) && <div className="dir-sc-ov-line"><FileText size={12} /> {o.reason}</div>}
                 </div>

@@ -3,27 +3,21 @@ import { StaffDisplayMenu } from './StaffDisplayMenu';
 import './uiUpdates.css';
 import './dirShell.css';
 import './hub2Staff.css';
-import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense, type ComponentType } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router';
 import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, Music, CalendarClock, Menu, X, LogOut, Search, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, History as HistoryIcon } from 'lucide-react';
-import { QrKitView } from './qr/QrKitView';
-import { DirectorsManager } from './directors/DirectorsManager';
 import { AuthGate } from './components/AuthGate';
 import { currentDirectorRoles, useCurrentDirector } from './currentDirector';
 import { ScreenOpened } from './historyOut';
-import { TeacherApp } from './teacher/TeacherApp';
-import { AssistantApp } from './assistant/AssistantApp';
-import { ClassroomTeacherApp } from './classroom/ClassroomTeacherApp';
-import { ChaperoneApp } from './chaperone/ChaperoneApp';
 import { DirectorSearch } from './components/DirectorSearch';
+import { reloadOnce } from '../shared/reloadOnce';
 import { InstallAppButton } from './components/InstallAppButton';
-import { PushAlertsPanel } from './components/PushAlertsPanel';
 import { AppVersionRow } from './components/AppVersionRow';
 import { Hub2PreviewToggle } from './components/Hub2PreviewToggle';
 import { WriteTray } from './components/WriteTray';
 import { useWriteBusy } from './writeStatus';
 import { useModalA11y } from '../shared/useModalA11y';
-import { leaveOverlays } from '../shared/overlayBack';
+import { leaveOverlays, mayLeave } from '../shared/overlayBack';
 import { backdropClose } from '../shared/backdropClose';
 import { useKeepPlace } from '../shared/keepPlace';
 import { useSystemDark, type PubThemeChoice } from '../public/theme';
@@ -38,42 +32,17 @@ import '../shared/concertDayBanner.css';
 import { WhatsNewBanner } from '../shared/WhatsNewBanner';
 import { useUrgentRelaySweep } from './announcements/urgentRelay';
 import { AttendanceTab } from './attendance/AttendanceTab';
-import { RosterView } from './roster/RosterView';
-import { WhosOutView } from './roster/WhosOutView';
-import { SetupView } from './setup/SetupView';
 import { Tip } from './quiet/Tip';
 import { DirMenu } from './quiet/DirMenu';
 import './quiet/quiet.css';
 import { ScheduleView } from './schedule/ScheduleView';
-import { ScheduleChangeView } from './schedule-changes/ScheduleChangeView';
-import { ScheduleSwapView } from './schedule/ScheduleSwapView';
-import { RotationsView } from './rotations/RotationsView';
-import { NotesView } from './notes/NotesView';
-import { AssignmentsView } from './assignments/AssignmentsView';
-import { AnnouncementManager } from './announcements/AnnouncementManager';
-import { MessagesView } from './messages/MessagesView';
-import { ApprovalsView } from './approvals/ApprovalsView';
-import { ReadAloudView } from './readAloud/ReadAloudView';
-import { RequestsView } from './requests/RequestsView';
 import { usePendingActions } from './hooks/usePendingActions';
 import { pendingCount } from './pendingActions';
-import { SignupsView } from './signups/SignupsView';
-import { CheckinView } from './checkin/CheckinView';
-import { JuriesView } from './juries/JuriesView';
-import { GradebookView } from './grades/GradebookView';
 import { useParentMessages } from './hooks/useParentMessages';
 import { useCopyRequests, requestMineFilter } from './hooks/useCopyRequests';
 import { usePlannedAbsences } from './hooks/usePlannedAbsences';
 import { absenceAwaiting } from './absenceDecision';
-import { RepertoireManager } from './repertoire/RepertoireManager';
-import { DocumentsView } from './documents/DocumentsView';
 import { TodayView } from './today/TodayView';
-import { LessonsView } from './lessons/LessonsView';
-import { MyLessonsView } from './teacher/MyLessonsView';
-import { EnsembleHubView } from './ensembles/EnsembleHubView';
-import { EnsemblesView } from './ensembles/EnsemblesView';
-import { ClassesView } from './ensembles/ClassesView';
-import { CollegeView } from './ensembles/CollegeView';
 import { useEnsembles } from './hooks/useEnsembles';
 import {
   highSchoolEnsembles, highSchoolClasses,
@@ -122,9 +91,48 @@ const OfficeAlertsButton = __ORG_PERSONNEL__ ? lazy(() => import('./office/Offic
 const HistoryView = __ORG_PERSONNEL__ ? lazy(() => import('./history/HistoryView')) : null;
 const MenuDot = __ORG_PERSONNEL__ ? lazy(() => import('./member/MenuDot')) : null;
 // A page whose file is still on its way. The page melt holds for this class (hub2Dissolve.ts).
-const LOADING = __ORG_PERSONNEL__ ? <p className="dir-loading" role="status">Loading…</p> : null;
-// The office's big pages, fetched once the first screen is up, so that line is rarely seen.
-const AHEAD = __ORG_PERSONNEL__ ? () => Promise.allSettled([import('./personnel/PersonnelManager'), import('./personnel/RollScreens'), import('./office/OfficeView')]) : null;
+const LOADING = <p className="dir-loading" role="status">Loading…</p>;
+const SHELL_LOADING = <div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>;
+// Every screen but the first three (Today, Take Roll, the calendar) is a file of its own (#screens-apart), so opening the
+// Hub does not wait for it. They are fetched once the first screen is up, so that line is rarely seen; the service
+// worker keeps them all, so they open with no signal too.
+const AHEAD: (() => Promise<unknown>)[] = __ORG_PERSONNEL__
+  ? [() => import('./personnel/PersonnelManager'), () => import('./personnel/RollScreens'), () => import('./office/OfficeView')] : [];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- what React's own lazy() takes
+const apart = <C extends ComponentType<any>>(get: () => Promise<C>) => lazy(() => reloadOnce('nwsa.screenReload', get()).then(c => ({ default: c })));
+const screen: typeof apart = get => { AHEAD.push(get); return apart(get); };
+const QrKitView = screen(() => import('./qr/QrKitView').then(m => m.QrKitView));
+const DirectorsManager = screen(() => import('./directors/DirectorsManager').then(m => m.DirectorsManager));
+const AnnouncementManager = screen(() => import('./announcements/AnnouncementManager').then(m => m.AnnouncementManager));
+const MessagesView = screen(() => import('./messages/MessagesView').then(m => m.MessagesView));
+const SignupsView = screen(() => import('./signups/SignupsView').then(m => m.SignupsView));
+const RepertoireManager = screen(() => import('./repertoire/RepertoireManager').then(m => m.RepertoireManager));
+const DocumentsView = screen(() => import('./documents/DocumentsView').then(m => m.DocumentsView));
+const EnsembleHubView = screen(() => import('./ensembles/EnsembleHubView').then(m => m.EnsembleHubView));
+const EnsemblesView = screen(() => import('./ensembles/EnsemblesView').then(m => m.EnsemblesView));
+const TeacherApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./teacher/TeacherApp').then(m => m.TeacherApp));
+const AssistantApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./assistant/AssistantApp').then(m => m.AssistantApp));
+const ClassroomTeacherApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./classroom/ClassroomTeacherApp').then(m => m.ClassroomTeacherApp));
+const ChaperoneApp = __ORG_PERSONNEL__ ? null as never : apart(() => import('./chaperone/ChaperoneApp').then(m => m.ChaperoneApp));
+const PushAlertsPanel = __ORG_PERSONNEL__ ? null as never : screen(() => import('./components/PushAlertsPanel').then(m => m.PushAlertsPanel));
+const RosterView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./roster/RosterView').then(m => m.RosterView));
+const WhosOutView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./roster/WhosOutView').then(m => m.WhosOutView));
+const SetupView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./setup/SetupView').then(m => m.SetupView));
+const ScheduleChangeView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./schedule-changes/ScheduleChangeView').then(m => m.ScheduleChangeView));
+const ScheduleSwapView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./schedule/ScheduleSwapView').then(m => m.ScheduleSwapView));
+const RotationsView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./rotations/RotationsView').then(m => m.RotationsView));
+const NotesView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./notes/NotesView').then(m => m.NotesView));
+const AssignmentsView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./assignments/AssignmentsView').then(m => m.AssignmentsView));
+const ApprovalsView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./approvals/ApprovalsView').then(m => m.ApprovalsView));
+const ReadAloudView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./readAloud/ReadAloudView').then(m => m.ReadAloudView));
+const RequestsView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./requests/RequestsView').then(m => m.RequestsView));
+const CheckinView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./checkin/CheckinView').then(m => m.CheckinView));
+const JuriesView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./juries/JuriesView').then(m => m.JuriesView));
+const GradebookView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./grades/GradebookView').then(m => m.GradebookView));
+const LessonsView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./lessons/LessonsView').then(m => m.LessonsView));
+const MyLessonsView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./teacher/MyLessonsView').then(m => m.MyLessonsView));
+const ClassesView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./ensembles/ClassesView').then(m => m.ClassesView));
+const CollegeView = __ORG_PERSONNEL__ ? null as never : screen(() => import('./ensembles/CollegeView').then(m => m.CollegeView));
 
 /**
  * Navigation groups shared by the desktop rail and the phone menu (redesign
@@ -285,17 +293,17 @@ const VALID_TABS: readonly DirTab[] = __ORG_PERSONNEL__ ? ADULT_TABS : [
   'messages', 'requests', 'signups', 'juries', 'concerts', 'concertCheckin', 'gradebook', 'approvals', 'directors', 'setup',
   // The roster URL segment follows the org kind too (#personnel), so a
   // school build has no /director/personnel route and an adult build no
-  // /director/roster \u2014 an off-org deep link falls back to Today.
+  // /director/roster: an off-org deep link falls back to Today.
   'roster',
 ];
 
 /**
  * One- or two-sentence "here's what this screen is for" line under each
- * section's header (#ux \u2014 directors asked for a short pointer to get going).
+ * section's header (#ux: directors asked for a short pointer to get going).
  * Rendered centrally so every tab gets one without touching each view.
  */
 const TAB_HINTS: Partial<Record<DirTab, string>> = {
-  today:           'Your day at a glance \u2014 everything happening today, with one-tap roll for each rehearsal.',
+  today:           'Your day at a glance: everything happening today, with one-tap roll for each rehearsal.',
   roll:            'Pick an ensemble, then mark who\u2019s here. Tap a student to cycle Present, Absent, and Tardy.',
   schedule:        'The full calendar of rehearsals, concerts, and events. Tap a day to see or add its events.',
   whosOut:         'Every absence and pull-out in one place. Switch Day and Month to spot patterns.',
@@ -303,29 +311,29 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     roll:    'Pick a call, then mark only who is late, absent or excused. Everyone else counts as here.',
     whosOut: 'Every late, absent and excused mark at a call. Switch Day and Month to spot patterns.',
   } : {}),
-  scheduleSwap:    'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Families see a red banner automatically.',
-  scheduleChanges: 'One student somewhere different \u2014 with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted. Start from the student, or from a day.',
-  rotations:       'Every standing weekly rotation in one place \u2014 who rehearses where on which weekdays. Rehearsals only: on a concert day they play with whichever ensemble is on stage.',
-  ensembles:       'Create ensembles, add students to their rosters, and open any ensemble\u2019s hub \u2014 schedule, roll, repertoire, and documents.',
-  classes:         'Theory, history, vocal lit, and master classes \u2014 each with its own roster, roll, assignments, announcements, and documents.',
-  college:         'College ensembles and dual-enrollment classes \u2014 kept separate from the high-school lists. Shared groups like Symphony stay under Ensembles.',
+  scheduleSwap:    'Whole-ensemble changes for a day: swap blocks, combine into one room, change time or room, or cancel. Families see a red banner automatically.',
+  scheduleChanges: 'One student somewhere different: with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted. Start from the student, or from a day.',
+  rotations:       'Every standing weekly rotation in one place: who rehearses where on which weekdays. Rehearsals only: on a concert day they play with whichever ensemble is on stage.',
+  ensembles:       'Create ensembles, add students to their rosters, and open any ensemble\u2019s hub: schedule, roll, repertoire, and documents.',
+  classes:         'Theory, history, vocal lit, and master classes, each with its own roster, roll, assignments, announcements, and documents.',
+  college:         'College ensembles and dual-enrollment classes, kept separate from the high-school lists. Shared groups like Symphony stay under Ensembles.',
   roster:          'Every student in the program. Tap a student to edit their info or which ensembles they\u2019re in.',
   lessons:         'Private lessons teachers have logged. Download CSV for the Dean\u2019s record (pay tracking later).',
-  myLessons:       'Your own private-lesson students — schedule sessions, grade each one, and adjust who is assigned to you.',
+  myLessons:       'Your own private-lesson students: schedule sessions, grade each one, and adjust who is assigned to you.',
   notes:           'Private progress notes per student. Only directors ever see these.',
-  concerts:        'Every concert on the calendar — what’s coming up first, then everything earlier under “Earlier”. Tap one to fix its date, time, place, who is playing, and the program — the pieces and the order they go in.',
-  requests:        'What students have asked you for \u2014 a rehearsal off, or a copy of their part. Opens on your own groups. Approving an absence marks it excused on the roll; declining needs a note, and the student is emailed your answer.',
+  concerts:        'Every concert on the calendar, what’s coming up first, then everything earlier under “Earlier”. Tap one to fix its date, time, place, who is playing, and the program: the pieces and the order they go in.',
+  requests:        'What students have asked you for: a rehearsal off, or a copy of their part. Opens on your own groups. Approving an absence marks it excused on the roll; declining needs a note, and the student is emailed your answer.',
   repertoire:      'What each ensemble is playing, by ensemble or by concert. This feeds the printed program.',
   documents:       'Handbooks, forms, and files for families. Anything you post here shows on the public site.',
   assignments:     'Post practice assignments and exams. Students see them on the public site.',
-  announcements:   'Post news for families \u2014 school-wide or per ensemble. Urgent posts show as a red banner.',
-  readAloud:       'What your Student Assistants read out at rehearsal \u2014 recent announcements for each ensemble and for everyone in music fill in on their own. Add your own points here; an assistant\u2019s point waits for you under Approvals.',
+  announcements:   'Post news for families, school-wide or per ensemble. Urgent posts show as a red banner.',
+  readAloud:       'What your Student Assistants read out at rehearsal. Recent announcements for each ensemble and for everyone in music fill in on their own. Add your own points here; an assistant\u2019s point waits for you under Approvals.',
   messages:        'Messages families send through the public Contact Us form. Reply opens your own email app.',
-  signups:         'Sign-ups, permission slips, registrations \u2014 anything students or families fill out. They pick their name (or type it, on a form open to anyone with the link), answer your questions, and sign. You see who has and hasn\u2019t, and get a spreadsheet and the signed forms.',
-  juries:          'End-of-semester juries. Add one as soon as you know it\u2019s happening \u2014 a name is enough \u2014 and fill in the date, room, panel, and running order as each gets decided.',
+  signups:         'Sign-ups, permission slips, registrations: anything students or families fill out. They pick their name (or type it, on a form open to anyone with the link), answer your questions, and sign. You see who has and hasn\u2019t, and get a spreadsheet and the signed forms.',
+  juries:          'End-of-semester juries. Add one as soon as you know it\u2019s happening (a name is enough) and fill in the date, room, panel, and running order as each gets decided.',
   gradebook:       'Every grade in the Hub, one spreadsheet per class. High school tables build the district email; college tables copy into a spreadsheet for MDC.',
-  approvals:       'Everything a Student Assistant has submitted, waiting on you. Nothing they send reaches families until you approve it here \u2014 taking roll is the exception and still lands right away.',
-  directors:       'Who can sign in and at what level. Tap the pencil to edit roles and assignments \u2014 ensembles, class sections, or applied-lesson students.',
+  approvals:       'Everything a Student Assistant has submitted, waiting on you. Nothing they send reaches families until you approve it here. Taking roll is the exception and still lands right away.',
+  directors:       'Who can sign in and at what level. Tap the pencil to edit roles and assignments: ensembles, class sections, or applied-lesson students.',
   // Spread-conditional so the string ships only in personnel-org bundles.
   ...(__ORG_PERSONNEL__ ? {
     personnel: 'Everyone the orchestra hires: players, conductors and staff. Open a person to see their contact details and contracts.',
@@ -436,18 +444,11 @@ function pickShell(me: CurrentDirector | null): 'staff' | 'teacher' | 'classroom
   return 'staff';
 }
 
-/** What only AISO's office does (a school build has none of it): fetches its big pages ahead, forgets DirNavOpts.create
- *  once the page it was for is up, and on Back or Forward returns to the place on the page that was left. */
-function useOfficeShell(tab: DirTab, office: boolean, setStarting: (tab: null) => void) {
+/** AISO only: forgets DirNavOpts.create once the page it was for is up. */
+function useSaidOnce(setStarting: (tab: null) => void) {
   const { key } = useLocation();
   // Said once: the address has moved on, so the form is open.
   useEffect(() => setStarting(null), [key, setStarting]);
-  useEffect(() => {
-    if (!office) return;
-    const t = setTimeout(AHEAD!, 2000);
-    return () => clearTimeout(t);
-  }, [office]);
-  useKeepPlace(tab);
 }
 
 export default function DirectorApp() {
@@ -580,15 +581,14 @@ export default function DirectorApp() {
     if (opts?.closing) p.set('closing', '1');
     if (__ORG_PERSONNEL__) starting![1](opts?.create ? t : null);
     const qs = p.toString();
-    const over = __ORG_PERSONNEL__ && !!window.history.state?.__nwsaOverlay; // something is open on this page, with Back's entry (overlayBack.ts)
+    const over = !!window.history.state?.__nwsaOverlay; // something is open on this page, with Back's entry (overlayBack.ts)
     // The page it is on already: close what is open on it, as Back does.
-    if (__ORG_PERSONNEL__ && over && t === tab && (!qs || `?${qs}` === location.search)) window.history.back();
-    // A page form with typed words asks first, as its own Back does.
-    else if (__ORG_PERSONNEL__ && document.querySelector('.dir-content [data-typed]') && !window.confirm('Discard changes?')) { /* stays */ }
-    else {
+    if (over && t === tab && (!qs || `?${qs}` === location.search)) window.history.back();
+    // A form with typed words asks first, as its own Back does.
+    else if (mayLeave()) {
       // The new page takes the open one's entry, so nothing pops it and Back has no dead step (leaveOverlays).
-      if (__ORG_PERSONNEL__) leaveOverlays();
-      navigate(`/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`, ...(__ORG_PERSONNEL__ ? [{ replace: over }] : []));
+      leaveOverlays();
+      navigate(`/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`, { replace: over });
     }
     setMenuOpen(false);
   }
@@ -655,7 +655,8 @@ export default function DirectorApp() {
   // each one closes (#one-nav). School builds; AISO's rows are written below.
   const menu = {
     top: NAV_TOP, folds: shellNavGroups, groups: groupAccordions, tab, ensembleId: intent.ensembleId,
-    count: navCount, hint: (id: DirTab) => TAB_HINTS[id], owner: isOwner, go, visit: (path: string) => navigate(path),
+    count: navCount, hint: (id: DirTab) => TAB_HINTS[id], owner: isOwner, go,
+    visit: (path: string) => { if (mayLeave()) navigate(path, { replace: leaveOverlays() }); },
   };
 
   // Auto-open the accordion that owns the current tab (lists default closed).
@@ -682,8 +683,15 @@ export default function DirectorApp() {
   // there is only ever one `.dir-content` in the document.
   useLayoutEffect(() => { document.querySelector('.dir-content')?.scrollTo({ top: 0 }); }, [tab]);
   // After that reset, on purpose: effects run in order, so Back's place wins over the top.
+  useKeepPlace(tab);
   // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
-  if (__ORG_PERSONNEL__) useOfficeShell(tab, !!me && shell === 'staff', starting![1]);
+  if (__ORG_PERSONNEL__) useSaidOnce(starting![1]);
+  const office = !!me && shell === 'staff';
+  useEffect(() => {
+    if (!office) return;
+    const t = setTimeout(() => AHEAD.forEach(get => void get().catch(() => {})), 2000);
+    return () => clearTimeout(t);
+  }, [office]);
 
   const hubEnsemble = ensembles.find(e => e.id === intent.ensembleId);
   const title = tab === 'ensembleHub' && hubEnsemble ? hubEnsemble.name : TAB_TITLES[tab];
@@ -697,17 +705,17 @@ export default function DirectorApp() {
       {/* The school's four levels: nobody can be given one on AISO (DirectorsManager.tsx offers none there), so its
           build leaves their shells out, and an entry written by hand gets one plain sentence instead. */}
       {(user, signOut) => !__ORG_PERSONNEL__ && shell === 'teacher' ? (
-        <TeacherApp user={user} signOut={signOut} alsoAssistant={!!me && hasDirectorRole(me, 'assistant')} />
+        <Suspense fallback={SHELL_LOADING}><TeacherApp user={user} signOut={signOut} alsoAssistant={!!me && hasDirectorRole(me, 'assistant')} /></Suspense>
       ) : !__ORG_PERSONNEL__ && shell === 'classroom' ? (
-        <ClassroomTeacherApp user={user} signOut={signOut} />
+        <Suspense fallback={SHELL_LOADING}><ClassroomTeacherApp user={user} signOut={signOut} /></Suspense>
       ) : !__ORG_PERSONNEL__ && shell === 'assistant' ? (
-        <AssistantApp user={user} signOut={signOut} />
+        <Suspense fallback={SHELL_LOADING}><AssistantApp user={user} signOut={signOut} /></Suspense>
       ) : !__ORG_PERSONNEL__ && shell === 'chaperone' ? (
-        <ChaperoneApp user={user} signOut={signOut} />
+        <Suspense fallback={SHELL_LOADING}><ChaperoneApp user={user} signOut={signOut} /></Suspense>
       ) : !__ORG_PERSONNEL__ && isOwner && asChaperone ? (
-        <ChaperoneApp user={user} signOut={signOut} onExit={() => setAsChaperone(false)} />
+        <Suspense fallback={SHELL_LOADING}><ChaperoneApp user={user} signOut={signOut} onExit={() => setAsChaperone(false)} /></Suspense>
       ) : __ORG_PERSONNEL__ && MemberApp && shell === 'member' ? (
-        <Suspense fallback={<div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}><MemberApp user={user} signOut={signOut} /></Suspense>
+        <Suspense fallback={SHELL_LOADING}><MemberApp user={user} signOut={signOut} /></Suspense>
       ) : __ORG_PERSONNEL__ && shell !== 'staff' ? (
         <div className="dir-auth">
           <h1>Nothing to open here</h1>
@@ -725,7 +733,7 @@ export default function DirectorApp() {
           {__ORG_PERSONNEL__ ? <div className="dir-panel-banner no-print" role="note" onClick={onPanelTap} style={{ cursor: 'pointer' }}>
             <ScreenOpened name={title} />
             <span className="dir-panel-banner-dot" />
-            <span>{looksOnly(me) ? 'Office · View only' : panelName(me)}</span>
+            <span>{looksOnly(me) ? 'Office\u00a0· View only' : panelName(me)}</span>
             <span className="dir-panel-banner-sub">
               {looksOnly(me) ? '· Executive Director. Nothing here can be changed.' : '· editing area. Players see what you set here.'}
             </span>
@@ -844,6 +852,8 @@ export default function DirectorApp() {
             <StatusStrips />
             <ConcertDayBanner checkinNav={{ onClick: () => go('concertCheckin') }} />
             {TAB_HINTS[tab] && tab !== 'today' && tab !== 'myLessons' && <Tip>{TAB_HINTS[tab]}</Tip>}
+            {/* Keyed, so a tap shows the new page's own line at once and never holds the old page. */}
+            <Suspense key={tab} fallback={LOADING}>
             {tab === 'gradebook'       && !__ORG_PERSONNEL__ && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
             {tab === 'roll' && TakeRollPage && <Suspense fallback={LOADING}><TakeRollPage key={intentKey} initialEventId={intent.eventId} initialDate={intent.date} /></Suspense>}
@@ -922,13 +932,16 @@ export default function DirectorApp() {
             {__ORG_PERSONNEL__ && HistoryView && tab === 'history' ? <Suspense fallback={LOADING}><HistoryView /></Suspense> : tab === 'directors' && (
               <DirectorsManager currentEmail={user.email} currentRole={me?.role ?? 'director'} currentRoles={me?.roles} />
             )}
+            </Suspense>
           </main>
 
           <WriteTray />
           <NoteBurst cheer={logoCheer || panelCheer} />
 
+          <Suspense fallback={null}>
           {qrOpen && <QrKitView onClose={() => setQrOpen(false)} />}
           {!__ORG_PERSONNEL__ && pushOpen && <PushAlertsPanel onClose={() => setPushOpen(false)} />}
+          </Suspense>
 
           <DirectorSearch
             open={searchOpen}

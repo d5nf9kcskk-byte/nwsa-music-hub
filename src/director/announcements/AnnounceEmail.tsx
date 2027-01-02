@@ -134,7 +134,7 @@ export default function AnnounceEmail({ handle, everyone, at, postId, postAt }: 
               : (
                 <>
                   <strong>Reaches {n(reach.send)}</strong>
-                  {left !== null && <> · <strong>{left} of {DAILY_MAIL_CAP} left today</strong></>}.
+                  {left !== null && <>&nbsp;· <strong>{left} of {DAILY_MAIL_CAP} left today</strong></>}.
                   {reach.noAddress ? ` ${n(reach.noAddress)} with no email on file will not get it.` : ''}
                   {' '}Players get the title and text, with a link to this post. An email cannot be unsent.
                 </>

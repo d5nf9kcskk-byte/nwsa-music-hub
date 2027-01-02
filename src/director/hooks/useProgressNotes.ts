@@ -45,7 +45,7 @@ export function useProgressNotes(studentId?: string) {
     if (gone) {
       const { id: _id, ...data } = gone;
       void _id;
-      offerUndo('progressNotes', id, data, 'Deleted note — restore?');
+      offerUndo('progressNotes', id, data, 'Deleted note. Restore?');
     }
   }
 

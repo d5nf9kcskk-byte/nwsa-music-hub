@@ -24,7 +24,7 @@ export function SeasonPage() {
   const [filter, setFilter] = useState('');
   const pageRef = useRef<HTMLDivElement>(null);
   function handlePrint() {
-    if (pageRef.current) printViaPopup(`${ORG.brandName} — Season`, pageRef.current.outerHTML);
+    if (pageRef.current) printViaPopup(`${ORG.brandName}: Season`, pageRef.current.outerHTML);
     else window.print();
   }
 

@@ -241,7 +241,7 @@ export function PublicSchedule() {
 
       <div className="pub-ens-hero">
         <h1 className="pub-h1" onClick={onNameTap} style={{ cursor: 'pointer' }}>{student.name}</h1>
-        <div className="pub-muted">{[student.instrument, student.grade].filter(Boolean).join(' · ')}</div>
+        <div className="pub-muted">{[student.instrument, student.grade].filter(Boolean).join('\u00a0· ')}</div>
         <Link to="/lookup" className="pub-muted" style={{ display: 'inline-block', marginTop: 4, fontWeight: 700 }}>
           {t('sched.notYou')}
         </Link>
@@ -294,7 +294,7 @@ export function PublicSchedule() {
       ))}
 
       <h2 className="pub-section-title">
-        {t('cal.today')} · {fmtDayHeader(today)}
+        {t('cal.today')}&nbsp;· {fmtDayHeader(today)}
       </h2>
       {/* A lesson counts as something scheduled today — the empty state has to
           know about it, or a student with a lesson and no rehearsal is told
@@ -330,7 +330,7 @@ export function PublicSchedule() {
             labels={publicMoreLabels()}
             renderItem={c => (
               <Link key={c.key} to={c.to} className="pub-alert-row">
-                <span><strong>{c.name}</strong> · {c.when} · {c.what}</span>
+                <span><strong>{c.name}</strong>&nbsp;· {c.when}&nbsp;· {c.what}</span>
                 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             )}

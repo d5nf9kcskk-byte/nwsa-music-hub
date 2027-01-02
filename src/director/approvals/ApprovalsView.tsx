@@ -37,7 +37,7 @@ function fieldRows(a: PendingAction): { key: string; value: string }[] {
   return Object.entries(data).map(([key, v]) => ({
     key,
     value:
-      v === undefined ? '— cleared —'
+      v === undefined ? '(cleared)'
       : typeof v === 'string' ? v
         : Array.isArray(v) ? `${v.length} item${v.length === 1 ? '' : 's'}`
           : typeof v === 'object' && v !== null ? JSON.stringify(v)
@@ -139,7 +139,7 @@ export function ApprovalsView() {
         <article key={a.id} className="dir-approval waiting">
           <button className="dir-approval-head" onClick={() => setOpenId(id => (id === a.id ? null : a.id))} aria-expanded={openId === a.id}>
             <Clock size={17} />
-            <span className="dir-approval-kind">{COLLECTION_LABEL[a.collection]} · {OP_VERB[a.op]}</span>
+            <span className="dir-approval-kind">{COLLECTION_LABEL[a.collection]}&nbsp;· {OP_VERB[a.op]}</span>
             <span className="dir-approval-label">{a.label}</span>
             <span className="dir-approval-who">{a.byName}</span>
             <span className="dir-approval-when">{fmtWhen(a.submittedAt)}</span>
@@ -183,7 +183,7 @@ export function ApprovalsView() {
             <span className="dir-approval-who">{a.byName}</span>
             <span className="dir-approval-when">
               {a.status === 'approved' ? 'Approved' : a.status === 'withdrawn' ? 'Taken back' : 'Declined'}
-              {a.decidedAt ? ` · ${fmtWhen(a.decidedAt)}` : ''}
+              {a.decidedAt ? `\u00a0· ${fmtWhen(a.decidedAt)}` : ''}
             </span>
           </div>
           {a.applyError && (

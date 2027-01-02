@@ -105,7 +105,7 @@ export function RosterEmailBar({ selected, contacts, ensembles, onClear }: {
           <strong>{selected.length} selected</strong>
           <span className="dir-roster-mailbar-count">
             {addresses.length} address{addresses.length === 1 ? '' : 'es'}
-            {numbers.length > 0 && ` · ${numbers.length} number${numbers.length === 1 ? '' : 's'}`}
+            {numbers.length > 0 && `\u00a0· ${numbers.length} number${numbers.length === 1 ? '' : 's'}`}
           </span>
           <button className="dir-roster-mailbar-clear" onClick={onClear} aria-label="Clear selection">
             <X size={15} /> Clear
@@ -173,7 +173,7 @@ export function RosterEmailBar({ selected, contacts, ensembles, onClear }: {
 
       {batches.length > 1 && (
         <p className="dir-roster-mailbar-note">
-          That is too many addresses for one mail window — phones and school laptops
+          That is too many addresses for one mail window: phones and school laptops
           quietly cut the list off partway. Open each one and send it. Everyone is
           still hidden from everyone else (blind copy).
         </p>
@@ -181,7 +181,7 @@ export function RosterEmailBar({ selected, contacts, ensembles, onClear }: {
 
       {allAdults && (
         <p className="dir-roster-mailbar-note">
-          Everyone selected is an adult student, so this reaches them directly — there are no
+          Everyone selected is an adult student, so this reaches them directly: there are no
           parents or guardians on their records, and the choice above changes nothing.
         </p>
       )}

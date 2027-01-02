@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { inkOn } from '../../shared/color';
 import { NotesText } from '../../public/components/NotesText';
 import { Pencil, Phone, Mail, Users, Calendar, FileText, ClipboardCheck, ExternalLink, Archive, RotateCcw, UserCheck } from 'lucide-react';
 import { useConcertExcusals } from '../hooks/useConcertExcusals';
@@ -89,7 +90,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
             <div className="dir-drawer-title">{student.name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
               {[student.instrument, student.section, student.grade, student.status !== 'Active' ? student.status : null]
-                .filter(Boolean).join(' · ')}
+                .filter(Boolean).join('\u00a0· ')}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
@@ -120,7 +121,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
               <div className="dir-detail-section-title"><Users size={13} /> Ensembles</div>
               <div className="dir-detail-tags">
                 {homeEnsembles.map(e => (
-                  <span key={e.id} className="dir-detail-ens-tag" style={{ background: ensembleColor(e) }}>
+                  <span key={e.id} className="dir-detail-ens-tag" style={{ background: ensembleColor(e), color: inkOn(ensembleColor(e)).color }}>
                     {e.name}
                   </span>
                 ))}
@@ -172,7 +173,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
                     <div key={i} className="dir-detail-guardian">
                       <div className="dir-detail-guardian-name">
                         <Users size={13} />
-                        <span>{g.name || 'Parent / Guardian'}{g.relation ? ` · ${g.relation}` : ''}</span>
+                        <span>{g.name || 'Parent / Guardian'}{g.relation ? `\u00a0· ${g.relation}` : ''}</span>
                       </div>
                       {g.email && (
                         <a href={`mailto:${g.email}`} className="dir-detail-contact-row">
@@ -233,7 +234,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
                       ) : (
                         ensembles.find(e => e.id === r.ensembleId)?.name ?? ''
                       )}
-                      {r.reason ? (ensembles.find(e => e.id === r.ensembleId) ? ` · ${r.reason}` : r.reason) : ''}
+                      {r.reason ? (ensembles.find(e => e.id === r.ensembleId) ? `\u00a0· ${r.reason}` : r.reason) : ''}
                     </span>
                   </div>
                 ))}

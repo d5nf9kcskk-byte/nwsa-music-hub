@@ -3,7 +3,7 @@ import { Music } from 'lucide-react';
 import { useEvents } from '../director/hooks/useEvents';
 import { useEnsembles } from '../director/hooks/useEnsembles';
 import { useRepertoire } from '../director/hooks/useRepertoire';
-import { formatTime, todayStr, ensembleDisplayName } from '../director/utils';
+import { formatTime, keepTimes, todayStr, ensembleDisplayName } from '../director/utils';
 import { concertsToday, concertOver, repertoireLine, showCheckinLink } from './concertToday';
 import { tIn, useLang } from './i18n';
 import { orgClock } from './memberView';
@@ -62,8 +62,8 @@ export function ConcertDayBanner({ checkinNav, localized = false }: ConcertDayBa
           <details key={event.id} className="concert-day-banner-item">
             <summary>
               {__ORG_PERSONNEL__ ? <><Music size={15} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> </> : '🎵 '}{say('cday.tonight', { label })}
-              {time ? (__ORG_PERSONNEL__ ? `, ${event.callTime ? 'call' : 'starts'} ${formatTime(time)}` : `, ${formatTime(time)}`) : ''}
-              {event.location ? ` · ${event.location}` : ''}
+              {time ? (__ORG_PERSONNEL__ ? `, ${event.callTime ? 'call' : 'starts'} ${keepTimes(formatTime(time))}` : `, ${keepTimes(formatTime(time))}`) : ''}
+              {event.location ? `\u00a0· ${event.location}` : ''}
             </summary>
             <div className="concert-day-banner-detail">
               {names.length > 0 && <div>{say('cday.performing', { names: names.join(', ') })}</div>}

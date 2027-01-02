@@ -31,6 +31,7 @@ import { ORG } from '../../org';
 import { looksOnly, scopedLoginRole } from '../scopedRoles';
 import { HomeScreenHint } from './HomeScreenHint';
 import { EmailText } from '../../shared/EmailText';
+import { mayLeave } from '../../shared/overlayBack';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
 // folds, an ORG read does not.
@@ -222,7 +223,7 @@ export function AuthGate({ children }: Props) {
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
       setSignInError(__ORG_PERSONNEL__
         ? 'Sign-in did not finish. Check your connection and try again.'
-        : 'Sign-in didn’t complete — check your connection and try again.');
+        : 'Sign-in didn’t complete. Check your connection and try again.');
     });
   }, []);
 
@@ -626,8 +627,8 @@ export function AuthGate({ children }: Props) {
           ? 'Your browser blocked the Google window. Allow pop-ups for this site and try again.'
           : 'Sign-in did not finish. Check your connection and try again.')
         : code === 'auth/popup-blocked'
-          ? 'Your browser blocked the sign-in popup — allow popups for this site and try again.'
-          : 'Sign-in didn’t complete — check your connection and try again.',
+          ? 'Your browser blocked the sign-in popup: allow popups for this site and try again.'
+          : 'Sign-in didn’t complete. Check your connection and try again.',
       );
     } finally {
       recording.current = false;
@@ -647,7 +648,7 @@ export function AuthGate({ children }: Props) {
   // that copy. The finally still hard-reloads: the db handle is dead after
   // terminate(), and a fresh boot lands on the sign-in gate.
   async function handleSignOut() {
-    if (!auth) return;
+    if (!auth || !mayLeave()) return;
     // Their own recordings are on this device and nowhere else (#reader-takes): said first, and deleted only once the session has ended.
     let forgetTakes: (() => Promise<boolean>) | null = null, takesLeft = '';
     if (__ORG_PERSONNEL__ && auth.currentUser) {
@@ -675,7 +676,7 @@ export function AuthGate({ children }: Props) {
       if (__ORG_PERSONNEL__ && flushed && !persisting && hasUnsent()) flushed = false;
       if (!flushed && !window.confirm(__ORG_PERSONNEL__
         ? 'Something you sent has not gone through yet. If you sign out now it will be lost. Sign out anyway?'
-        : 'Some changes (like roll marks) haven’t synced yet — signing out now will discard them. Sign out anyway?',
+        : 'Some changes (like roll marks) haven’t synced yet; signing out now will discard them. Sign out anyway?',
       )) {
         return; // keep the session; queued writes sync when back online
       }
@@ -735,7 +736,7 @@ export function AuthGate({ children }: Props) {
     return (
       <div className="dir-auth">
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
-        <h1>{ORG.appName} — Directors</h1>
+        <h1>{ORG.appName}: Directors</h1>
         <p>Firebase setup required to get started.</p>
         <div className="dir-setup-box">
           <h3>One-time setup (~10 min)</h3>
@@ -860,13 +861,13 @@ export function AuthGate({ children }: Props) {
     return (
       <div className={PASSWORD_SIGN_IN ? 'dir-auth dir-auth-tall' : 'dir-auth'}>
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
-        <h1>{ORG.appName}{__ORG_PERSONNEL__ ? ' — Admins' : ' — Directors'}</h1>
+        <h1>{ORG.appName}{__ORG_PERSONNEL__ ? ': Admins' : ': Directors'}</h1>
         {/* What is behind the sign-in, per org kind: an adult orchestra's
             panel has no student roster, roll or progress notes. */}
         <p>
           {__ORG_PERSONNEL__
-            ? 'Personnel, schedule, library and announcements — all in one place.'
-            : 'Roster, attendance, rehearsals, and notes — all in one place.'}
+            ? 'Personnel, schedule, library and announcements all in one place.'
+            : 'Roster, attendance, rehearsals, and notes all in one place.'}
         </p>
         <button className="dir-google-btn" onClick={signIn}>
           <svg width="18" height="18" viewBox="0 0 18 18">

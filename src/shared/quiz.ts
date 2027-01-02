@@ -359,14 +359,14 @@ export function quizLineNotes(
     if (choice.length > 0) {
       const unkeyed = !key || choice.some(q => !(q.id in key));
       notes[QUIZ_AUTO_PREFIX + section.id] = unkeyed
-        ? 'Not scored yet — set the correct answers on the answer key below.'
+        ? 'Not scored yet. Set the correct answers on the answer key below.'
         // Through reviewAnswers, so this and the results sheet cannot disagree
         // about what somebody picked. A wrong line names the right answer too:
         // "✗ Excerpt 2: Hildegard" says they missed it and leaves the grader
         // to go and look up what it should have been.
         : reviewAnswers({ sections: [{ ...section, questions: choice }] }, key, answers)
           .map(r => `${r.verdict === 'right' ? '✓' : '✗'} ${r.prompt}: ${r.chose || '(blank)'}`
-            + (r.verdict === 'right' ? '' : ` — correct: ${r.correct}`))
+            + (r.verdict === 'right' ? '' : `; correct: ${r.correct}`))
           .join('\n');
     }
     for (const q of section.questions) {
@@ -486,9 +486,9 @@ export function quizResultsToCsv(
   for (const r of reviewAnswers(quiz, key, {})) {
     const label = `${r.id} · ${shortPrompt(r.prompt)}`;
     if (r.kind === 'choice') {
-      header.push(r.correct ? `${label} — chose (key: ${r.correct})` : `${label} — chose (no key)`, `${r.id} correct?`);
+      header.push(r.correct ? `${label}: chose (key: ${r.correct})` : `${label}: chose (no key)`, `${r.id} correct?`);
     } else {
-      header.push(`${label} — written`);
+      header.push(`${label}, written`);
     }
   }
 

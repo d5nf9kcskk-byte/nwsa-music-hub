@@ -67,9 +67,19 @@ const kept = fields.filter(f => f !== 'create');
 
 // The menu and an open page (Jan 2027, #hub-check): a page opened over a screen holds one history entry, and a plain
 // navigate() from the menu was undone by it, so the menu seemed dead. Typed words are asked about first.
-assert(/else \{\s*(\/\/[^\n]*\s*)?if \(__ORG_PERSONNEL__\) leaveOverlays\(\);\s*navigate\(/.test(go) && go.includes('[{ replace: over }]')
-  && go.indexOf("'.dir-content [data-typed]'") > 0 && go.indexOf("'.dir-content [data-typed]'") < go.indexOf('leaveOverlays()'),
+assert(/else if \(mayLeave\(\)\) \{[\s\S]*leaveOverlays\(\);\s*navigate\(/.test(go) && go.includes('{ replace: over }') && !go.includes('__ORG_PERSONNEL__ && over')
+  && read('../src/shared/overlayBack.ts').includes("!document.querySelector('[data-typed]') || window.confirm(")
+  && shell.includes('if (mayLeave()) navigate(path, { replace: leaveOverlays() });'),
   'go() must leave an open page through leaveOverlays() with replace, and ask about typed words before it.');
+
+// A screen is a file of its own, fetched when it is opened (#screens-apart). One plain import puts it back in the first load.
+const plain = [...shell.matchAll(/^import \{([^}]*)\} from '\.\/[^']*';/gm)].flatMap(m => m[1].match(/\b\w+(View|Manager|App|Kit)\b/g) ?? []);
+assert(plain.sort().join() === 'ScheduleView,TodayView',
+  `only Today, the calendar and Take Roll (AttendanceTab) load with the director's shell; these are plain imports: ${plain}`);
+assert(shell.includes("lazy(() => reloadOnce('nwsa.screenReload', get())") && read('../src/main.tsx').includes("reloadOnce('nwsa.chunkReload', import("),
+  'a screen whose file is gone after a deploy loads the page again once, under a mark of its own: one mark for both would reload for ever');
+// What both sites share loads on both, and before AISO's own sheet.
+assert(/^import '\.\/shared\/bothSites\.css';$/m.test(read('../src/main.tsx')), 'main.tsx loads bothSites.css on every build');
 
 for (const f of kept) {
   assert(

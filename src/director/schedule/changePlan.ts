@@ -323,7 +323,7 @@ export function planDayChange(
       if (!a || !b) break;
       // Same writes and wording as the hand-picked swap has always made.
       const noteFor = (from: CalendarEvent, to: CalendarEvent) =>
-        `Block swap — now ${formatTimeRange(to.startTime, to.endTime)}${to.location && to.location !== from.location ? ` in ${to.location}` : ''}`;
+        `Block swap: now ${formatTimeRange(to.startTime, to.endTime)}${to.location && to.location !== from.location ? ` in ${to.location}` : ''}`;
       writes.push({ op: 'update', id: a.id, data: { startTime: b.startTime, endTime: b.endTime, location: b.location, changeNote: noteFor(a, b), ...captureOriginal(a) } });
       writes.push({ op: 'update', id: b.id, data: { startTime: a.startTime, endTime: a.endTime, location: a.location, changeNote: noteFor(b, a), ...captureOriginal(b) } });
       bannerText = `Block swap ${when}: ${label(a)} now ${formatTime(b.startTime)}, ${label(b)} now ${formatTime(a.startTime)}`;
@@ -344,7 +344,7 @@ export function planDayChange(
         op: 'update', id: host.id, data: {
           ensembleIds: [...new Set(all.flatMap(e => e.ensembleIds))],
           sharedBlock: true, startTime, endTime, location,
-          changeNote: `Combined rehearsal — ${group}${bits ? `, ${bits}` : ''}`,
+          changeNote: `Combined rehearsal: ${group}${bits ? `, ${bits}` : ''}`,
           changeFrom: combineSnapshot(host, absorbed),
         },
       });
@@ -373,7 +373,7 @@ export function planDayChange(
       writes.push({
         op: 'update', id: e.id, data: {
           startTime: action.startTime, endTime: action.endTime, location: action.location,
-          changeNote: bits.length > 0 ? `Changed — ${bits.join(', ')}` : 'Changed — back to the usual time',
+          changeNote: bits.length > 0 ? `Changed: ${bits.join(', ')}` : 'Changed: back to the usual time',
           ...captureOriginal(e),
         },
       });

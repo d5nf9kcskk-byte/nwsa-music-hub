@@ -9,7 +9,7 @@ import { useEnsembles } from '../director/hooks/useEnsembles';
 import { usePublicEvents } from './hooks/usePublicEvents';
 import { useSeatingCharts } from '../director/hooks/useSeatingCharts';
 import { useStudentsPublic } from './hooks/usePublicRoster';
-import { ensembleColor, ensembleDisplayName, findPartForInstrument, pieceEnsembleIds, formatTime, todayStr } from '../director/utils';
+import { ensembleColor, ensembleDisplayName, findPartForInstrument, pieceEnsembleIds, formatTime, keepTimes, todayStr } from '../director/utils';
 import { primaryStudent } from '../shared/identity';
 import { GradientHero } from './components/GradientHero';
 import { SeatingChartCard } from './components/SeatingChartCard';
@@ -96,7 +96,7 @@ export function PublicPiece() {
         <div className="pub-ghero-meta">
           {piece.composer}
           {piece.composerDates && ` (${piece.composerDates})`}
-          {piece.arranger && `${piece.composer ? ' · ' : ''}arr. ${piece.arranger}`}
+          {piece.arranger && `${piece.composer ? '\u00a0· ' : ''}arr. ${piece.arranger}`}
         </div>
         {soloistLine(piece) && (
           <div className="pub-ghero-meta">{soloistLine(piece)}</div>
@@ -122,7 +122,7 @@ export function PublicPiece() {
               <li key={e.id} className="pub-piece-event">
                 <Link to={`/event/${e.id}`} className="pub-piece-event-link">{e.title || tType(e.type)}</Link>
                 <span className="pub-piece-event-when">
-                  {' · '}{fmtShortDate(e.date)}{e.startTime ? `, ${formatTime(e.startTime)}` : ''}
+                  {'\u00a0· '}{fmtShortDate(e.date)}{e.startTime ? `, ${keepTimes(formatTime(e.startTime))}` : ''}
                 </span>
               </li>
             ))}
@@ -253,7 +253,7 @@ export function PublicPiece() {
           <SeatingChartCard
             chart={appliedChart}
             studentName={studentName}
-            subtitle={pieceCharts.length > 0 ? 'For this piece' : `Current seating${ensemble ? ` — ${ensembleDisplayName(ensemble)}` : ''}`}
+            subtitle={pieceCharts.length > 0 ? 'For this piece' : `Current seating${ensemble ? `: ${ensembleDisplayName(ensemble)}` : ''}`}
           />
         </>
       )}

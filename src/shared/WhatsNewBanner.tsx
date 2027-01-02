@@ -64,7 +64,7 @@ export function WhatsNewBanner({ audience }: { audience: WhatsNewAudience }) {
       </summary>
       {entries.map(e => (
         <div key={e.id} className="whats-new-item">
-          <div className="whats-new-item-date">{__ORG_PERSONNEL__ ? fmtPostedDate(e.date) : e.date}</div>
+          <div className="whats-new-item-date">{fmtPostedDate(e.date)}</div>
           <div className="whats-new-title">{e.title}</div>
           {e.bullets.length > 0 && (
             <ul className="whats-new-list">

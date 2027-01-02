@@ -112,7 +112,7 @@ export function useRepertoire() {
     } else await deleteDoc(doc(db, 'repertoire', id));
     if (gone) {
       const { id: _id, ...data } = gone;
-      offerUndo('repertoire', id, data, `Deleted \"${gone.title}\" — restore?`);
+      offerUndo('repertoire', id, data, `Deleted \"${gone.title}\". Restore?`);
     }
   }
 

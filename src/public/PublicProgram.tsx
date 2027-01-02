@@ -10,7 +10,7 @@ import { useRepertoire } from '../director/hooks/useRepertoire';
 import { useStudentsPublic, usePublicOverrides } from './hooks/usePublicRoster';
 import { useSeatingCharts } from '../director/hooks/useSeatingCharts';
 import { removedIds, resolveRoster } from '../director/rosterResolver';
-import { formatTimeRange, eventPieceDuration, eventPieceMovements, pieceEnsembleIds, ensembleDisplayName, buildSections } from '../director/utils';
+import { formatTimeRange, keepTimes, eventPieceDuration, eventPieceMovements, pieceEnsembleIds, ensembleDisplayName, buildSections } from '../director/utils';
 import { fmtFullDate } from '../shared/dates';
 import { printViaPopup } from '../shared/printPopup';
 import { concertChartFor, pieceChartsFor, seatsPlaying } from '../shared/concertRosters';
@@ -69,7 +69,7 @@ export function PublicProgram() {
 
   const sheetRef = useRef<HTMLDivElement>(null);
   function handlePrint() {
-    if (sheetRef.current) printViaPopup(`${ORG.brandName} — Program`, sheetRef.current.outerHTML);
+    if (sheetRef.current) printViaPopup(`${ORG.brandName}: Program`, sheetRef.current.outerHTML);
     else window.print();
   }
 
@@ -156,7 +156,7 @@ export function PublicProgram() {
         <div className="pub-program-piece-composer">
           {p.composer}
           {p.composerDates && <span className="pub-program-piece-dates"> ({p.composerDates})</span>}
-          {p.arranger && <span>{p.composer ? ' · ' : ''}arr. {p.arranger}</span>}
+          {p.arranger && <span>{p.composer ? '\u00a0· ' : ''}arr. {p.arranger}</span>}
         </div>
         {soloistLine(p) && (
           <div className="pub-program-soloist">{soloistLine(p)}</div>
@@ -166,7 +166,7 @@ export function PublicProgram() {
             {mvts.map((m, i) => (
               <li key={i}>
                 {m.title}
-                {m.duration ? <span className="pub-program-mvt-dur">{__ORG_PERSONNEL__ ? ' · ' : ' — '}{m.duration}′</span> : null}
+                {m.duration ? <span className="pub-program-mvt-dur">&nbsp;· {m.duration}′</span> : null}
               </li>
             ))}
           </ol>
@@ -194,7 +194,7 @@ export function PublicProgram() {
         <BackLink fallback="/calendar" label="Back" />
       </div>
       <h1 className="pub-program-title">{event.title || 'Concert'}</h1>
-      <div className="pub-program-when">{[fmtFullDate(event.date), formatTimeRange(event.startTime, event.endTime)].filter(Boolean).join(', ')}</div>
+      <div className="pub-program-when">{[fmtFullDate(event.date), keepTimes(formatTimeRange(event.startTime, event.endTime))].filter(Boolean).join(', ')}</div>
       {(event.location || event.venueAddress) && (
         <div className="pub-program-venue">{[event.location, event.venueAddress].filter(Boolean).join(', ')}</div>
       )}
@@ -246,7 +246,7 @@ export function PublicProgram() {
             </div>
             <div className="pub-program-when">
               {fmtFullDate(event.date)}
-              {formatTimeRange(event.startTime, event.endTime) ? <><br />{formatTimeRange(event.startTime, event.endTime)}</> : ''}
+              {formatTimeRange(event.startTime, event.endTime) ? <><br />{keepTimes(formatTimeRange(event.startTime, event.endTime))}</> : ''}
             </div>
             {(event.location || event.venueAddress) && (
               <div className="pub-program-venue">
@@ -292,7 +292,7 @@ export function PublicProgram() {
                     <div key={p.id} className="pub-program-note">
                       <div className="pub-program-note-title">
                         {p.title}
-                        {p.composer ? <span className="pub-program-note-by">{__ORG_PERSONNEL__ ? ' · ' : ' — '}{p.composer}</span> : ''}
+                        {p.composer ? <span className="pub-program-note-by">&nbsp;· {p.composer}</span> : ''}
                       </div>
                       <div className="pub-program-note-body"><NotesText text={p.programNotes!} /></div>
                     </div>

@@ -16,6 +16,7 @@ import {
 } from '../readAloudBoard';
 import type { AnnouncementLink } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { useBackCloses, useLeaveForm } from '../useLeaveForm';
 import { plainError } from '../../shared/plainError';
 
 /**
@@ -151,7 +152,7 @@ export function ReadAloudView({ allowedEnsembleIds }: { allowedEnsembleIds?: str
           <h2 className="dir-ra-group">{current.name}</h2>
           <div className="dir-ra-date">
             {formatDate(today, { weekday: 'long', month: 'long', day: 'numeric' })}
-            {entries.length > 0 && ` · ${left === 0 ? 'all said' : `${left} of ${entries.length} to say`}`}
+            {entries.length > 0 && `\u00a0· ${left === 0 ? 'all said' : `${left} of ${entries.length} to say`}`}
           </div>
         </div>
         <div className="dir-ra-tools no-print">
@@ -259,6 +260,9 @@ function AddPointForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const { typed, leave } = useLeaveForm({ title, body, everyone, ids, expiresOn, links });
+  useBackCloses(() => leave(onCancel));
+
   const ready = title.trim() && (everyone || ids.length > 0) && !saving;
 
   async function save() {
@@ -280,7 +284,7 @@ function AddPointForm({
   }
 
   return (
-    <div className="dir-ra-form">
+    <div className="dir-ra-form" data-typed={typed}>
       {picking && (
         <LazyLinkPicker
           onClose={() => setPicking(false)}
@@ -349,7 +353,7 @@ function AddPointForm({
       )}
       {error && <p className="dir-ra-error">{error}</p>}
       <div className="dir-ra-form-actions">
-        <button type="button" className="dir-btn dir-btn-ghost" onClick={onCancel}>Cancel</button>
+        <button type="button" className="dir-btn dir-btn-ghost" onClick={() => leave(onCancel)}>Cancel</button>
         <button type="button" className="dir-btn dir-btn-primary" disabled={!ready} onClick={() => void save()}>
           {proposing ? 'Send for approval' : 'Add to board'}
         </button>

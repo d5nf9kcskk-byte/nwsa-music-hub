@@ -54,7 +54,7 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
   const leave = () => askToClose(!!panelRef.current?.dataset.typed, onClose);
-  const panelRef = useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? leave : onClose, true, { closeOnBack: true });
+  const panelRef = useModalA11y<HTMLDivElement>(leave, true, { closeOnBack: true });
 
   // Stable folder for uploads so a file can be attached while still creating the
   // doc — the folder id is independent of the Firestore document id.
@@ -83,7 +83,7 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
           order: document?.order ?? 0,
         }),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Save timed out — check your connection')), 20_000)
+          setTimeout(() => reject(new Error('Save timed out. Check your connection')), 20_000)
         ),
       ]);
       onClose();
@@ -94,12 +94,12 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(__ORG_PERSONNEL__ ? leave : onClose)}>
-      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={document ? 'Edit Document' : 'New Document'} tabIndex={-1} ref={panelRef} {...(__ORG_PERSONNEL__ ? { onInput: (e: FormEvent<HTMLDivElement>) => { e.currentTarget.dataset.typed = '1'; } } : {})}>
+    <div className="dir-drawer-overlay" {...backdropClose(leave)}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={document ? 'Edit Document' : 'New Document'} tabIndex={-1} ref={panelRef} onInput={(e: FormEvent<HTMLDivElement>) => { e.currentTarget.dataset.typed = '1'; }}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{document ? 'Edit Document' : 'New Document'}</span>
-          <button className="dir-drawer-close" onClick={__ORG_PERSONNEL__ ? leave : onClose} {...(__ORG_PERSONNEL__ ? { 'aria-label': 'Close' } : {})}>×</button>
+          <button className="dir-drawer-close" onClick={leave} aria-label="Close">×</button>
         </div>
         <div className="dir-drawer-body">
           {document && <EditedByLine updatedAt={document.updatedAt} updatedBy={document.updatedBy} />}
@@ -141,16 +141,16 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
               value={ensembleIds}
               onChange={setEnsembleIds}
               label="Groups this document is for"
-              emptyLabel={__ORG_PERSONNEL__ ? 'Everyone' : 'Everyone — a General document'}
+              emptyLabel={__ORG_PERSONNEL__ ? 'Everyone' : 'Everyone: a General document'}
             />
             {!__ORG_PERSONNEL__ && ensembleIds.length === 0 && (
-              <div className="dir-field-hint">Tagged <strong>General</strong> — shown to everyone under General documents.</div>
+              <div className="dir-field-hint">Tagged <strong>General</strong>, shown to everyone under General documents.</div>
             )}
           </div>
 
           <div className="dir-field">
             <label className="dir-label">
-              Link <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'Google Drive or any web address' : 'Google Drive, district site, etc. — recommended'}</span>
+              Link <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'Google Drive or any web address' : 'Google Drive, district site, etc., recommended'}</span>
             </label>
             <LineBox
               className="dir-input"
@@ -182,7 +182,7 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
             <RichTextArea
               value={description}
               onChange={setDescription}
-              placeholder={__ORG_PERSONNEL__ ? 'Optional: what this is and who it is for' : "Optional — what this is, who it's for"}
+              placeholder="Optional: what this is and who it is for"
             />
           </div>
 
@@ -212,7 +212,7 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? leave : onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={leave}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !title.trim()}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -280,7 +280,7 @@ export function DocumentsView({
         <div className="dir-empty">
           <FileText size={40} />
           <h3>No documents yet</h3>
-          <p>{__ORG_PERSONNEL__ ? 'Tap New document to add a handbook, a form or another file for the orchestra.' : 'Tap + to upload a syllabus, handbook, form, or other resource — tag it with an ensemble, or leave it General for the whole program.'}</p>
+          <p>{__ORG_PERSONNEL__ ? 'Tap New document to add a handbook, a form or another file for the orchestra.' : 'Tap + to upload a syllabus, handbook, form, or other resource: tag it with an ensemble, or leave it General for the whole program.'}</p>
         </div>
       )}
 
@@ -328,10 +328,10 @@ export function DocumentsView({
               </span>
               )}
             </div>
-            <div className="dir-doc-title">{__ORG_PERSONNEL__ ? <button type="button" className="dir-open-title">{d.title}</button> : d.title}</div>
+            <div className="dir-doc-title"><button type="button" className="dir-open-title">{d.title}</button></div>
             {d.publishAt && d.publishAt > now && (
               <div className="dir-ann-scheduled">
-                <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled · posts{' '}
+                <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled&nbsp;· posts{' '}
                 {new Date(d.publishAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
               </div>
             )}

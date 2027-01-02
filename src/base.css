@@ -81,6 +81,9 @@ a.skip-main:focus { transform: none; }
 #main:focus { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
+  /* 0.01ms on one that names no transition was of EVERY property, so a change passed down one box a frame: a page half there
+     over the last one, and a growing text box measured while its width glided. */
+  *, *::before, *::after { transition-property: none; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 

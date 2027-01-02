@@ -12,7 +12,7 @@ import { useStudents } from '../hooks/useStudents';
 import { useAnnouncements, visibleAnnouncements, useMinuteTick } from '../hooks/useAnnouncements';
 import { useAssignments } from '../hooks/useAssignments';
 import { useDocuments } from '../hooks/useDocuments';
-import { todayStr, parseDate, formatTimeRange, ensembleColor, EVENT_TYPE_ICON, isClassGroup, isCollegeGroup, isPublished, isAssignmentOpen, byDueDateOpenFirst, assignmentEmoji, groupKindLabel, WEEKDAY_LABELS } from '../utils';
+import { todayStr, parseDate, formatTimeRange, keepTimes, ensembleColor, EVENT_TYPE_ICON, isClassGroup, isCollegeGroup, isPublished, isAssignmentOpen, byDueDateOpenFirst, assignmentEmoji, groupKindLabel, WEEKDAY_LABELS } from '../utils';
 import { staffForGroupPage } from '../groupStaff';
 import { groupScheduleAlerts, groupUrgentAnnouncements } from '../../shared/groupAlerts';
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
@@ -44,7 +44,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
   const [addingStudents, setAddingStudents] = useState(false);
 
   const mine = useMemo(
-    () => (__ORG_PERSONNEL__ ? events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now)) : events)
+    () => events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now))
       .filter(e => e.ensembleIds.includes(ensembleId) && e.status !== 'Cancelled' && e.date >= today)
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99')),
     [events, ensembleId, today],
@@ -112,8 +112,8 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
               (isClass || isCollegeGroup(ensemble)) ? ensemble.term : '',
               ensemble.defaultLocation,
               (ensemble.meetingDays ?? []).map(d => WEEKDAY_LABELS[d]).join(' '),
-              formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime),
-            ].filter(Boolean).join(' · ')}
+              keepTimes(formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime)),
+            ].filter(Boolean).join('\u00a0· ')}
           </div>
         </div>
         {!__ORG_PERSONNEL__ && (
@@ -139,8 +139,8 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
       {!__ORG_PERSONNEL__ && rosterCount === 0 && (
         <div className="dir-field-hint" style={{ padding: '0 16px' }}>
           {isClass
-            ? <>This class has no students yet — tap <strong>Add students</strong> above to build its roster.</>
-            : <>This ensemble has no students yet — tap <strong>Add students</strong> above to build its roster.</>}
+            ? <>This class has no students yet. Tap <strong>Add students</strong> above to build its roster.</>
+            : <>This ensemble has no students yet. Tap <strong>Add students</strong> above to build its roster.</>}
         </div>
       )}
 
@@ -176,7 +176,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                   {__ORG_PERSONNEL__
                     ? forSections(a) && <span className="dir-alert-scope">{forSections(a)}</span>
                     : <span className="dir-alert-scope">{a.ensembleId == null ? 'Everyone' : ensemble.name}</span>}
-                  {' '}{a.title}{a.body ? (__ORG_PERSONNEL__ ? ` · ${preview(a.body, 80)}` : ` — ${preview(a.body, 80)}`) : ''}
+                  {' '}{a.title}{a.body ? `\u00a0· ${preview(a.body, 80)}` : ''}
                 </button>
               )}
             />
@@ -189,7 +189,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                 <button
                   key={e.id}
                   type="button"
-                  className={__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'}
+                  className={e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'}
                   onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}
                 >
                   {__ORG_PERSONNEL__ ? null : <span className="dir-alert-scope">
@@ -197,8 +197,8 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                   </span>}
                   {' '}
                   {e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: {e.title || e.type}
-                  {' · '}{fmtDay(e.date)}
-                  {__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : e.changeNote ? ` — ${e.changeNote}` : ''}
+                  {'\u00a0· '}{fmtDay(e.date)}
+                  {noteAfterWord(e.changeNote)}
                 </button>
               )}
             />
@@ -216,12 +216,12 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                 onClick={() => onNavigate('schedule', { date: nextMeeting.date, eventId: nextMeeting.id })}
               >
                 <span className="dir-today-name">
-                  {fmtDay(nextMeeting.date)}{nextMeeting.date === today ? (__ORG_PERSONNEL__ ? ' · today' : ' — today') : ''}
+                  {fmtDay(nextMeeting.date)}{nextMeeting.date === today ? '\u00a0· today' : ''}
                   <ChevronRight size={15} className="dir-today-open-chev" />
                 </span>
               </button>
               <div className="dir-today-meta">
-                {nextMeeting.startTime && <span><Clock size={13} /> {formatTimeRange(nextMeeting.startTime, nextMeeting.endTime)}</span>}
+                {nextMeeting.startTime && <span><Clock size={13} /> {keepTimes(formatTimeRange(nextMeeting.startTime, nextMeeting.endTime))}</span>}
                 {nextMeeting.location && <span><MapPin size={13} /> {nextMeeting.location}</span>}
               </div>
               {nextMeeting.changeNote && <div className="dir-today-change">⚠ {nextMeeting.changeNote}</div>}
@@ -250,7 +250,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
               <span className="dir-today-icon">{__ORG_PERSONNEL__ ? <EventTypeIcon type={c.type} size={16} /> : EVENT_TYPE_ICON[c.type]}</span>
               <div className="dir-ens-info">
                 <div className="dir-ens-name">{c.title || c.type}</div>
-                <div className="dir-ens-sub">{fmtDay(c.date)}{c.startTime ? ` · ${formatTimeRange(c.startTime, c.endTime)}` : ''}{c.location ? ` · ${c.location}` : ''}</div>
+                <div className="dir-ens-sub">{fmtDay(c.date)}{c.startTime ? `\u00a0· ${keepTimes(formatTimeRange(c.startTime, c.endTime))}` : ''}{c.location ? `\u00a0· ${c.location}` : ''}</div>
               </div>
             </button>
           ))
@@ -265,7 +265,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
               <span className="dir-today-icon">{assignmentEmoji(a.type)}</span>
               <div className="dir-ens-info">
                 <div className="dir-ens-name">{a.title}</div>
-                <div className="dir-ens-sub">{a.type} · due {fmtDay(a.dueDate)}</div>
+                <div className="dir-ens-sub">{a.type}&nbsp;· due {fmtDay(a.dueDate)}</div>
               </div>
             </button>
           ))

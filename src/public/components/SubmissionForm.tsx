@@ -449,7 +449,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
   }
 
   return (
-    <div className="sf-root">
+    <div key="form" data-asks className="sf-root">
       <div className="sf-field">
         <label className="sf-label" htmlFor="sf-student">{t('vid.yourName')}</label>
         <Pick
@@ -461,7 +461,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
           <option value="">{t('vid.selectName')}</option>
           {eligible.map(s => (
             <option key={s.id} value={s.id}>
-              {s.preferredName || s.name} — {s.instrument}
+              {s.preferredName || s.name}, {s.instrument}
             </option>
           ))}
         </Pick>
@@ -503,8 +503,8 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
           {/* Watch the chosen file back before sending it. */}
           <video className="vr-playback" src={staged.previewUrl} controls playsInline />
           <div className="sf-staged-meta">
-            {staged.fileName} · {formatFileSize(staged.blob.size)}
-            {staged.durationSeconds > 0 && ` · ${formatClock(staged.durationSeconds)}`}
+            {staged.fileName}&nbsp;· {formatFileSize(staged.blob.size)}
+            {staged.durationSeconds > 0 && `\u00a0· ${formatClock(staged.durationSeconds)}`}
           </div>
           <button className="vr-reset-btn" onClick={clearStaged} disabled={uploading}>
             {staged.sourceFile ? t('vid.chooseAnother') : t('vid.recordAgain')}

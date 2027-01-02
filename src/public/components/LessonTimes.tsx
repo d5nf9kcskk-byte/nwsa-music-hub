@@ -44,7 +44,7 @@ function lessonTitle(lesson: PublicLesson, studentName?: string): string {
   const what = lesson.instrument
     ? t('sched.lessonWithInstrument', { instrument: lesson.instrument })
     : t('sched.lesson');
-  return studentName ? `${what} — ${studentName}` : what;
+  return studentName ? `${what}: ${studentName}` : what;
 }
 
 /** "Fri, Oct 3 · 2:00 PM – 2:45 PM" */
@@ -81,7 +81,7 @@ export function LessonTimes({ lessons, studentName }: {
                     cancelled lesson is the one a student must not show up
                     for, and strikethrough alone does not survive a screen
                     reader or a bright hallway. */}
-                {cancelled && <> — <strong>{t('card.cancelled')}</strong></>}
+                {cancelled && <>: <strong>{t('card.cancelled')}</strong></>}
               </span>
               <div className="pub-booked-time-when">
                 {whenLabel(l)}

@@ -48,7 +48,7 @@ export function RubricEditor({
     return (
       <div className="dir-field">
         <label className="dir-label">
-          Grading rubric <span className="dir-label-hint">off — this exam takes a plain score</span>
+          Grading rubric <span className="dir-label-hint">off: this exam takes a plain score</span>
         </label>
         <button type="button" className="dir-tool-btn" onClick={() => onChange(fallback.map(c => ({ ...c })))}>
           <Plus size={13} /> Add a rubric
@@ -112,7 +112,7 @@ export function RubricEditor({
         // A nudge, never a gate: a 60-point rubric grades perfectly well and
         // the grade sheet files the percent it works out to.
         <div className="dir-field-hint">
-          This adds up to {total}, not {RUBRIC_TARGET_TOTAL}. That still works — a grade is filed as the
+          This adds up to {total}, not {RUBRIC_TARGET_TOTAL}. That still works: a grade is filed as the
           percent of {total} the student earns.
         </div>
       ) : null}

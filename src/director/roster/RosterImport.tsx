@@ -10,6 +10,7 @@ import {
   type ColMap, type MergePlan,
 } from './rosterCsv';
 import { backdropClose } from '../../shared/backdropClose';
+import { useLeaveForm } from '../useLeaveForm';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { intoView } from '../../shared/plainError';
 
@@ -21,7 +22,6 @@ import { intoView } from '../../shared/plainError';
  * the primary guardian for back-compat.
  */
 export function RosterImport({ onClose }: { onClose: () => void }) {
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const { students, addStudent, updateStudent } = useStudents();
   const { contacts, saveContact } = useContacts();
   const { ensembles } = useEnsembles();
@@ -34,6 +34,8 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
   const [headers, setHeaders] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [status, setStatus] = useState<'idle' | 'writing' | 'done'>('idle');
+  const { typed, leave } = useLeaveForm({ text: status === 'done' ? '' : text });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
   const [progress, setProgress] = useState(0);
   const [report, setReport] = useState<{ added: number; updated: number; skipped: number } | null>(null);
 
@@ -115,18 +117,18 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
     .filter(Boolean);
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import roster">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title"><FileSpreadsheet size={16} style={{ verticalAlign: '-3px' }} /> Import roster <span className="dir-beta-tag">beta</span></span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
 
         <div className="dir-drawer-body">
           {status === 'done' && report ? (
             <div className="dir-gen-preview">
-              <div className="dir-gen-preview-count">Done ✓ — added {report.added}, updated {report.updated}{report.skipped ? `, left ${report.skipped} unchanged` : ''}.</div>
+              <div className="dir-gen-preview-count">Done ✓: added {report.added}, updated {report.updated}{report.skipped ? `, left ${report.skipped} unchanged` : ''}.</div>
             </div>
           ) : (
             <>
@@ -156,7 +158,7 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
                 <div className="dir-field">
                   <label className="dir-label">New students join</label>
                   <Pick className="dir-input" value={defaultEnsembleId} onChange={e => { setDefaultEnsembleId(e.target.value); setPlan(null); }}>
-                    <option value="">— no ensemble —</option>
+                    <option value=""> (no ensemble)</option>
                     {orderedEnsembles.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
                   </Pick>
                 </div>
@@ -167,15 +169,15 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
               {plan && (
                 <div ref={intoView} className="dir-gen-preview">
                   <div className="dir-gen-preview-count">
-                    Create {plan.creates.length} · Update {plan.updates.length} · Unchanged {plan.unchanged}
-                    {plan.ambiguous.length > 0 ? ` · ${plan.ambiguous.length} ambiguous (skipped)` : ''}
+                    Create {plan.creates.length}&nbsp;· Update {plan.updates.length}&nbsp;· Unchanged {plan.unchanged}
+                    {plan.ambiguous.length > 0 ? `\u00a0· ${plan.ambiguous.length} ambiguous (skipped)` : ''}
                   </div>
                   <div className="dir-gen-preview-dates">
                     {columnSummary.slice(0, 8).map((s, i) => <span key={i} className="dir-gen-preview-date">{s}</span>)}
                   </div>
-                  {plan.creates.slice(0, 4).map((r, i) => <div key={`c${i}`} className="dir-field-hint">＋ {r.name}{r.instrument ? ` · ${r.instrument}` : ''}{r.guardians.length ? ` · ${r.guardians.length} guardian(s)` : ''}</div>)}
-                  {plan.updates.slice(0, 4).map((u, i) => <div key={`u${i}`} className="dir-field-hint">✎ {u.student.name} — {u.changes.join(', ')}</div>)}
-                  {plan.ambiguous.length > 0 && <div className="dir-import-error" style={{ marginTop: 6 }}>Skipped {plan.ambiguous.length} row(s) whose name matches more than one student — fix those by hand.</div>}
+                  {plan.creates.slice(0, 4).map((r, i) => <div key={`c${i}`} className="dir-field-hint">＋ {r.name}{r.instrument ? `\u00a0· ${r.instrument}` : ''}{r.guardians.length ? `\u00a0· ${r.guardians.length} guardian(s)` : ''}</div>)}
+                  {plan.updates.slice(0, 4).map((u, i) => <div key={`u${i}`} className="dir-field-hint">✎ {u.student.name}: {u.changes.join(', ')}</div>)}
+                  {plan.ambiguous.length > 0 && <div className="dir-import-error" style={{ marginTop: 6 }}>Skipped {plan.ambiguous.length} row(s) whose name matches more than one student: fix those by hand.</div>}
                 </div>
               )}
             </>
@@ -184,7 +186,7 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
 
         {status !== 'done' && (
           <div className="dir-drawer-footer">
-            <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+            <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Cancel</button>
             {!plan ? (
               <button className="dir-btn dir-btn-primary" onClick={preview} disabled={!text.trim()}>Preview</button>
             ) : (
@@ -196,7 +198,7 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
         )}
         {status === 'done' && (
           <div className="dir-drawer-footer">
-            <button className="dir-btn dir-btn-primary" onClick={onClose}>Done</button>
+            <button className="dir-btn dir-btn-primary" onClick={() => leave(onClose)}>Done</button>
           </div>
         )}
       </div>

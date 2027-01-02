@@ -375,7 +375,7 @@ export function PublicSignup() {
           <div className="pub-signup-done-mark"><Check size={30} /></div>
           <h1>{formKindOf(form ?? {}) === 'signup' ? t('su.done.signedUp') : t('su.done.sent')}</h1>
           <p>
-            <strong>{identityName}</strong>{effectiveGrade ? ` · ${effectiveGrade}` : ''}{__ORG_PERSONNEL__ ? ': ' : ' — '}{t('su.done.sentTo')}
+            <strong>{identityName}</strong>{effectiveGrade ? `\u00a0· ${effectiveGrade}` : ''}: {t('su.done.sentTo')}
             {needsSignature && ` ${t('su.done.sigWent')}`}
             {signsPdf && ` ${t('su.done.pdfWent')}`}
           </p>
@@ -413,7 +413,7 @@ export function PublicSignup() {
   }
 
   return (
-    <div className="pub-page">
+    <div key="form" data-asks className="pub-page">
       <BackLink fallback={FORMS_PATH} label={t('nav.signups')} />
 
       <header className="pub-signup-head">
@@ -509,7 +509,7 @@ export function PublicSignup() {
               <div className="pub-signup-me">
                 <div>
                   <div className="pub-signup-me-name">{student.name}</div>
-                  <div className="pub-muted">{[student.instrument, student.grade].filter(Boolean).join(' · ')}</div>
+                  <div className="pub-muted">{[student.instrument, student.grade].filter(Boolean).join('\u00a0· ')}</div>
                 </div>
                 <button className="pub-signup-switch" onClick={() => { setPickedId(null); setQuery(''); }}>
                   {t('abs.notYou')}
@@ -537,7 +537,7 @@ export function PublicSignup() {
                   {matching(eligible, query).map(s => (
                     <button key={s.id} className="pub-signup-name-row" onClick={() => { setPickedId(s.id); setGradeTouched(false); }}>
                       <span className="pub-roster-name">{s.name}</span>
-                      <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join(' · ')}</span>
+                      <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join('\u00a0· ')}</span>
                     </button>
                   ))}
                   {matching(eligible, query).length === 0 && (

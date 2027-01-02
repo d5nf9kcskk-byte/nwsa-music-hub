@@ -6,7 +6,7 @@ import { usePublicEvents } from './hooks/usePublicEvents';
 import { useAnnouncements, visibleAnnouncements, useMinuteTick, homeAnnouncementOrder } from '../director/hooks/useAnnouncements';
 import { useRepertoire } from '../director/hooks/useRepertoire';
 import { useAssignments } from '../director/hooks/useAssignments';
-import { todayStr, formatTime, formatTimeRange, ensembleColor, ensembleDisplayName, addDays, assignmentEmoji, highSchoolEnsembles, collegeEnsembles, isAssignmentOpen, byDueDateOpenFirst, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
+import { todayStr, formatTime, keepTimes, formatTimeRange, ensembleColor, ensembleDisplayName, addDays, assignmentEmoji, highSchoolEnsembles, collegeEnsembles, isAssignmentOpen, byDueDateOpenFirst, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
 import { PubEventCard } from './components/PubEventCard';
 import { PubAnnouncements } from './components/PubAnnouncements';
 import { SkeletonCards, EmptyState } from './components/PageHeader';
@@ -311,8 +311,8 @@ export function PublicHome() {
             renderItem={e => (
               <Link key={e.id} to={`/event/${e.id}`} className="pub-alert-row">
                 <strong>{label(e)}</strong>
-                {e.status === 'Cancelled' ? (__ORG_PERSONNEL__ ? `: ${t('alert.cancelled')}` : ` — ${t('alert.cancelled')}`) : ''}
-                {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}` : e.changeNote ? (__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : ` — ${changeNoteFor(e, formatLang())}`) : ''}
+                {e.status === 'Cancelled' ? `: ${t('alert.cancelled')}` : ''}
+                {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}` : noteAfterWord(changeNoteFor(e, formatLang()))}
                 <ChevronRight size={14} />
               </Link>
             )}
@@ -369,7 +369,7 @@ export function PublicHome() {
               <small>{t('home.nextConcert')}</small>{' '}
               {nextConcert ? <>
                 {label(nextConcert)}
-                <span className="pub-upcoming-time"> · {whenOf(nextConcert, today)}</span>
+                <span className="pub-upcoming-time">{whenOf(nextConcert, today)}</span>
                 {nextConcert.changeNote && <>{' '}<span className="pub-changed-tag">{t('card.changed')}</span></>}
               </> : t(concertsLoading ? 'misc.loading' : known ? 'home.noConcert' : 'home.notLoaded')}
             </span>
@@ -439,7 +439,7 @@ function UpcomingRow({ e, label, color }: { e: CalendarEvent; label: string; col
         {label}
         {e.status === 'Cancelled' && <span className="pub-cancelled-tag" style={{ marginLeft: 6 }}>{t('card.cancelled')}</span>}
         {e.status !== 'Cancelled' && e.changeNote && <span className="pub-changed-tag" style={{ marginLeft: 6 }}>{t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')}</span>}
-        {e.startTime ? <span className="pub-upcoming-time">{__ORG_PERSONNEL__ ? '' : ' · '}{formatTimeRange(e.startTime, e.endTime)}</span> : __ORG_PERSONNEL__ && (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="pub-upcoming-time">{t('card.timeTba')}</span> : null}
+        {e.startTime ? <span className="pub-upcoming-time">{keepTimes(formatTimeRange(e.startTime, e.endTime))}</span> : __ORG_PERSONNEL__ && (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="pub-upcoming-time">{t('card.timeTba')}</span> : null}
       </span>
       <ChevronRight size={15} className="pub-upcoming-chev" />
     </Link>

@@ -191,12 +191,12 @@ const loaded = new Set(fontImports.map(m => m[1]));
 const vite = read('../../vite.config.ts');
 assert.ok(vite.includes("...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.woff2'])"),
   'vite.config.ts must keep the preview fonts out of the precache, and precache them once the look is on for everyone');
-// A personnel build gives each latin-ext file the range fontsource's whole-weight file gives it (#hub-check): without one
+// Every build gives each latin-ext file the range fontsource's whole-weight file gives it (#hub-check): without one
 // every page fetched them all.
 {
   const range = /const LATIN_EXT = '([^']+)';/.exec(vite)?.[1];
-  assert.ok(range && /enforce: 'pre',\s*transform: \(code, id\) => \(\/@fontsource\\\/\[\^\/\]\+\\\/latin-ext-\\d\+\\\.css\$\/\.test\(id\)/.test(vite) && vite.includes('[fontPreload(), fontRanges(), quietPages()]'),
-    'a personnel build must give the latin-ext fonts a unicode-range (fontRanges in vite.config.ts)');
+  assert.ok(range && /enforce: 'pre',\s*transform: \(code, id\) => \(\/@fontsource\\\/\[\^\/\]\+\\\/latin-ext-\\d\+\\\.css\$\/\.test\(id\)/.test(vite) && /\n {4}fontRanges\(\),\n/.test(vite),
+    'every build must give the latin-ext fonts a unicode-range (fontRanges in vite.config.ts)');
   for (const f of fontFiles) {
     const m = /^(.*)\/latin-ext-(\d+)$/.exec(f.replace(/\.css$/, ''));
     if (!m) continue;
@@ -609,8 +609,10 @@ let ambientLoops = 0;
   assert.ok(mainSrc2.indexOf('router.subscribe(') < mainSrc2.indexOf('createRoot('),
     'main.tsx: subscribe before the app renders, or the page being left is gone before it can be copied');
   for (const shell of ['./teacher/TeacherApp.tsx', './classroom/ClassroomTeacherApp.tsx', './assistant/AssistantApp.tsx']) {
-    assert.match(read(`../director/${shell}`), /const \[tab, setTab\] = useDissolvedState</,
-      `${shell}: its tabs are pages, so they change through the dissolve`);
+    const text = read(`../director/${shell}`);
+    assert.match(text, /const \[tab, show\] = useDissolvedState</, `${shell}: its tabs are pages, so they change through the dissolve`);
+    assert.ok(text.includes('const setTab = (t: typeof tab) => { if (t === tab || mayLeave()) show(t); };') && text.split('show(').length === 2
+      && /if \(mayLeave\(\)\) navigate\('\/', \{ replace: leaveOverlays\(\) \}\)/.test(text), `${shell}: a tab and Public site ask about typed words first`);
   }
   // And the screens that swap a whole page in place.
   for (const [file, state] of [

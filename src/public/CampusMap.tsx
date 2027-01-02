@@ -13,7 +13,7 @@ const ROLE_COLOR: Record<Role, string> = {
   music:    '#0d7e8e', // logo teal — home base
   academic: '#2563eb',
   chapman:  '#7c3aed',
-  venue:    '#ca8a04', // gold, reserved for performance venues
+  venue:    '#8f6000', // gold, reserved for performance venues; dark enough under its white code
   parking:  '#475569',
 };
 
@@ -37,7 +37,7 @@ const SPOTS: Spot[] = [
   {
     key: 'music-building', code: '4', label: 'Music Building (Building 4)',
     role: 'music', x: 74.5, y: 33.2, Icon: Music,
-    blurb: 'Home base for NWSA Music — most music classes, rehearsals, and the music office are here.',
+    blurb: 'Home base for NWSA Music: most music classes, rehearsals, and the music office are here.',
   },
   {
     key: 'academic', code: '5', label: 'Academic Building (Building 5)',
@@ -52,7 +52,7 @@ const SPOTS: Spot[] = [
   {
     key: 'library-wolfson', code: '1', label: 'Library & Wolfson Auditorium (Building 1)',
     role: 'venue', x: 63.9, y: 38.3, Icon: Landmark,
-    blurb: 'The campus library and Wolfson Auditorium — the main performance venue.',
+    blurb: 'The campus library and Wolfson Auditorium: the main performance venue.',
   },
   {
     key: 'batten-room', code: '2', label: 'Batten Room (Building 2)',
@@ -101,13 +101,13 @@ export function CampusMap() {
       <h1 className="pub-h1">Campus Map</h1>
       <p className="pub-muted pub-campus-intro">
         The Miami Dade College Wolfson Campus, where New World School of the Arts is
-        based. The highlighted rings mark the spots you’ll use most — tap one for details.
+        based. The highlighted rings mark the spots you’ll use most. Tap one for details.
       </p>
 
       {imgFailed ? (
         <div className="pub-card pub-muted pub-map-placeholder">
           <MapPin size={22} />
-          <div>Campus map image unavailable — use the interactive map below.</div>
+          <div>Campus map image unavailable. Use the interactive map below.</div>
         </div>
       ) : (
         <div className="pub-campus-map-wrap">
@@ -124,7 +124,7 @@ export function CampusMap() {
               className={`pub-campus-pin${anchor === s.key ? ' active' : ''}`}
               style={{ left: `${s.x}%`, top: `${s.y}%`, borderColor: ROLE_COLOR[s.role], color: ROLE_COLOR[s.role] }}
               onClick={() => focusSpot(s.key)}
-              aria-label={`${s.label} — ${s.blurb}`}
+              aria-label={`${s.label}: ${s.blurb}`}
               title={s.label}
             />
           ))}
@@ -176,7 +176,7 @@ export function CampusMap() {
               <MapPin size={16} className="pub-map-pin" />
               <div className="pub-map-info">
                 <div className="pub-map-room">
-                  {loc.room} <span className="pub-map-label">— {loc.label}</span>
+                  {loc.room} <span className="pub-map-label">({loc.label})</span>
                 </div>
                 {loc.directions && <div className="pub-map-directions">{loc.directions}</div>}
               </div>

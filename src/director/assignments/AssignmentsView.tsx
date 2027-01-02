@@ -47,7 +47,7 @@ import { gradeMailPlan, missingWorkPlan, MISSING_WORK_TEMPLATE } from './gradeMa
 import { enqueueGradeMail } from '../hooks/useGradeMail';
 import { isAdultStudent } from '../groupKind';
 import { GradeMailBar } from './GradeMailBar';
-import { registerOverlayClose } from '../../shared/overlayBack';
+import { mayLeave, registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 import { describeDuration, formatClock, formatFileSize, minutesToSeconds, secondsToMinutes } from '../../shared/duration';
 import { ORG } from '../../org';
@@ -224,14 +224,14 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
       <header className="dir-assign-page-head">
         <div className="dir-assign-page-title">{assignment ? 'Edit Assignment' : 'New Assignment'}</div>
         <div className="dir-assign-page-meta">
-          Saved on this device as you type — leaving will not lose it.
+          Saved on this device as you type; leaving will not lose it.
         </div>
       </header>
 
       {draftNoticeOpen && (
         <div className="dir-assign-draft-note">
           <span>
-            Picked up where you left off{restored?.savedAt ? ` — last typed ${draftAge(restored.savedAt)}` : ''}.
+            Picked up where you left off{restored?.savedAt ? `. Last typed ${draftAge(restored.savedAt)}` : ''}.
           </span>
           <button type="button" className="dir-tool-btn" onClick={() => { discardDraft(); onClose(); }}>
             Start over
@@ -246,7 +246,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
               className="dir-input"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              placeholder="e.g. Scale Proficiency — Fall"
+              placeholder="e.g. Scale Proficiency, Fall"
               autoFocus
             />
           </div>
@@ -271,7 +271,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
           </div>
 
           <div className="dir-field">
-            <label className="dir-label">Or specific students <span className="dir-label-hint">optional — for individual assignments</span></label>
+            <label className="dir-label">Or specific students <span className="dir-label-hint">optional, for individual assignments</span></label>
             {studentIds.length > 0 && (
               <div className="dir-checkbox-group" style={{ marginBottom: 8 }}>
                 {studentIds.map(id => {
@@ -426,7 +426,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
               so the excerpt and the part are never two separate hunts. */}
           <div className="dir-field">
             <label className="dir-label">
-              Music <span className="dir-label-hint">optional — links the parts to this assignment</span>
+              Music <span className="dir-label-hint">optional, links the parts to this assignment</span>
             </label>
             <PiecePicker
               ensembleIds={ensembleIds}
@@ -818,7 +818,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
   return (
     <div className="dir-tab-page dir-assign-page">
       <div className="dir-assign-page-top">
-        <button type="button" className="dir-drawer-back" onClick={onClose}>
+        <button type="button" className="dir-drawer-back" onClick={() => { if (mayLeave()) onClose(); }}>
           <ChevronLeft size={16} /> All assignments
         </button>
         <div className="dir-assign-page-tools">
@@ -876,12 +876,12 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
       <header className="dir-assign-page-head">
         <div className="dir-assign-page-title">{assignment.title}</div>
         <div className="dir-assign-page-meta">
-          {assignment.type} · Due {formatDate(assignment.dueDate, { month: 'short', day: 'numeric', year: 'numeric' })}
+          {assignment.type}&nbsp;· Due {formatDate(assignment.dueDate, { month: 'short', day: 'numeric', year: 'numeric' })}
           {(assignment.acceptsVideoSubmissions || assignment.quiz) && (
-            <> · {submittedCount} of {relevant.length} submitted</>
+            <>&nbsp;· {submittedCount} of {relevant.length} submitted</>
           )}
-          {' · '}{gradedCount} of {relevant.length} graded
-          {assignment.closed && <> · <strong>Closed</strong></>}
+          {'\u00a0· '}{gradedCount} of {relevant.length} graded
+          {assignment.closed && <>&nbsp;· <strong>Closed</strong></>}
         </div>
       </header>
 
@@ -895,7 +895,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
           {assignment.description && <NotesText text={assignment.description} />}
           {linkedPieces.length > 0 && (
             <div className="dir-assign-brief-music">
-              <Music size={13} /> {linkedPieces.map(p => p.title).join(' · ')}
+              <Music size={13} /> {linkedPieces.map(p => p.title).join('\u00a0· ')}
             </div>
           )}
           {assignment.formUrl && (
@@ -940,7 +940,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
         <SortToggle value={sort} onChange={setSort} />
         {assignment.acceptsVideoSubmissions && subLoadError && submissions.length === 0 && (
           <span className="dir-grade-loadfail">
-            Videos didn’t load — check your connection.
+            Videos didn’t load. Check your connection.
           </span>
         )}
       </div>
@@ -1017,8 +1017,8 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
                     <div className="dir-submission-name">{sub.studentName}</div>
                     <div className="dir-submission-meta">
                       {sub.videoDurationSeconds > 0 ? formatClock(sub.videoDurationSeconds) : 'length unknown'}
-                      {' · '}{formatFileSize(sub.fileSize)}
-                      {' · '}{new Date(sub.submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      {'\u00a0· '}{formatFileSize(sub.fileSize)}
+                      {'\u00a0· '}{new Date(sub.submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                     </div>
                     {sub.notes && <div className="dir-submission-notes">{sub.notes}</div>}
                   </div>
@@ -1235,7 +1235,7 @@ export function AssignmentsView({ initialAssignmentId, initialEnsembleId, allowe
           >
             {termsNewestFirst(terms).map(t => (
               <option key={t.id} value={t.id}>
-                {t.name}{t.id === thisTerm?.id ? ' · now' : ''}
+                {t.name}{t.id === thisTerm?.id ? '\u00a0· now' : ''}
               </option>
             ))}
             <option value="all">All semesters</option>
@@ -1252,7 +1252,7 @@ export function AssignmentsView({ initialAssignmentId, initialEnsembleId, allowe
         {scopedAssignments.length > 0 && shownAssignments.length === 0 && (
           <div className="dir-empty-inline">
             {byEnsemble.length > 0
-              ? 'No assignments this semester — pick another above, or “All semesters”.'
+              ? 'No assignments this semester. Pick another above, or “All semesters”.'
               : 'No assignments for this ensemble.'}
           </div>
         )}
@@ -1278,7 +1278,7 @@ export function AssignmentsView({ initialAssignmentId, initialEnsembleId, allowe
               {a.closed && <div className="dir-ann-scheduled">Closed</div>}
               {a.publishAt && a.publishAt > now && (
                 <div className="dir-ann-scheduled">
-                  <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled · posts{' '}
+                  <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled&nbsp;· posts{' '}
                   {new Date(a.publishAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                 </div>
               )}

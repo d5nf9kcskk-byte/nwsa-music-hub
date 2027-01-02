@@ -19,7 +19,7 @@ export function DraftsList({ items, onOpen, onDelete, label = 'Drafts' }: {
   if (items.length === 0) return null;
   return (
     <section className="dir-drafts" aria-label={label}>
-      <div className="dir-label">{label} ({items.length}) · kept on this device</div>
+      <div className="dir-label">{label} ({items.length})&nbsp;· kept on this device</div>
       {items.map(d => (
         <div key={d.id} className="dir-ens-row" onClick={() => onOpen(d.id)}>
           <FileText size={18} aria-hidden="true" style={{ flex: '0 0 auto', color: 'var(--dir-text-muted)' }} />

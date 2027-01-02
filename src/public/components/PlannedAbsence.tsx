@@ -26,6 +26,9 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
 
+  const typed = state !== 'done' && !!reason.trim();
+  const leave = () => { if (!typed || window.confirm(t('misc.discard'))) setOpen(false); };
+
   async function submit() {
     // A cleared date input submits '' — rules require a real YYYY-MM-DD.
     if (!db || !reason.trim() || !date) return;
@@ -54,7 +57,7 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
       </button>
 
       {open && (
-        <div className="pub-confirm-overlay" {...backdropClose(() => setOpen(false))}>
+        <div className="pub-confirm-overlay" data-typed={typed ? '1' : undefined} {...backdropClose(leave)}>
           <div className="pub-confirm-card" style={{ textAlign: 'left' }}>
             {state === 'done' ? (
               <>
@@ -76,7 +79,7 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
                 <LineBox className="pub-absence-input" value={reason} onChange={e => setReason(e.target.value)} placeholder={t('pab.reasonPh')} maxLength={300} />
                 {error && <div className="pub-absence-error">⚠ <EmailText>{error}</EmailText></div>}
                 <div className="pub-confirm-actions">
-                  <button className="pub-confirm-no" onClick={() => setOpen(false)}>{t('pdf.cancel')}</button>
+                  <button className="pub-confirm-no" onClick={leave}>{t('pdf.cancel')}</button>
                   <button className="pub-confirm-yes" disabled={state === 'saving' || !reason.trim()} onClick={submit}>
                     {state === 'saving' ? t('vid.sending') : t('abs.send')}
                   </button>

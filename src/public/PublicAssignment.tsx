@@ -116,7 +116,7 @@ export function PublicAssignment() {
                 key={e.id}
                 to={`/ensemble/${e.id}`}
                 className="pub-assign-ens-chip"
-                style={{ borderColor: ensembleColor(e), color: ensembleColor(e) }}
+                style={{ borderColor: ensembleColor(e), color: 'var(--pub-ink)' }}
               >
                 {ensembleDisplayName(e)}
               </Link>
@@ -166,7 +166,7 @@ export function PublicAssignment() {
                 {(p.composer || p.arranger) && (
                   <span className="pub-assign-piece-sub">
                     {p.composer}
-                    {p.arranger ? `${p.composer ? ' · ' : ''}arr. ${p.arranger}` : ''}
+                    {p.arranger ? `${p.composer ? '\u00a0· ' : ''}arr. ${p.arranger}` : ''}
                   </span>
                 )}
               </span>

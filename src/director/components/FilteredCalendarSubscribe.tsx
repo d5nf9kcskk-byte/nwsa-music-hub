@@ -186,12 +186,12 @@ export function FilteredCalendarSubscribe({
               <p className="dir-field-hint">
                 {saveState === 'saving' && 'Saving this mix as its own calendar…'}
                 {saveState === 'error'
-                  && '⚠ This mix could not be saved — check your connection and reopen this sheet. The snapshot below still works.'}
+                  && '⚠ This mix could not be saved. Check your connection and reopen this sheet. The snapshot below still works.'}
                 {saveState !== 'saving' && saveState !== 'error' && feedState === 'checking'
                   && 'Checking whether this calendar is ready…'}
                 {saveState !== 'saving' && saveState !== 'error' && feedState === 'unknown' && (
                   <>
-                    Could not check whether this calendar is ready — you may be offline. The button
+                    Could not check whether this calendar is ready. You may be offline. The button
                     below may still work.
                     {' '}
                     <button type="button" className="dir-link-btn" onClick={recheck}>
@@ -201,13 +201,13 @@ export function FilteredCalendarSubscribe({
                 )}
                 {saveState !== 'saving' && saveState !== 'error' && notReady && (
                   <>
-                    ⚠ This mix is saved, but its calendar file has not been built yet — it lands at the
+                    ⚠ This mix is saved, but its calendar file has not been built yet: it lands at the
                     next feed refresh (hourly, so usually within the hour). Adding it right now fails: Apple Calendar
                     and Google fetch the file the moment you tap, and an address with nothing behind it
                     comes back as “Validation failed”.
                     {perEnsemble.length > 0
                       ? ' Use the ready-made calendars below, or the snapshot, and come back for the single calendar once it exists.'
-                      : ' Nothing pre-made covers this exact mix, so there is no live calendar to offer in the meantime — download the snapshot below and come back once it is built.'}
+                      : ' Nothing pre-made covers this exact mix, so there is no live calendar to offer in the meantime: download the snapshot below and come back once it is built.'}
                     {' '}
                     <button type="button" className="dir-link-btn" onClick={recheck}>
                       <RefreshCw size={12} style={{ verticalAlign: '-2px' }} /> Check again
@@ -215,7 +215,7 @@ export function FilteredCalendarSubscribe({
                   </>
                 )}
                 {saveState !== 'saving' && saveState !== 'error' && feedState === 'live'
-                  && 'This is a custom mix, so it gets its own calendar — and it is ready. Subscribe below and it stays in sync from here on. Want the events on your phone as a one-off file instead? Download the snapshot.'}
+                  && 'This is a custom mix, so it gets its own calendar, and it is ready. Subscribe below and it stays in sync from here on. Want the events on your phone as a one-off file instead? Download the snapshot.'}
               </p>
             )}
 
@@ -259,7 +259,7 @@ export function FilteredCalendarSubscribe({
             {notReady && perEnsemble.length > 0 ? (
               <div className="dir-subw-split">
                 <div className="dir-subw-split-head">
-                  Ready now — one calendar per ensemble. Between them they cover everything in this mix:
+                  Ready now: one calendar per ensemble. Between them they cover everything in this mix:
                 </div>
                 {perEnsemble.map(f => (
                   <a
@@ -292,14 +292,14 @@ export function FilteredCalendarSubscribe({
             {sheet === 'filter' && (
               <BundleCalendars
                 platform={platform}
-                heading={__ORG_PERSONNEL__ ? "Or pick a ready-made calendar — always live, never a wait:" : "Or pick a ready-made school calendar — always live, never a wait:"}
+                heading={__ORG_PERSONNEL__ ? "Or pick a ready-made calendar: always live, never a wait:" : "Or pick a ready-made school calendar: always live, never a wait:"}
                 className="dir-subw-bundles"
               />
             )}
 
             {platform === 'ios' && (
               <p className="dir-field-hint" style={{ margin: 0 }}>
-                If iPad or iPhone asks about an “insecure connection”, tap Continue — that is Apple
+                If iPad or iPhone asks about an “insecure connection”, tap Continue: that is Apple
                 trying the old address first. The link below is https.
               </p>
             )}

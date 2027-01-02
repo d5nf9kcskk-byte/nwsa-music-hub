@@ -26,7 +26,7 @@ const pieceById = (id: string) =>
   ({ p1: { title: 'Rip Van Winkle', composer: 'Nazareth' }, p2: { title: 'Untitled' } } as Record<string, { title: string; composer?: string }>)[id];
 
 assert(repertoireLine({ repertoire: 'bars 40–90', pieceIds: ['p1', 'p2'] }, pieceById)
-  === 'bars 40–90 · Rip Van Winkle — Nazareth · Untitled', 'joins free text and pieces');
+  === 'bars 40–90 · Rip Van Winkle, Nazareth · Untitled', 'joins free text and pieces');
 assert(repertoireLine({}, pieceById) === '', 'empty when nothing set');
 assert(repertoireLine({ pieceIds: ['missing'] }, pieceById) === '', 'drops unresolved piece ids');
 

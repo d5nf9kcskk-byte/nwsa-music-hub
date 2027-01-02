@@ -92,7 +92,7 @@ export function useContracts() {
   ): Promise<string | undefined> {
     if (!db) return;
     if (!wholeCents(data)) {
-      reportWriteError('Contract not saved — amounts must be whole cents');
+      reportWriteError('Contract not saved: amounts must be whole cents');
       return;
     }
     const dbRef = db;
@@ -116,11 +116,11 @@ export function useContracts() {
     if (!db) return;
     const cur = contracts.find(c => c.id === id);
     if (!cur || !EDITABLE.includes(cur.status)) {
-      reportWriteError('Contract not saved — terms are frozen once signed (void it instead)');
+      reportWriteError('Contract not saved: terms are frozen once signed (void it instead)');
       return;
     }
     if (!wholeCents(data)) {
-      reportWriteError('Contract not saved — amounts must be whole cents');
+      reportWriteError('Contract not saved: amounts must be whole cents');
       return;
     }
     const dbRef = db;
@@ -192,7 +192,7 @@ export function useContracts() {
     if (!db) return;
     const gone = contracts.find(c => c.id === id);
     if (gone?.status !== 'Draft') {
-      reportWriteError('Only a draft can be deleted — void it instead');
+      reportWriteError('Only a draft can be deleted: void it instead');
       return;
     }
     const dbRef = db;
@@ -201,7 +201,7 @@ export function useContracts() {
     if (!deleted) return;
     const { id: _id, ...data } = gone;
     void _id;
-    offerUndo('contracts', id, data, `Deleted draft contract — restore?`);
+    offerUndo('contracts', id, data, `Deleted draft contract. Restore?`);
   }
 
   // Local fixtures, behind the same gate — see usePersonnel.

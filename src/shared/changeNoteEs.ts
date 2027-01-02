@@ -64,13 +64,13 @@ export function changeNoteBesideStatus(e: HasChangeNote & { status?: string }, l
   return changeNoteFor(e, lang);
 }
 
-/** A change's note where "Cancelled" or "Changed" has just been said (personnel
- *  builds): "Cancelled: the hall flooded" gives "The hall flooded", and the
+/** A change's note where "Cancelled" or "Changed" has just been said:
+ *  "Cancelled: the hall flooded" gives "The hall flooded", and the
  *  word alone gives nothing. */
 export const noteAlone = (note?: string): string =>
-  (note ?? '').trim().replace(/^(cancell?ed|changed)\s*([:.,!–—-]\s*|$)/i, '').replace(/^./, c => c.toUpperCase());
+  (note ?? '').trim().replace(/^(cancell?ed|changed|cancelad[oa]|cambiad[oa])\s*([:.,!–—-]\s*|$)/i, '').replace(/^./, c => c.toUpperCase());
 /** The same at the end of a row. */
-export const noteAfterWord = (note?: string): string => noteAlone(note) && ` · ${noteAlone(note)}`;
+export const noteAfterWord = (note?: string): string => noteAlone(note) && `\u00a0· ${noteAlone(note)}`;
 
 /**
  * Make an event write safe for the Spanish note. `before` is the event as it

@@ -290,7 +290,7 @@ export function VideoRecorder({
       </div>
 
       {state === 'recording' && remaining <= 30 && (
-        <div className="vr-limit-note">{formatClock(remaining)} left — recording stops on its own at the limit.</div>
+        <div className="vr-limit-note">{formatClock(remaining)} left; recording stops on its own at the limit.</div>
       )}
 
       {/* Review step: watch it back before anything is sent. */}
@@ -311,12 +311,12 @@ export function VideoRecorder({
             />
           )}
           <div className="vr-complete-meta">
-            {formatClock(elapsed)} · {formatFileSize(recordedBlob.size)}
+            {formatClock(elapsed)}&nbsp;· {formatFileSize(recordedBlob.size)}
           </div>
           {playbackFailed ? (
             <div className="vr-complete-hint">
               Your video recorded ({formatClock(elapsed)}, {formatFileSize(recordedBlob.size)}), but this
-              device will not play it back here. You can still add your name and tap Submit — your
+              device will not play it back here. You can still add your name and tap Submit. Your
               director will be able to watch it. Record again if you would rather start over.
             </div>
           ) : (

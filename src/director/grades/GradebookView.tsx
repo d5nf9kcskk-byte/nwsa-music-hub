@@ -415,8 +415,8 @@ export function GradebookView() {
                       {col.kind === 'tally'
                         ? `Each one takes ${col.points} point${col.points === 1 ? '' : 's'} off ${g.c.label}`
                         : col.kind === 'custom'
-                          ? `Your own column · graded ${col.graded} of ${col.of}`
-                          : `${col.date ? `${shortDate(col.date)} · ` : ''}Graded ${col.graded} of ${col.of}`}
+                          ? `Your own column\u00a0· graded ${col.graded} of ${col.of}`
+                          : `${col.date ? `${shortDate(col.date)}\u00a0· ` : ''}Graded ${col.graded} of ${col.of}`}
                     </div>
                     {hubKinds.has(col.kind) ? (
                       <label className="gb-switch">
@@ -435,7 +435,7 @@ export function GradebookView() {
                   <div className="gb-colname">{c.label}</div>
                   <div className="gb-colmeta">
                     {c.weight} of {plan.reduce((s, x) => s + x.weight, 0)} points
-                    {model.judgement.has(c.id) ? ' · you fill this in' : ' · average of its columns'}
+                    {model.judgement.has(c.id) ? '\u00a0· you fill this in' : '\u00a0· average of its columns'}
                   </div>
                 </th>
               ))}
@@ -453,7 +453,7 @@ export function GradebookView() {
                   {groups.flatMap(g => [
                     ...(g.roll ? [
                       <td key={`${g.c.id}-roll`} className="gb-roll">
-                        {r.att.absent} absent · {r.att.late} late{r.att.excused ? ` · ${r.att.excused} excused` : ''}
+                        {r.att.absent} absent&nbsp;· {r.att.late} late{r.att.excused ? `\u00a0· ${r.att.excused} excused` : ''}
                       </td>,
                     ] : []),
                     ...g.cols.map(col => (col.kind === 'tally' ? (

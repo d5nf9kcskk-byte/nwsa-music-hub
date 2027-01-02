@@ -47,7 +47,7 @@ export async function enqueueLessonLogMail(
 
   await addDoc(collection(db, 'lessonLogMailQueue'), {
     ...fields,
-    subject: `Lesson log — ${fields.studentName} — ${fields.date}`,
+    subject: `Lesson log: ${fields.studentName}, ${fields.date}`,
     createdAt: Date.now(),
     processedAt: null,
   });

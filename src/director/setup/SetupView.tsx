@@ -15,6 +15,7 @@ import { importContactsFile } from '../contactsImport';
 import { RosterImport } from '../roster/RosterImport';
 import { IcsImport } from '../schedule/IcsImport';
 import { plainError } from '../../shared/plainError';
+import '../locations/locations.css';
 
 /**
  * Setup and tools (#quiet-pages): the things a director does once a year, on

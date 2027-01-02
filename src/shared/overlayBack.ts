@@ -16,8 +16,6 @@
  * mount → cleanup → mount dance in dev nets out to a single push, and the
  * router's own `idx` bookkeeping is preserved by copying + incrementing it.
  */
-declare const __ORG_PERSONNEL__: boolean | undefined;
-
 type Close = () => void;
 
 const stack: Close[] = [];
@@ -34,7 +32,7 @@ function sync() {
   } else if (stack.length === 0 && sentinelOn) {
     sentinelOn = false;
     // Left by the menu, not closed: the new page is already on top, and taking our entry away would pop that page.
-    if (typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ && !window.history.state?.__nwsaOverlay) return;
+    if (!window.history.state?.__nwsaOverlay) return;
     ignoreNextPop = true;
     window.history.back();
   }
@@ -97,3 +95,6 @@ export function askToClose(changed: boolean, close: () => void): void {
   if (!changed || window.confirm('Discard changes?')) close();
   else registerOverlayClose(() => {})();
 }
+
+/** Before a menu, a tab or search takes the page away: an open form that holds typed words has `data-typed` on its root. */
+export const mayLeave = (): boolean => !document.querySelector('[data-typed]') || window.confirm('Discard changes?');

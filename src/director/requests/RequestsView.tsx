@@ -12,10 +12,12 @@ import { openExcusePhoto } from '../excusePhoto';
 import { COPY_REASON_LABEL, type CopyRequest } from '../../shared/copyRequest';
 import { lastFirst } from '../../shared/personName';
 import { fmtLongDate } from '../../shared/dates';
-import { todayStr, formatTimeRange, takesRoll } from '../utils';
+import { todayStr, formatTimeRange, keepTimes, takesRoll } from '../utils';
 import { ABSENCE_CATEGORY_LABEL, type PlannedAbsence } from '../types';
 import '../messages/messages.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { askToClose } from '../../shared/overlayBack';
+import { useBackCloses } from '../useLeaveForm';
 import { Fold } from '../quiet/Fold';
 import { EmailText } from '../../shared/EmailText';
 
@@ -63,6 +65,10 @@ export function RequestsView() {
   const [declining, setDeclining] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const noteTyped = !!declining && !!note.trim();
+  /** The note goes with the box, so a typed one asks first. */
+  const dropNote = (next: string | null) => askToClose(noteTyped, () => { setDeclining(next); setNote(''); });
+  useBackCloses(() => dropNote(null), noteTyped);
   const [done, setDone] = useState<Record<string, string>>({});
 
   const isMine = useMemo(() => requestMineFilter(me, ensembles), [me, ensembles]);
@@ -108,13 +114,13 @@ export function RequestsView() {
   function declineBox(id: string, emailTo: string | undefined, send: (n: string) => Promise<void>) {
     if (declining !== id) {
       return (
-        <button className="dir-tool-btn" onClick={() => { setDeclining(id); setNote(''); }}>
+        <button className="dir-tool-btn" onClick={() => dropNote(id)}>
           <X size={15} /> Decline…
         </button>
       );
     }
     return (
-      <div style={{ flexBasis: '100%' }}>
+      <div style={{ flexBasis: '100%' }} data-typed={noteTyped ? '1' : undefined}>
         <label className="dir-msg-meta" htmlFor={`note-${id}`} style={{ display: 'block' }}>
           <EmailText>{emailTo ? `Your note is emailed to ${emailTo}.` : 'No email on this request, so the student will not see your note. It stays here as the record.'}</EmailText>
         </label>
@@ -125,7 +131,7 @@ export function RequestsView() {
           <button className="dir-tool-btn" disabled={!note.trim() || busy === id} onClick={() => void act(id, () => send(note))}>
             <Send size={15} /> Send decline
           </button>
-          <button className="dir-tool-btn" onClick={() => setDeclining(null)}>Cancel</button>
+          <button className="dir-tool-btn" onClick={() => dropNote(null)}>Cancel</button>
         </div>
       </div>
     );
@@ -142,7 +148,7 @@ export function RequestsView() {
         <button className="dir-msg-head" onClick={() => setOpenId(id => (id === a.id ? null : a.id))} aria-expanded={openId === a.id}>
           <CalendarX size={17} />
           <span className="dir-msg-from">{lastFirst(a.studentName)}</span>
-          <span className="dir-msg-topic">{a.category ? ABSENCE_CATEGORY_LABEL[a.category] : 'Absence'} · {fmtLongDate(a.date)}</span>
+          <span className="dir-msg-topic">{a.category ? ABSENCE_CATEGORY_LABEL[a.category] : 'Absence'}&nbsp;· {fmtLongDate(a.date)}</span>
           {status !== 'pending' && (
             <span className="dir-msg-replied" style={status === 'approved' ? undefined : { background: '#fee2e2', color: '#991b1b' }}>
               {status === 'approved' ? 'Approved' : 'Declined'}
@@ -155,7 +161,7 @@ export function RequestsView() {
             <div className="dir-msg-meta">
               <span>{groups}</span>
               {when && <span>{when}</span>}
-              {a.signOutTime && <span>Signed out {formatTimeRange(a.signOutTime)}</span>}
+              {a.signOutTime && <span>Signed out {keepTimes(formatTimeRange(a.signOutTime))}</span>}
               {a.parentName && <span>Parent: {a.parentName}{a.parentContact ? ` (${a.parentContact})` : ''}</span>}
             </div>
             <p className="dir-msg-text">
@@ -215,7 +221,7 @@ export function RequestsView() {
       <article key={r.id} className={`dir-msg ${r.status === 'new' ? 'unread' : ''}`}>
         <button className="dir-msg-head" onClick={() => setOpenId(id => (id === r.id ? null : r.id))} aria-expanded={openId === r.id}>
           <Copy size={17} />
-          <span className="dir-msg-from">{r.pieceTitle} · {r.part}</span>
+          <span className="dir-msg-from">{r.pieceTitle}&nbsp;· {r.part}</span>
           <span className="dir-msg-topic">{ensembleName(r.ensembleId)}</span>
           {r.neededBy && r.status === 'new' && (
             <span className="dir-msg-replied" style={late ? { background: '#fee2e2', color: '#991b1b' } : undefined}>

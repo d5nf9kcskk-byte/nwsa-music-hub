@@ -7,3 +7,8 @@
 }
 .pub-announce-more { margin: 0 0 12px; }
 .dir-today-announce { padding-bottom: 0; }
+/* A shortened post or note is cut between two lines (ClampedText.tsx): while it is cut, every line is one height and a typed
+   blank line takes no room. */
+.clamped .rt { line-height: 1.55em; }
+.clamped .rt > * { line-height: inherit; margin-block: 0; padding-block: 0; }
+.clamped .rt-blank { display: none; }

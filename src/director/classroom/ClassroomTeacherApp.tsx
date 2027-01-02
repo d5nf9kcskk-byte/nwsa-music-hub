@@ -16,6 +16,7 @@ import { useCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
 import { SkipToMain } from '../../shared/SkipToMain';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
+import { leaveOverlays, mayLeave } from '../../shared/overlayBack';
 
 // A personnel build deploys no staffFeed, so it offers no "My calendar".
 declare const __ORG_PERSONNEL__: boolean;
@@ -32,7 +33,9 @@ export function ClassroomTeacherApp({ user, signOut }: { user: User; signOut: ()
   const me = useCurrentDirector();
   const allowed = me?.assignedEnsembleIds ?? [];
   // A tab is a page here, so it changes the way every page does (#hub2-motion).
-  const [tab, setTab] = useDissolvedState<ClassTab>('roll');
+  const [tab, show] = useDissolvedState<ClassTab>('roll');
+  // An open form with typed words asks first, as its own Back does.
+  const setTab = (t: typeof tab) => { if (t === tab || mayLeave()) show(t); };
 
   return (
     <div className="dir-app">
@@ -54,7 +57,7 @@ export function ClassroomTeacherApp({ user, signOut }: { user: User; signOut: ()
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <StaffDisplayMenu />
-          <button className="dir-header-site-btn" onClick={() => navigate('/')} aria-label="Public site" title="Public site">
+          <button className="dir-header-site-btn" onClick={() => { if (mayLeave()) navigate('/', { replace: leaveOverlays() }); }} aria-label="Public site" title="Public site">
             <ExternalLink size={14} /> <span className="dir-header-site-label">Public site</span>
           </button>
           <button className="dir-header-icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
@@ -81,7 +84,7 @@ export function ClassroomTeacherApp({ user, signOut }: { user: User; signOut: ()
         {allowed.length === 0 ? (
           <div className="dir-empty">
             <h3>No classes assigned yet</h3>
-            <p>Ask a director to assign your class sections from the Directors screen — then roll, assignments, and documents show up here.</p>
+            <p>Ask a director to assign your class sections from the Directors screen, then roll, assignments, and documents show up here.</p>
           </div>
         ) : (
           <>

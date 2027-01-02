@@ -1,0 +1,60 @@
+/* Small faults put right on every screen of both sites (#hub-check, Jan 2027). What is only a choice made for AISO stays in
+   personnelLook.css, which loads after this. Each rule is stronger than a shell's own sheet, whichever loads first. */
+@media screen {
+  /* Mustard words on cream (2.3:1 to 2.9:1). The chip's and the badge's colours are inline. */
+  :is(.dir-event-view, .pub-app) .pub-event-program-link { color: var(--pub-accent); }
+  :is(.dir-event-view, .pub-app) :is(.pub-eventchip-type, .pub-eventchip-mono),
+  .pub-app .pub-doc-badge { color: var(--pub-ink) !important; }
+  .dir-app .dir-doc-badge { color: var(--dir-text) !important; }
+  .dir-app :is(.dir-today-badge, .dir-beta-tag) { color: #3a2f00; }
+  .dir-app .dir-event-roster-tag { color: var(--dir-text); }
+  /* Red words on a dark card (4.4:1). The colour is inline on some, so the token itself is lighter; a fill keeps the red. */
+  .dir-app[data-dir-theme="dark"] :is(.dir-tool-btn:not(.dir-btn-danger), .dir-sc-pick, .dir-pull-btn, .dir-menu-signout, .dir-attach-error, .dir-rubric-problem) { --dir-danger: #fca5a5; }
+  /* Dark: the teal that is a button's fill was 4:1 as words, and a chip with no fill of its own was the browser's pale grey. */
+  .dir-app[data-dir-theme="dark"] :is(.dir-cal-month, .dir-roster-group-header) { color: var(--dir-blue-text); }
+  .dir-app button.dir-checkbox-tag:not(.checked) { background: var(--dir-surface); }
+  .pub-app .pub-allclear-extra { opacity: 1; }
+  .pub-app .pub-season-row.past { opacity: .8; }
+  /* Icons beside a page title stand on the middle of its capitals, whatever their size. */
+  .pub-app :is(.pub-h1, .pub-hero h1, .pub-section-title) > svg:first-child { vertical-align: middle !important; position: relative; top: -.09em; }
+  /* A pinned post's title stays beside its pin, and its tags go under it when they do not fit. */
+  :is(.pub-app, .dir-app) .pub-announce-pin + .pub-announce-title { max-width: calc(100% - 22px); }
+  :is(.pub-app, .dir-app) .pub-announce-pin { align-self: flex-start; margin-top: 4px; }
+  /* The whole screen on a phone: as glass it showed the dimmed page through, grey. */
+  :root[data-hub2="on"] .pub-app .pub-search-panel { background: var(--hub2-bg); }
+  /* An iPhone centres a date in its box. */
+  ::-webkit-date-and-time-value { text-align: left; }
+  /* Safari does not float a heading inside a grid: it drew "When" on the frame's top line and broke the line. */
+  .dir-app .dir-when { display: block; }
+  /* A lone button in a drawer's column is a button, not a slab (Delete in Edit Event was 85px high). */
+  .dir-app .dir-drawer-body > .dir-btn { flex: none; }
+  .dir-app .dir-drawer-handle { flex-shrink: 0; }
+  /* The typed "\00d7" hangs low in its line: this lifts it to the middle of its circle. */
+  .dir-app .dir-drawer-close:not(:has(svg)) { box-sizing: border-box; padding: 0 0 8px; }
+  /* An icon and its words: 8px apart, on one middle, whatever each screen nudged by hand. */
+  .dir-app .dir-btn:has(> svg:first-child) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .dir-app .dir-btn > svg:first-child { vertical-align: 0 !important; margin: 0 !important; flex: none; }
+  .dir-app[data-dir-theme="dark"] .dir-signup-state.open { color: #86efac; }
+  .dir-app[data-dir-theme="dark"] .dir-form-kind-chip { color: var(--dir-text); }
+  /* Required and Optional in dark: dark red and dark green words on a dark fill were 2.4:1 and 2.9:1. */
+  .dir-app[data-dir-theme="dark"] :is(.dir-signup-tag, .dir-checkbox-tag).required { color: #fca5a5; }
+  .dir-app[data-dir-theme="dark"] :is(.dir-signup-tag, .dir-checkbox-tag).optional { color: #86efac; }
+  .dir-app[data-dir-theme="dark"] .dir-signup-tag.done { color: #86efac; }
+  .dir-app[data-dir-theme="dark"] .dir-signup-tag.partial { color: #fcd34d; }
+  .dir-app[data-dir-theme="dark"] .dir-signup-tag.withdrawn { color: #fca5a5; }
+  .dir-app .dir-signup-tag.entered { background: var(--dir-surface-2); color: var(--dir-text); }
+  .dir-app .dir-signup-resp-body a { color: var(--dir-blue-text); }
+  /* The slips on the screen: their address turns after a dot, never inside a word. Paper has sizes of its own. */
+  .dir-app .dir-qr-slip-code { width: 64px; }
+  .dir-app .dir-qr-slip-url { word-break: normal; overflow-wrap: anywhere; }
+  /* Red is for a call that is off; one that moved is amber, as its tag is. */
+  .dir-app .dir-today-alert.changed { color: #92400e; }
+  .dir-app[data-dir-theme="dark"] .dir-today-alert.changed { color: #fcd34d; }
+  /* The small ways in and out: their icon stands on the middle of the words. */
+  .dir-app :is(.dir-today-title, .dir-open-title) > svg { margin-right: 3px; }
+  .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title):has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title) > svg { flex: none; vertical-align: 0 !important; }
+  :root .dir-app .dir-drawer-title:has(> svg) { justify-content: flex-start; }
+}
+/* A named link turns between its words; only a bare address may turn anywhere. */
+.auto-link.rt-link { word-break: normal; }

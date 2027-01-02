@@ -383,8 +383,8 @@ function StudentRow({ student, absences, checked, onToggle, onEdit }: {
         {/* The keyboard's way in; its click reaches the row (#keyboard-rows). */}
         <div className="dir-roster-name"><button type="button" className="dir-open-title">{lastFirst(student.name)}</button></div>
         <div className="dir-roster-detail">
-          {[student.instrument, student.section, student.grade].filter(Boolean).join(' · ')}
-          {student.status !== 'Active' && ` · ${student.archivedLabel || student.status}`}
+          {[student.instrument, student.section, student.grade].filter(Boolean).join('\u00a0· ')}
+          {student.status !== 'Active' && `\u00a0· ${student.archivedLabel || student.status}`}
         </div>
       </div>
       {absences > 0 && (

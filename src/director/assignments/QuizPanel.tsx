@@ -162,9 +162,9 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
             Online test <span className={`dir-quiz-state ${open ? 'open' : ''}`}>{open ? 'Open' : 'Closed'}</span>
           </div>
           <div className="dir-field-hint">
-            {onTestQuestions.length} of {bank.length} questions on the test · {quizTotalPoints(onTest)} points
-            {autoPoints > 0 && ` · ${autoPoints} grade themselves`}
-            {writtenPoints > 0 && ` · ${writtenPoints} written for you`}
+            {onTestQuestions.length} of {bank.length} questions on the test&nbsp;· {quizTotalPoints(onTest)} points
+            {autoPoints > 0 && `\u00a0· ${autoPoints} grade themselves`}
+            {writtenPoints > 0 && `\u00a0· ${writtenPoints} written for you`}
           </div>
         </div>
         <button type="button" className={`dir-quiz-toggle ${open ? 'open' : ''}`} disabled={busy} onClick={toggleOpen}>
@@ -187,7 +187,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
         {unkeyed.length > 0 && !keying && (
           <span className="dir-quiz-warn">
             {unkeyed.length === 1 ? '1 question has no answer set' : `${unkeyed.length} questions have no answer set`}
-            {' '}— not scored until you set it.
+            , not scored until you set it.
           </span>
         )}
       </div>
@@ -212,7 +212,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
                 disabled={busy || keyLoading}
                 onChange={e => { void saveAnswer(q.id, e.target.value); }}
               >
-                <option value="">Not set — not scored</option>
+                <option value="">Not set, not scored</option>
                 {(q.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
               </Pick>
             </label>
@@ -260,7 +260,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
       <div className="dir-quiz-bar">
         <span className="dir-quiz-count">
           {loading ? 'Loading…' : `${rows.length} submitted`}
-          {loadError && ' · results did not load, check your connection'}
+          {loadError && '\u00a0· results did not load, check your connection'}
         </span>
         <div className="dir-quiz-tools">
           {rows.length > 0 && (

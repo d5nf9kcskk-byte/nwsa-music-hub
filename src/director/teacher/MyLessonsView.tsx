@@ -49,15 +49,19 @@ import {
   slotSentence, weekOf, WEEKDAY_OPTIONS, type LessonSlot, type SlotChangePlan,
 } from '../lessonSchedule';
 import { enqueueLessonLogMail } from '../lessonLogMail';
-import { todayStr, parseDate, formatTime, formatTimeRange } from '../utils';
+import { todayStr, parseDate, formatTime, keepTimes, formatTimeRange } from '../utils';
 import type { Lesson, Student } from '../types';
 import { studentMatchesQuery } from '../studentSearch';
 import { whenQueued } from '../writeStatus';
 import './lessonLog.css';
 import { LessonAttachmentsCell } from './LessonAttachmentsCell';
 import { backdropClose } from '../../shared/backdropClose';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { useBackCloses, useLeaveForm } from '../useLeaveForm';
+import { mayLeave } from '../../shared/overlayBack';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { plainError } from '../../shared/plainError';
+import '../locations/locations.css';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -453,7 +457,7 @@ export function MyLessonsView() {
         startTime: data.startTime,
         endTime: data.endTime,
         kind: 'lesson',
-        reason: `Lesson — ${me?.name ?? 'Teacher'}`,
+        reason: `Lesson: ${me?.name ?? 'Teacher'}`,
       });
       if (overrideId) await updateLesson(lessonId, { overrideId });
     }
@@ -529,12 +533,13 @@ export function MyLessonsView() {
 
   // ── Per-student log sheet ──────────────────────────────────────────
   if (sheetStudentId && sheetStudent) {
+    const closeSheet = () => { setSheetStudentId(null); setEditingLesson(null); setEditingSlot(false); clearSlotBanners(); };
     return (
       <div className="dir-tab-page">
         <div style={{ padding: '8px 16px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             className="dir-tool-btn"
-            onClick={() => { setSheetStudentId(null); setEditingLesson(null); clearSlotBanners(); }}
+            onClick={() => { if (mayLeave()) closeSheet(); }}
           >
             <ChevronLeft size={14} /> All students
           </button>
@@ -548,7 +553,7 @@ export function MyLessonsView() {
           student={sheetStudent}
           term={activeTerm}
           termOptions={termOptions}
-          onTermChange={setActiveTerm}
+          onTermChange={t => { if (mayLeave()) setActiveTerm(t); }}
         />
         <div className="dir-page-hint" style={{ marginTop: 0 }}>
           {termSummary
@@ -584,7 +589,7 @@ export function MyLessonsView() {
         />
 
         <div className="dir-form-section-label">
-          Lesson log — {activeTerm.term} {activeTerm.schoolYear} ({termLessons.length})
+          Lesson log: {activeTerm.term} {activeTerm.schoolYear} ({termLessons.length})
         </div>
         {termLessons.length === 0 ? (
           <div className="dir-empty-inline">
@@ -602,7 +607,7 @@ export function MyLessonsView() {
                     lesson={l}
                     today={today}
                     confirming={confirmDeleteLesson === l.id}
-                    onEdit={() => setEditingLesson(l)}
+                    onEdit={() => { if (mayLeave()) setEditingLesson(l); }}
                     onMail={() => void sendLogMail(l)}
                     onCancel={() => void handleCancelLesson(l)}
                     onDeleteRequest={() => setConfirmDeleteLesson(l.id)}
@@ -618,7 +623,7 @@ export function MyLessonsView() {
         )}
 
         <div style={{ padding: '4px 16px 8px' }}>
-          <button className="dir-btn dir-btn-primary" onClick={() => setEditingLesson('new')}>
+          <button className="dir-btn dir-btn-primary" onClick={() => { if (mayLeave()) setEditingLesson('new'); }}>
             <Plus size={14} /> Add lesson
           </button>
         </div>
@@ -628,6 +633,7 @@ export function MyLessonsView() {
           sheet={activeSheet}
           studentName={sheetStudent.name}
           onSave={sheet => saveSheet(activeSheetKey, sheet)}
+          onLeave={closeSheet}
         />
 
         <div className="dir-page-hint" style={{ marginBottom: 80 }}>
@@ -644,7 +650,7 @@ export function MyLessonsView() {
       <Tip>
         Open a student to see their lesson log. After each lesson, add a line,
         fill the grade and comments, then have the student type their initials
-        on this device. Nothing is emailed on its own — once a line is finished
+        on this device. Nothing is emailed on its own: once a line is finished
         you can send that lesson’s summary to the family, one line at a time.
       </Tip>
 
@@ -700,7 +706,7 @@ export function MyLessonsView() {
               <span className="dir-ens-swatch" style={{ background: 'var(--dir-primary, #2563eb)' }} />
               <div className="dir-ens-info">
                 <div className="dir-ens-name">
-                  {s.name}{s.instrument ? ` · ${s.instrument}` : ''}
+                  {s.name}{s.instrument ? `\u00a0· ${s.instrument}` : ''}
                   {pending > 0 && (
                     <span className="dir-status-badge absent" style={{ marginLeft: 8 }}>
                       {pending} to finish
@@ -708,8 +714,8 @@ export function MyLessonsView() {
                   )}
                 </div>
                 <div className="dir-ens-sub">
-                  Grade {s.grade ?? '—'} · {count} lesson{count === 1 ? '' : 's'}
-                  {g ? ` · average ${g.rounded}` : ' · not graded yet'}
+                  Grade {s.grade ?? '—'}&nbsp;· {count} lesson{count === 1 ? '' : 's'}
+                  {g ? `\u00a0· average ${g.rounded}` : '\u00a0· not graded yet'}
                 </div>
               </div>
             </button>
@@ -823,7 +829,7 @@ const mailedLabel = (ms: number) =>
 function GradeCell({ grade }: { grade?: string }) {
   const n = lessonGradeValue(grade);
   if (n !== null) return <>{n}</>;
-  if ((grade ?? '').trim()) return <span className="dir-log-missing">{grade} — re-enter as a number</span>;
+  if ((grade ?? '').trim()) return <span className="dir-log-missing">{grade}: re-enter as a number</span>;
   return <span className="dir-log-missing">—</span>;
 }
 
@@ -870,7 +876,7 @@ function LogReadRow({
             && <div className="dir-log-missing">Not emailed</div>}
       </td>
       <td>{parseDate(lesson.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</td>
-      <td>{formatTimeRange(lesson.startTime, lesson.endTime)}</td>
+      <td>{keepTimes(formatTimeRange(lesson.startTime, lesson.endTime))}</td>
       <td><GradeCell grade={lesson.grade} /></td>
       <td>{lesson.teacherInitials || <span className="dir-log-missing">—</span>}</td>
       <td>{lesson.studentInitials || <span className="dir-log-missing">—</span>}</td>
@@ -880,7 +886,7 @@ function LogReadRow({
         {lesson.location && <div className="dir-log-missing"><MapPin size={10} style={{ verticalAlign: '-1px' }} /> {lesson.location}</div>}
         {lesson.conflict && (
           <div style={{ color: 'var(--dir-danger)' }}>
-            <AlertTriangle size={11} style={{ verticalAlign: '-1px' }} /> Misses {lesson.conflict.eventLabel} — confirmed
+            <AlertTriangle size={11} style={{ verticalAlign: '-1px' }} /> Misses {lesson.conflict.eventLabel}, confirmed
           </div>
         )}
         {onAttach && onRemoveAttachment && (
@@ -908,7 +914,7 @@ function LogReadRow({
                   className="dir-icon-btn"
                   onClick={onCancel}
                   aria-label={`Cancel lesson ${index}`}
-                  title="This date isn't happening — the weekly time and every other row are untouched"
+                  title="This date isn't happening: the weekly time and every other row are untouched"
                 >
                   <CalendarOff size={15} />
                 </button>
@@ -917,7 +923,7 @@ function LogReadRow({
                 className="dir-icon-btn"
                 onClick={onDeleteRequest}
                 aria-label={`Delete lesson ${index}`}
-                title="Erase this row completely — unlike Cancel, the weekly time will schedule over it again"
+                title="Erase this row completely: unlike Cancel, the weekly time will schedule over it again"
               >
                 <Trash2 size={15} />
               </button>
@@ -926,7 +932,7 @@ function LogReadRow({
                   className="dir-icon-btn"
                   onClick={onMail}
                   title={lesson.logMailedAt
-                    ? `Already emailed ${mailedLabel(lesson.logMailedAt)} — send it again`
+                    ? `Already emailed ${mailedLabel(lesson.logMailedAt)}. Send it again`
                     : 'Email this line to the family'}
                   aria-label={lesson.logMailedAt
                     ? `Email lesson ${index} to the family again`
@@ -1010,7 +1016,7 @@ function WeeklySlotPanel({
       </div>
       {slot && (
         <div className="dir-page-hint" style={{ marginTop: 0 }}>
-          This is a standing recipe, not a single lesson — changing or removing it here never touches
+          This is a standing recipe, not a single lesson: changing or removing it here never touches
           a lesson already on the calendar. To skip or move just one date, use Cancel or Edit on that
           date’s own row in the log below.
         </div>
@@ -1020,7 +1026,7 @@ function WeeklySlotPanel({
           and what will not, before anything is written. */}
       {plan && (
         <div className="dir-conflict-banner" style={{ margin: '0 16px 8px' }}>
-          <strong>Saved — but the lessons already on the calendar have not moved yet.</strong>
+          <strong>Saved, but the lessons already on the calendar have not moved yet.</strong>
           {/* Which window this offer covers. Silent, it reads as "everything",
               and a change deliberately dated forward would look like it had
               missed half the year. */}
@@ -1028,8 +1034,8 @@ function WeeklySlotPanel({
             <div style={{ marginTop: 4 }}>
               Counting from {parseDate(plan.plan.from).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
               {plan.plan.from > today
-                ? ' — earlier weeks keep the old time.'
-                : ' — including weeks already on the sheet.'}
+                ? '; earlier weeks keep the old time.'
+                : ', including weeks already on the sheet.'}
             </div>
           )}
           <div style={{ marginTop: 6 }}>
@@ -1039,7 +1045,7 @@ function WeeklySlotPanel({
                 sit{plan.plan.move.length === 1 ? 's' : ''} at the old time
                 {plan.plan.move[0] && (
                   <> (the next on {parseDate(plan.plan.move[0].fromDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                  {' at '}{formatTime(plan.plan.move[0].fromStartTime)})</>
+                  {' at '}{keepTimes(formatTime(plan.plan.move[0].fromStartTime))})</>
                 )}.
               </>
             )}
@@ -1054,7 +1060,7 @@ function WeeklySlotPanel({
           {plan.plan.supersede.length > 0 && (
             <div style={{ marginTop: 6 }}>
               <strong>{plan.plan.supersede.length} lesson{plan.plan.supersede.length === 1 ? '' : 's'} at
-              the old time {plan.plan.supersede.length === 1 ? 'is' : 'are'} now doubled up</strong> —
+              the old time {plan.plan.supersede.length === 1 ? 'is' : 'are'} now doubled up</strong>:
               {plan.plan.supersede.length === 1 ? ' that week' : ' those weeks'} already
               {plan.plan.supersede.length === 1 ? ' has' : ' have'} a lesson at {slotSentence(plan.slot)},
               so {student.name} is down for two. Removing the old
@@ -1069,7 +1075,7 @@ function WeeklySlotPanel({
                 plan.plan.keptGraded > 0 ? `${plan.plan.keptGraded} already graded` : '',
                 plan.plan.keptCancelled > 0 ? `${plan.plan.keptCancelled} cancelled` : '',
                 plan.plan.keptOther > 0 ? `${plan.plan.keptOther} set by hand` : '',
-              ].filter(Boolean).join(', ')}. Those stay where they are — change them on their own row.
+              ].filter(Boolean).join(', ')}. Those stay where they are: change them on their own row.
             </div>
           )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
@@ -1103,9 +1109,9 @@ function WeeklySlotPanel({
           <strong>{student.name} is down for two lessons in {doubled.length === 1 ? 'a week' : `${doubled.length} weeks`}.</strong>
           <div style={{ marginTop: 6 }}>
             {doubled.length === 1 ? 'One week has' : 'Those weeks each have'} a lesson
-            at {slotSentence(slot)} and another that is not — the next
+            at {slotSentence(slot)} and another that is not: the next
             on {parseDate(doubled[0].date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-            {' at '}{formatTime(doubled[0].startTime)}. That is what a time change looks like when the
+            {' at '}{keepTimes(formatTime(doubled[0].startTime))}. That is what a time change looks like when the
             new weeks were added before the old ones were moved. Removing the extra
             {doubled.length === 1 ? ' one' : ' ones'} leaves exactly one lesson a week.
             None is graded or cancelled.
@@ -1135,7 +1141,7 @@ function WeeklySlotPanel({
             {student.name}’s own schedule and your calendar both follow it.
             {moved.pullouts > 0 && (
               <> {moved.pullouts} of them had a confirmed pull-out from a rehearsal at the OLD
-              time — that has been withdrawn, so re-open those rows to confirm the new one.
+              time: that has been withdrawn, so re-open those rows to confirm the new one.
               Confirming is what tells the ensemble director.</>
             )}
           </span>
@@ -1153,7 +1159,7 @@ function WeeklySlotPanel({
           {scheduled === 0 && (
             <div className="dir-page-hint" style={{ margin: '0 0 6px', padding: 0 }}>
               Nothing is on {student.name}’s calendar yet. The weekly time on its own does not
-              put lessons anywhere — this button is what does, and it is what makes the lesson
+              put lessons anywhere: this button is what does, and it is what makes the lesson
               show on your calendar and on {student.name}’s schedule.
             </div>
           )}
@@ -1168,7 +1174,7 @@ function WeeklySlotPanel({
               know it is Thanksgiving and not a broken generator. */}
           {!__ORG_PERSONNEL__ && noSchool > 0 && (
             <div className="dir-page-hint" style={{ margin: '6px 0 0', padding: 0 }}>
-              {noSchool} more {noSchool === 1 ? 'week is' : 'weeks are'} skipped —
+              {noSchool} more {noSchool === 1 ? 'week is' : 'weeks are'} skipped:
               MDCPS is closed {noSchool === 1 ? 'that day' : 'those days'} (holiday, break,
               or a teacher planning day). Add one by hand from “Add lesson” if you teach
               through it.
@@ -1201,13 +1207,13 @@ function WeeklySlotPanel({
           <span>
             Added {added.count} lesson{added.count === 1 ? '' : 's'}.
             {!__ORG_PERSONNEL__ && added.skipped > 0 && (
-              <> Skipped {added.skipped} — MDCPS is closed
+              <> Skipped {added.skipped}: MDCPS is closed
               {added.skipped === 1 ? ' that day' : ' those days'} (holiday, break, or a
               teacher planning day), so no lesson was put on
               {added.skipped === 1 ? ' it' : ' them'}.</>
             )}
             {added.conflicts > 0 && (
-              <> {added.conflicts} of them overlap a rehearsal or class — open those below to
+              <> {added.conflicts} of them overlap a rehearsal or class: open those below to
               confirm the pull-out, which is what tells the ensemble director.</>
             )}
           </span>
@@ -1237,6 +1243,8 @@ function SlotEditor({ student, slot, today, onSave, onCancel }: {
   // switch after winter break" without hand-editing a term's worth of rows.
   const [effectiveFrom, setEffectiveFrom] = useState(today);
   const [saving, setSaving] = useState(false);
+  const { typed, leave } = useLeaveForm({ weekday, startTime, endTime, location, effectiveFrom });
+  useBackCloses(() => leave(onCancel));
   const valid = !!startTime && !!endTime && endTime > startTime;
   const startsLater = effectiveFrom > today;
   const startsEarlier = effectiveFrom < today;
@@ -1244,7 +1252,7 @@ function SlotEditor({ student, slot, today, onSave, onCancel }: {
   return (
     <>
       <div className="dir-form-section-label">Weekly lesson time</div>
-      <div style={{ padding: '0 16px' }}>
+      <div style={{ padding: '0 16px' }} data-typed={typed}>
         <div className="dir-field">
           <label className="dir-label">Day</label>
           <Pick className="dir-select" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
@@ -1301,7 +1309,7 @@ function SlotEditor({ student, slot, today, onSave, onCancel }: {
           >
             Save weekly time
           </button>
-          <button className="dir-btn dir-btn-ghost" disabled={saving} onClick={onCancel}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" disabled={saving} onClick={() => leave(onCancel)}>Cancel</button>
           {slot && (
             <button
               className="dir-btn dir-btn-danger"
@@ -1337,7 +1345,7 @@ function MailBanner({ mail, onSend, onDismiss }: {
       {mail.step === 'offer' && (
         <>
           <span>
-            Saved. Nothing has been sent — send {mail.name}’s family the summary of this lesson?
+            Saved. Nothing has been sent: send {mail.name}’s family the summary of this lesson?
           </span>
           <button type="button" className="dir-btn dir-btn-primary dir-sc-small" onClick={onSend}>
             Email the family
@@ -1352,7 +1360,7 @@ function MailBanner({ mail, onSend, onDismiss }: {
             {mail.queued
               ? `Summary queued for ${mail.name}'s family email.`
               : mail.mailto
-                ? `Not queued — open Mail to send ${mail.name}'s summary yourself.`
+                ? `Not queued: open Mail to send ${mail.name}'s summary yourself.`
                 : `No family email on file for ${mail.name}, so nothing was sent.`}
           </span>
           {mail.mailto && <a className="dir-tool-btn" href={mail.mailto}>Open in Mail</a>}
@@ -1368,10 +1376,12 @@ function MailBanner({ mail, onSend, onDismiss }: {
  * Faculty / Student / Dean signature-and-date lines. Filled in once a term,
  * so one Save covers the lot rather than a write per keystroke.
  */
-function SheetExtrasPanel({ sheet, studentName, onSave }: {
+function SheetExtrasPanel({ sheet, studentName, onSave, onLeave }: {
   sheet?: LessonLogSheet;
   studentName: string;
   onSave: (sheet: LessonLogSheet) => Promise<void>;
+  /** Back, once its question is answered. */
+  onLeave: () => void;
 }) {
   const [rows, setRows] = useState<JuryPiece[]>(() => juryRows(sheet));
   const [faculty, setFaculty] = useState(sheet?.facultySignature ?? '');
@@ -1382,6 +1392,10 @@ function SheetExtrasPanel({ sheet, studentName, onSave }: {
   const [deanDate, setDeanDate] = useState(sheet?.deanSignedDate ?? '');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const fields = { rows, faculty, facultyDate, studentSig, studentDate, dean, deanDate };
+  const [savedAs, setSavedAs] = useState<object>(fields);
+  const { typed, leave } = useLeaveForm(fields, savedAs);
+  useBackCloses(() => leave(onLeave), !!typed);
 
   function setRow(i: number, patch: Partial<JuryPiece>) {
     setSaved(false);
@@ -1402,7 +1416,7 @@ function SheetExtrasPanel({ sheet, studentName, onSave }: {
   };
 
   return (
-    <>
+    <div data-typed={typed} style={{ display: 'contents' }}>
       <div className="dir-form-section-label">Jury repertoire list</div>
       <div className="dir-page-hint" style={{ marginTop: 0 }}>
         The five pieces {studentName} brings to jury this term. Saved with this term’s sheet,
@@ -1450,6 +1464,7 @@ function SheetExtrasPanel({ sheet, studentName, onSave }: {
             setSaving(true);
             try {
               await onSave(build());
+              setSavedAs(fields);
               setSaved(true);
             } finally {
               setSaving(false);
@@ -1460,7 +1475,7 @@ function SheetExtrasPanel({ sheet, studentName, onSave }: {
         </button>
         {saved && <span className="dir-page-hint" style={{ margin: 0, padding: 0 }}>Saved.</span>}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -1494,6 +1509,8 @@ function StudentAssignEditor({ allStudents, assignedIds, onSave, onClose }: {
   onClose: () => void;
 }) {
   const [ids, setIds] = useState(assignedIds);
+  const { typed, leave } = useLeaveForm({ ids });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -1509,12 +1526,12 @@ function StudentAssignEditor({ allStudents, assignedIds, onSave, onClose }: {
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label="My students" tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">My students</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-sc-search">
@@ -1525,14 +1542,14 @@ function StudentAssignEditor({ allStudents, assignedIds, onSave, onClose }: {
             {filtered.map(s => (
               <label key={s.id} className="tick-row">
                 <input type="checkbox" className="tick" checked={ids.includes(s.id)} onChange={() => toggle(s.id)} />
-                <span>{s.name}{s.instrument ? ` · ${s.instrument}` : ''}</span>
+                <span>{s.name}{s.instrument ? `\u00a0· ${s.instrument}` : ''}</span>
               </label>
             ))}
             {filtered.length === 0 && <div className="dir-loc-empty">No students match.</div>}
           </div>
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)} disabled={saving}>Cancel</button>
           <button className="dir-btn dir-btn-primary" disabled={saving} onClick={async () => { setSaving(true); await onSave(ids); }}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -1630,6 +1647,8 @@ function LessonLogPage({
   );
   const [showMore, setShowMore] = useState(!!(lesson?.location || lesson?.conflict || lesson?.notes));
   const [ackConflict, setAckConflict] = useState(!!lesson?.conflict);
+  const { typed, leave } = useLeaveForm({ date, startTime, endTime, location, notes, grade, gradeNote, pieces, payrollMinutes, teacherInitials, studentInitials });
+  useBackCloses(() => leave(onClose));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -1753,7 +1772,7 @@ function LessonLogPage({
     // after reaching this step could save under a student initial that no
     // longer describes what's on the row.
     if (!teacherReady) {
-      setError('Something in the lesson details changed — check the row above before saving.');
+      setError('Something in the lesson details changed: check the row above before saving.');
       setStep('teacher');
       return;
     }
@@ -1805,7 +1824,7 @@ function LessonLogPage({
     if (crossesWeek) {
       setError(
         `That lands in a different week than the standing ${slotSentence(slot!)} time. `
-        + 'Cancel this lesson and use "Add lesson" for a one-off on the new date instead — '
+        + 'Cancel this lesson and use "Add lesson" for a one-off on the new date instead: '
         + 'moving it here would leave this week looking unscheduled, and the standing time '
         + 'would quietly fill it back in.',
       );
@@ -1821,18 +1840,18 @@ function LessonLogPage({
   }
 
   return (
-    <div className="dir-tab-page">
+    <div className="dir-tab-page" data-typed={typed}>
       <div style={{ padding: '8px 16px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-        <button className="dir-tool-btn" onClick={onClose} disabled={saving}>
+        <button className="dir-tool-btn" onClick={() => leave(onClose)} disabled={saving}>
           <ChevronLeft size={14} /> Back to the log
         </button>
       </div>
 
       <div className="dir-form-section-label" style={{ marginTop: 4 }}>
-        {lesson ? `Edit lesson ${rowNumber}` : `Lesson ${rowNumber}`} — {student.name}
+        {lesson ? `Edit lesson ${rowNumber}` : `Lesson ${rowNumber}`}: {student.name}
       </div>
       <div className="dir-page-hint" style={{ marginTop: 0 }}>
-        {term.term} {term.schoolYear} · {lessonLengthLabel(student.grade)} ·{' '}
+        {term.term} {term.schoolYear}&nbsp;· {lessonLengthLabel(student.grade)} ·{' '}
         {above.length === 0
           ? 'first lesson on this sheet'
           : `${above.length} earlier lesson${above.length === 1 ? '' : 's'} shown above this row`}
@@ -1938,7 +1957,7 @@ function LessonLogPage({
                 <GrowTextarea
                   className="dir-input" rows={5} value={gradeNote} disabled={step === 'student'}
                   onChange={e => setGradeNote(e.target.value)}
-                  placeholder={'What you worked on, what to practise, what improved.\nAs many lines as you need — the box grows.'}
+                  placeholder={'What you worked on, what to practise, what improved.\nAs many lines as you need: the box grows.'}
                   aria-label="Technique and comments"
                 />
                 {step === 'teacher' && last?.gradeNote && (
@@ -1988,11 +2007,11 @@ function LessonLogPage({
 
         {hasConflict && (
           <div className="dir-conflict-banner">
-            ⚠ <strong>Scheduling conflict</strong> — {student.name} is expected at{' '}
+            ⚠ <strong>Scheduling conflict</strong>: {student.name} is expected at{' '}
             {conflicts.map((c, i) => (
               <span key={c.event.id}>
                 {i > 0 && ', '}
-                <strong>{ensembleMap[c.ensembleId]?.name ?? c.event.type}</strong> ({formatTimeRange(c.event.startTime, c.event.endTime)})
+                <strong>{ensembleMap[c.ensembleId]?.name ?? c.event.type}</strong> ({keepTimes(formatTimeRange(c.event.startTime, c.event.endTime))})
               </span>
             ))}{' '}
             during this lesson time.
@@ -2023,7 +2042,7 @@ function LessonLogPage({
           <>
             <div className="dir-form-section-label" style={{ paddingLeft: 0 }}>Student initials</div>
             <div className="dir-page-hint" style={{ margin: '0 0 12px', padding: 0 }}>
-              Hand the device to {student.name}. The row above is what they are confirming — their
+              Hand the device to {student.name}. The row above is what they are confirming: their
               initials go on this line, beside yours.
             </div>
             <div className="dir-field">
@@ -2054,12 +2073,12 @@ function LessonLogPage({
                   className="dir-btn dir-btn-ghost"
                   onClick={saveScheduleOnly}
                   disabled={saving || !validTimes || (hasConflict && !ackConflict) || crossesWeek}
-                  title="Save just the date, time, and location — no grade or initials needed yet"
+                  title="Save just the date, time, and location: no grade or initials needed yet"
                 >
                   {saving ? 'Saving…' : 'Save schedule only'}
                 </button>
               )}
-              <button className="dir-btn dir-btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
+              <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)} disabled={saving}>Cancel</button>
             </>
           ) : (
             <>

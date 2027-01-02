@@ -6,7 +6,7 @@ import { BackLink } from './components/BackLink';
 import { useEnsembles } from '../director/hooks/useEnsembles';
 import { useEvent } from '../director/hooks/useEvents';
 import { useRepertoire } from '../director/hooks/useRepertoire';
-import { todayStr, formatTime, formatTimeRange, ensembleDisplayName, isMasterClass } from '../director/utils';
+import { todayStr, formatTime, keepTimes, formatTimeRange, ensembleDisplayName, isMasterClass } from '../director/utils';
 import { PlayingToday } from './components/PlayingToday';
 import { PubEventCard } from './components/PubEventCard';
 import { NotesText } from './components/NotesText';
@@ -170,7 +170,7 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
         <div className="pub-alert-banner" onClick={onCancelTap} style={{ cursor: 'pointer' }}>
           <XCircle size={15} style={{ verticalAlign: '-2px' }} />{' '}
           <strong>{t('event.isCancelled', { type: tType(event.type).toLowerCase() })}</strong>
-          {(__ORG_PERSONNEL__ ? noteAlone(event.changeNote) : event.changeNote) ? <div className="pub-alert-note">{__ORG_PERSONNEL__ ? noteAlone(event.changeNote) : changeNoteFor(event, formatLang())}</div> : null}
+          {noteAlone(changeNoteFor(event, formatLang())) ? <div className="pub-alert-note">{noteAlone(changeNoteFor(event, formatLang()))}</div> : null}
         </div>
       )}
       {/* A personnel build marks an updated call and shows it as it stands, never its note or what it was (#player-no-history). */}
@@ -199,7 +199,7 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
                   <span className="pub-daysheet-value">{dateLabel}</span>
                   {event.startTime && (
                     <span className="pub-daysheet-time">
-                      {formatTime(event.startTime)}{event.endTime ? ` – ${formatTime(event.endTime)}` : ''}
+                      {keepTimes(formatTime(event.startTime))}{event.endTime ? ` – ${keepTimes(formatTime(event.endTime))}` : ''}
                     </span>
                   )}
                 </div>
@@ -294,7 +294,7 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
               <div className="pub-event-actionbar-date">
                 {shortDate}
                 {(event.type === 'Concert' && event.callTime ? event.callTime : event.startTime) &&
-                  ` · ${formatTime(event.type === 'Concert' && event.callTime ? event.callTime : event.startTime!)}`}
+                  `\u00a0· ${keepTimes(formatTime(event.type === 'Concert' && event.callTime ? event.callTime : event.startTime!))}`}
               </div>
               {/* The room or hall; the page has the whole place. */}
               {event.location && <div className="pub-event-actionbar-venue">{event.location.split(',')[0]}</div>}
@@ -406,13 +406,13 @@ function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensemb
           {event.callTime && (
             <div className="pub-daysheet-row">
               <span className="pub-daysheet-label">{t('event.callTime')}</span>
-              <span className="pub-daysheet-time">{formatTime(event.callTime)}</span>
+              <span className="pub-daysheet-time">{keepTimes(formatTime(event.callTime))}</span>
             </div>
           )}
           {(__ORG_PERSONNEL__ || event.startTime) && (
             <div className="pub-daysheet-row">
               <span className="pub-daysheet-label">{__ORG_PERSONNEL__ ? tType(event.type) : t('event.concertStarts')}</span>
-              <span className="pub-daysheet-time">{__ORG_PERSONNEL__ ? formatTimeRange(event.startTime, event.endTime) || t(event.type === 'Concert' || event.type === 'Rehearsal' ? 'card.timeTba' : 'card.allDay') : formatTime(event.startTime)}</span>
+              <span className="pub-daysheet-time">{__ORG_PERSONNEL__ ? keepTimes(formatTimeRange(event.startTime, event.endTime)) || t(event.type === 'Concert' || event.type === 'Rehearsal' ? 'card.timeTba' : 'card.allDay') : keepTimes(formatTime(event.startTime))}</span>
             </div>
           )}
           {event.dress && (
@@ -443,7 +443,7 @@ function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensemb
           {event.pickupTime && (
             <div className="pub-daysheet-row">
               <span className="pub-daysheet-label">{t('event.pickup')}</span>
-              <span className="pub-daysheet-time">{formatTime(event.pickupTime)}</span>
+              <span className="pub-daysheet-time">{keepTimes(formatTime(event.pickupTime))}</span>
             </div>
           )}
         </div>

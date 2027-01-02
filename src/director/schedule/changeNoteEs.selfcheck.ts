@@ -15,9 +15,10 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { changeNoteBesideStatus, changeNoteFor, noteAfterWord, reconcileChangeNoteEs } from '../../shared/changeNoteEs.ts';
+import { changeNoteBesideStatus, changeNoteFor, noteAfterWord, noteAlone, reconcileChangeNoteEs } from '../../shared/changeNoteEs.ts';
 import { revertPlan } from './changePlan.ts';
 import type { CalendarEvent } from '../types.ts';
+import { keepTimes } from '../utils.ts';
 import { capDetails, eventDescription, googleDetails, GOOGLE_DETAILS_MAX } from '../../public/components/calendarText.ts';
 
 const repo = resolve(import.meta.dirname, '../../..');
@@ -40,7 +41,7 @@ assert(changeNoteFor({}, 'en') === undefined, 'no note stays undefined');
 assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled', changeNoteEs: 'Cancelado' }, 'es') === undefined, 'a cancelled row does not repeat "Cancelled", in either language');
 assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: ' canceled. ' }, 'en') === undefined, 'nor a spelling of it');
 assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled: the hall flooded' }, 'en') === 'Cancelled: the hall flooded', 'a reason still prints');
-assert(noteAfterWord('Cancelled') === '' && noteAfterWord() === '' && noteAfterWord('Cancelled: the hall flooded') === ' · The hall flooded' && noteAfterWord('Changed hall') === ' · Changed hall', 'after "Cancelled:" a note does not say the word again');
+assert(noteAfterWord('Cancelled') === '' && noteAfterWord() === '' && noteAfterWord('Cancelled: the hall flooded') === '\u00a0· The hall flooded' && noteAfterWord('Changed hall') === '\u00a0· Changed hall', 'after "Cancelled:" a note does not say the word again');
 assert(changeNoteBesideStatus({ status: 'Scheduled', changeNote: 'Cancelled' }, 'en') === 'Cancelled', 'a live event keeps its note, whatever it says');
 assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled', changeNoteEs: 'Cancelado' }, 'en') === undefined && changeNoteFor({ changeNote: 'Cancelled' }, 'en') === 'Cancelled', 'the stored note is untouched');
 
@@ -188,5 +189,11 @@ for (const f of readdirSync(join(repo, 'config/orgs')).filter(n => n.endsWith('.
   assert(/const description = eventDescription\(event\);/.test(atc), 'the .ics file is written from eventDescription with the stored note');
   assert(/const description = googleDetails\(event, formatLang\(\), link\);/.test(atc), 'the Google link is written from googleDetails in the reader\'s language');
 }
+
+// Both sites say the word once, in either language, and a time keeps its AM or PM in both.
+assert(noteAlone('Cancelada: el salón se inundó') === 'El salón se inundó' && noteAlone('Cancelado') === '' && noteAlone('Cancelled: the hall flooded') === 'The hall flooded',
+  'the word already on the row is not said again, in English or Spanish');
+assert(keepTimes('Sale a las 6:00 p.m. · Patio') === 'Sale a las 6:00\u00a0p.m.\u00a0· Patio' && keepTimes('6:00 PM · Hall') === '6:00\u00a0PM\u00a0· Hall',
+  'a time keeps its AM or PM and a line never starts with the dot, in both languages');
 
 console.log(`changeNoteEs self-check: ok (${checks} checks)`);

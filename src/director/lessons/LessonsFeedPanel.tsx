@@ -81,12 +81,12 @@ export function LessonsFeedPanel() {
       {!token ? (
         <>
           <p className="dir-field-hint" style={{ margin: '0 0 8px' }}>
-            Subscribe to every scheduled lesson — student, teacher, and room — in your own
+            Subscribe to every scheduled lesson (student, teacher, and room) in your own
             calendar app. It builds at the next feed refresh and keeps itself up to date.
           </p>
           <p className="dir-lessons-feed-warn">
             Read this first: calendar feeds have no sign-in, so the link itself is the only
-            thing protecting it. Anyone you send it to — or anyone they forward it to — can
+            thing protecting it. Anyone you send it to, or anyone they forward it to, can
             read every student&rsquo;s lesson schedule, for as long as the link lives. Keep it
             to yourself, and reset it here if it ever gets out.
           </p>
@@ -110,7 +110,7 @@ export function LessonsFeedPanel() {
             <div className="dir-lessons-feed-pending">
               <p style={{ margin: '0 0 8px' }}>
                 <strong>Not ready yet.</strong> Your link is saved, but the calendar service
-                behind it is not answering — it is deployed separately from the rest of the
+                behind it is not answering: it is deployed separately from the rest of the
                 Hub. Subscribing now would fail, so hold off until this clears. If the rest
                 of the Hub is loading fine, this is on our side, not yours.
               </p>
@@ -159,10 +159,10 @@ export function LessonsFeedPanel() {
             )}
           </div>
           <p className="dir-field-hint" style={{ margin: 0 }}>
-            Resetting makes a new address and stops the old one immediately — the next time
+            Resetting makes a new address and stops the old one immediately: the next time
             anyone&rsquo;s calendar checks that link it is refused. That is how you take access
             back if it gets out. You (and anyone you meant to share it with) then re-subscribe
-            with the new link. Calendar name: <strong>{ORG.ics.namePrefix} · Lessons (private)</strong>.
+            with the new link. Calendar name: <strong>{ORG.ics.namePrefix}&nbsp;· Lessons (private)</strong>.
           </p>
         </>
       )}

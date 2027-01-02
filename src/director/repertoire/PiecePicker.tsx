@@ -249,7 +249,7 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
                     <button
                       type="button"
                       className="dir-piece-grip"
-                      aria-label={`Reorder ${p.title} — drag, or use arrow keys`}
+                      aria-label={`Reorder ${p.title}: drag, or use arrow keys`}
                       onPointerDown={e => onGripDown(e, i)}
                       onPointerMove={onGripMove}
                       onPointerUp={onGripUp}
@@ -305,7 +305,7 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
                     </label>
                     {isNone && (
                       <div className="dir-piece-mvt-warn" role="status">
-                        {__ORG_PERSONNEL__ ? 'No movements selected. Tick the ones you are playing, or All movements.' : 'No movements selected — check the ones you\'re playing, or All movements.'}
+                        No movements selected. Tick the ones you are playing, or All movements.
                       </div>
                     )}
                     {movements.map((m, mi) => {
@@ -325,7 +325,7 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
                     {playing.length > 1 && (
                       <div className="dir-piece-mvt-order">
                         <div className="dir-piece-mvt-hint">
-                          Playing order{reordered ? '' : ' (score order)'} — drag ≡ or type a number.
+                          Playing order{reordered ? '' : ' (score order)'}: drag ≡ or type a number.
                         </div>
                         <MovementOrder
                           order={playing}
@@ -407,7 +407,7 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
       <div className="dir-piece-list">
         {filtered.length === 0 ? (
           <div className="dir-empty-inline">
-            {search ? `No pieces match "${search}".` : 'No pieces yet — use + to quick-add.'}
+            {search ? `No pieces match "${search}".` : 'No pieces yet: use + to quick-add.'}
           </div>
         ) : (
           filtered.map(p => {

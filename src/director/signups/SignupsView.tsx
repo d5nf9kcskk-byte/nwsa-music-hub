@@ -113,8 +113,7 @@ export function SignupsView() {
   const { contacts, saveContact } = useContacts(canManageRoster);
   // A form and its editor are pages in place, so opening either melts.
   const [openId, setOpenId] = useDissolvedState<string | null>(null);
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
-  if (__ORG_PERSONNEL__) useEffect(() => (openId ? registerOverlayClose(() => setOpenId(null)) : undefined), [openId, setOpenId]);
+  useEffect(() => (openId ? registerOverlayClose(() => setOpenId(null)) : undefined), [openId, setOpenId]);
   const [editing, setEditing] = useDissolvedState<{ form: SignupForm | null; draft: Draft } | null>(null);
   // "New form" first asks what kind (#forms); the kind picks the template.
   const [picking, setPicking] = useState(false);
@@ -279,7 +278,7 @@ export function SignupsView() {
           <p>
             {__ORG_PERSONNEL__
               ? 'A form asks players to say yes or fill out the paperwork in one place. You get their names and signatures without chasing email.'
-              : 'A form asks students to say yes or fill out the paperwork in one place — you get their names, grades, and signatures without chasing email. The All-State template sets one up in about a minute.'}
+              : 'A form asks students to say yes or fill out the paperwork in one place: you get their names, grades, and signatures without chasing email. The All-State template sets one up in about a minute.'}
           </p>
         </div>
       )}
@@ -294,7 +293,7 @@ export function SignupsView() {
         return (
           <Fragment key={group}>
             <div className="dir-signup-section">
-              {group === 'open' ? 'Open' : group === 'scheduled' ? 'Scheduled' : (__ORG_PERSONNEL__ ? 'Closed: archived, not shown to players' : 'Closed — archived, not shown to students')}
+              {group === 'open' ? 'Open' : group === 'scheduled' ? 'Scheduled' : (__ORG_PERSONNEL__ ? 'Closed: archived, not shown to players' : 'Closed: archived, not shown to students')}
             </div>
             {inGroup.map(f => {
         const mine = latestPerStudent(responses.filter(r => r.formId === f.id))
@@ -325,7 +324,7 @@ export function SignupsView() {
             </div>
             <div className="dir-signup-card-who">
               {audienceLabel(audienceOf(f, audiences), id => ensembles.find(e => e.id === id)?.name ?? '', fam => INSTRUMENT_FAMILY_LABEL[fam])}
-              {f.ownerName && <> · for {f.ownerName}</>}
+              {f.ownerName && <>&nbsp;· for {f.ownerName}</>}
             </div>
           </button>
         );
@@ -497,7 +496,7 @@ function SignupDetail({
   }
 
   function printPacket() {
-    if (printRef.current) printViaPopup(`${ORG.brandName} — ${form.title}`, printRef.current.outerHTML);
+    if (printRef.current) printViaPopup(`${ORG.brandName}: ${form.title}`, printRef.current.outerHTML);
     else window.print();
   }
 
@@ -598,10 +597,10 @@ function SignupDetail({
         {form.audienceMode === 'open'
           ? (__ORG_PERSONNEL__
             ? 'Anyone with this link can fill it in, on the roster or not. Players also find it on their own page while it is open, so they don’t need the link.'
-            : 'Anyone with this link can fill it in, roster or not — send it wherever the people you want are (email, a flyer, a QR code). It won’t appear on the Hub home page.')
+            : 'Anyone with this link can fill it in, roster or not: send it wherever the people you want are (email, a flyer, a QR code). It won’t appear on the Hub home page.')
           : form.audienceMode === 'students'
-          ? (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'This form is by invitation — share the link with the students you picked. It won’t appear on the Hub home page.')
-          : (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'Students also see this on the Hub home page and on their own schedule page — they don’t need the link. It stops showing once they’ve sent it.')}
+          ? (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'This form is by invitation. Share the link with the students you picked. It won’t appear on the Hub home page.')
+          : (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'Students also see this on the Hub home page and on their own schedule page: they don’t need the link. It stops showing once they’ve sent it.')}
       </p>
 
       {__ORG_PERSONNEL__ && oneMoreDay && <div className="pm-tools">{oneMoreDay}</div>}
@@ -660,7 +659,7 @@ function SignupDetail({
       )}
 
       {/* Responses. */}
-      <div className="dir-signup-section">Responses{arrived.size > 0 && <> · {arrived.size} arrived</>}</div>
+      <div className="dir-signup-section">Responses{arrived.size > 0 && <>&nbsp;· {arrived.size} arrived</>}</div>
       {latest.length === 0 && (
         <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'Nothing in yet. Responses land here the moment someone sends one.' : 'Nothing in yet. Responses land here the moment a student sends one.'}</div>
       )}
@@ -700,7 +699,7 @@ function SignupDetail({
                 {questions.map(q => (
                   <div key={q.id} className="dir-signup-answer">
                     <div className="dir-signup-answer-q">{q.label}</div>
-                    <div className="dir-signup-answer-a">{answers[q.id] || <em>{__ORG_PERSONNEL__ ? 'No answer' : '— no answer —'}</em>}</div>
+                    <div className="dir-signup-answer-a">{answers[q.id] || <em>No answer</em>}</div>
                   </div>
                 ))}
                 {r.signature && (
@@ -711,7 +710,7 @@ function SignupDetail({
                 )}
                 {r.guardianSignature && (
                   <div className="dir-signup-answer">
-                    <div className="dir-signup-answer-q">Signed by parent/guardian{r.guardianName ? ` — ${r.guardianName}` : ''}</div>
+                    <div className="dir-signup-answer-q">Signed by parent/guardian{r.guardianName ? `: ${r.guardianName}` : ''}</div>
                     <div className="dir-signup-sig">{r.guardianSignature}</div>
                     {r.guardianEmail && <a className="dir-signup-answer-a" href={`mailto:${r.guardianEmail}`}><EmailText>{r.guardianEmail}</EmailText></a>}
                   </div>
@@ -776,7 +775,7 @@ function SignupDetail({
           <div className="dir-signup-waiting">
             {waiting.map(s => (
               <span key={s.id} className="dir-signup-waiting-chip">
-                {s.name}{s.grade ? ` · ${s.grade}` : ''}{arrived.has(s.id) ? ' · arrived' : ''}
+                {s.name}{s.grade ? `\u00a0· ${s.grade}` : ''}{arrived.has(s.id) ? '\u00a0· arrived' : ''}
               </span>
             ))}
           </div>
@@ -825,7 +824,7 @@ function SignupDetail({
                     <div className="signup-sheet-statement"><NotesText text={form.signatureStatement} /></div>
                     <div className="signup-sheet-line">
                       <span className="signup-sheet-sig">{r.signature ?? '—'}</span>
-                      <span className="signup-sheet-cap">{__ORG_PERSONNEL__ ? 'Signature' : 'Student signature'} (typed) · {__ORG_PERSONNEL__ ? new Date(r.submittedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : new Date(r.submittedAt).toLocaleString()}</span>
+                      <span className="signup-sheet-cap">{__ORG_PERSONNEL__ ? 'Signature' : 'Student signature'} (typed)&nbsp;· {__ORG_PERSONNEL__ ? new Date(r.submittedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : new Date(r.submittedAt).toLocaleString()}</span>
                     </div>
                   </div>
                 )}
@@ -835,8 +834,8 @@ function SignupDetail({
                     <div className="signup-sheet-line">
                       <span className="signup-sheet-sig">{r.guardianSignature ?? '—'}</span>
                       <span className="signup-sheet-cap">
-                        Parent/guardian signature (typed){r.guardianName ? ` · ${r.guardianName}` : ''}
-                        <EmailText>{r.guardianEmail ? ` · ${r.guardianEmail}` : ''}</EmailText>
+                        Parent/guardian signature (typed){r.guardianName ? `\u00a0· ${r.guardianName}` : ''}
+                        <EmailText>{r.guardianEmail ? `\u00a0· ${r.guardianEmail}` : ''}</EmailText>
                       </span>
                     </div>
                   </div>
@@ -872,11 +871,11 @@ function SignupSlotSchedule({ question, bookings, freeingId, onFree }: {
       <div className="dir-signup-slots-head">
         <span className="dir-signup-slots-title">{question.label}</span>
         <span className="dir-signup-slots-count">
-          {booked} booked · {open} open
+          {booked} booked&nbsp;· {open} open
         </span>
       </div>
       {slots.length === 0 ? (
-        <div className="dir-empty-inline">No times listed — edit the form to add slots.</div>
+        <div className="dir-empty-inline">No times listed: edit the form to add slots.</div>
       ) : (
         <div className="dir-signup-slots-grid">
           {slots.map((label, i) => {
@@ -1049,13 +1048,13 @@ function SignupLessonConverter({ form, bookings, students, today }: {
             <p className="dir-signup-hint">
               <AlertTriangle size={13} /> {result.conflicts}{' '}
               {result.conflicts === 1 ? 'lands' : 'land'} during a rehearsal or class that student
-              is expected at. Open My Lessons to cancel or move those — the Hub does not pull
+              is expected at. Open My Lessons to cancel or move those: the Hub does not pull
               anyone out of an ensemble on its own.
             </p>
           )}
           <p className="dir-field-hint" style={{ margin: 0 }}>
             They are on your lessons calendar now, and each student&rsquo;s own calendar feed
-            picks up the time on its next refresh — nobody has to subscribe to anything new.
+            picks up the time on its next refresh: nobody has to subscribe to anything new.
           </p>
         </>
       ) : (
@@ -1071,7 +1070,7 @@ function SignupLessonConverter({ form, bookings, students, today }: {
           {plan.skipped.length > 0 && (
             <div className="dir-empty-inline">
               {plan.skipped.length} {plan.skipped.length === 1 ? 'booking cannot' : 'bookings cannot'} repeat:{' '}
-              {plan.skipped.map(s => `${s.booking.studentName} — ${s.reason}`).join('; ')}.
+              {plan.skipped.map(s => `${s.booking.studentName}: ${s.reason}`).join('; ')}.
             </div>
           )}
 
@@ -1080,7 +1079,7 @@ function SignupLessonConverter({ form, bookings, students, today }: {
               <p className="dir-signup-hint">
                 <strong>{plan.planned.length}</strong>{' '}
                 {plan.planned.length === 1 ? 'student' : 'students'}, weekly through{' '}
-                {formatDate(through)}. Holidays and breaks are included — cancel those on your
+                {formatDate(through)}. Holidays and breaks are included: cancel those on your
                 own sheet. Dates that already have a lesson are left alone, cancelled ones
                 included.
                 {replacing.length > 0 && (
@@ -1143,10 +1142,9 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
   const [draft, setDraft] = useState<Draft>(initial);
   /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
   // Not formChanged(): importing formGuards.ts here moves it in the school's built file.
-  const typed = __ORG_PERSONNEL__ && JSON.stringify(draft) !== JSON.stringify(initial);
+  const typed = JSON.stringify(draft) !== JSON.stringify(initial);
   const leave = () => askToClose(typed, onClose);
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
-  if (__ORG_PERSONNEL__) useEffect(() => { closeRef.current = leave; });
+  useEffect(() => { closeRef.current = leave; });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [studentQuery, setStudentQuery] = useState('');
@@ -1262,20 +1260,20 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
     // rejected at send time, after the student filled the whole form in.
     // Refused here, which is the only way the combination could be created.
     if (openMode && draft.questions.some(q => q.type === 'timeslot')) {
-      setSaveError(__ORG_PERSONNEL__ ? 'A form can’t offer time slots here. Remove the time slot question, then save.' : '“Anyone with the link” forms can’t offer time slots — the slot has to be held for someone on the roster. Remove the time slot question, or pick a different audience.');
+      setSaveError(__ORG_PERSONNEL__ ? 'A form can’t offer time slots here. Remove the time slot question, then save.' : '“Anyone with the link” forms can’t offer time slots: the slot has to be held for someone on the roster. Remove the time slot question, or pick a different audience.');
       return;
     }
     // Same anchor problem for a signed PDF (#sign-pdf): storage.rules files it
     // under a student doc, and an open sign-up has none.
     if (openMode && draft.signPdf) {
-      setSaveError(__ORG_PERSONNEL__ ? 'A form can’t collect a signed PDF here. Remove the PDF, then save.' : '“Anyone with the link” forms can’t collect a signed PDF — the signed form is filed under a student on the roster. Remove the PDF, or pick a different audience.');
+      setSaveError(__ORG_PERSONNEL__ ? 'A form can’t collect a signed PDF here. Remove the PDF, then save.' : '“Anyone with the link” forms can’t collect a signed PDF: the signed form is filed under a student on the roster. Remove the PDF, or pick a different audience.');
       return;
     }
     // A question with slots/options but no label would be filtered away below.
     // Stop instead: silently deleting a built-out time slot grid is data loss.
     const unnamed = draft.questions.findIndex(q => !q.label.trim() && signupQuestionHasContent(q));
     if (unnamed >= 0) {
-      setSaveError(__ORG_PERSONNEL__ ? `Question ${unnamed + 1} has no question text. Write the question, or remove it.` : `Question ${unnamed + 1} has answers or time slots but no question text — name it so it isn't dropped.`);
+      setSaveError(`Question ${unnamed + 1} has no question text. Write the question, or remove it.`);
       return;
     }
     setSaving(true); setSaveError('');
@@ -1323,8 +1321,8 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
   }
 
   return (
-    <div className="dir-tab-page" {...(__ORG_PERSONNEL__ && typed ? { 'data-typed': '1' } : {})}>
-      <button className="dir-drawer-back" onClick={__ORG_PERSONNEL__ ? leave : onClose}>
+    <div className="dir-tab-page" data-typed={typed ? '1' : undefined}>
+      <button className="dir-drawer-back" onClick={leave}>
         <ChevronLeft size={16} /> {isNew ? 'All forms' : 'Back to this form'}
       </button>
       <div className="dir-signup-detail-head">
@@ -1341,14 +1339,14 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             </Pick>
             {__ORG_PERSONNEL__
               ? <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for players and for your list. {isNew ? 'A registration also starts with words to sign, under Signature.' : 'It changes nothing else.'}</div>
-              : <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list — it changes nothing else.</div>}
+              : <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list; it changes nothing else.</div>}
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Title *</label>
             <LineBox className="dir-input" value={draft.title} autoFocus
               onChange={e => set('title', e.target.value)}
-              placeholder={__ORG_PERSONNEL__ ? 'e.g. Concert availability: who can play?' : "e.g. All-State auditions — who's in?"} />
+              placeholder={__ORG_PERSONNEL__ ? 'e.g. Concert availability: who can play?' : "e.g. All-State auditions: who's in?"} />
           </div>
 
           <div className="dir-field">
@@ -1362,7 +1360,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               <option value="">Nobody in particular</option>
               {ownerOptions.map(d => (
                 <option key={d.email} value={d.email}>
-                  {d.name?.trim() || d.email}{__ORG_PERSONNEL__ ? ', ' : ' — '}{directorRoleLabels(d)}
+                  {d.name?.trim() || d.email}, {directorRoleLabels(d)}
                 </option>
               ))}
             </Pick>
@@ -1430,7 +1428,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               )
             ) : openMode ? (
               <div className="dir-signup-help">
-                Nobody picks a name — whoever opens the link types their own, so this
+                Nobody picks a name: whoever opens the link types their own, so this
                 reaches people who aren’t on a roster yet (new college students,
                 incoming freshmen). Share the link directly; it stays off the Hub home
                 page. Because there’s no roster behind it, you’ll see a list of
@@ -1439,7 +1437,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             ) : inviteMode ? (
               <>
                 <div className="dir-signup-help" style={{ marginBottom: 8 }}>
-                  Only the students you add can submit. Share the link directly — this
+                  Only the students you add can submit. Share the link directly: this
                   won’t show on the Hub home page. The invite list stays staff-only.
                 </div>
                 {inviteIds.length > 0 && (
@@ -1508,7 +1506,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             </div>
             <div className="dir-signup-help">
               All instruments = every instrument. Pick Strings to reach only the string
-              players in the ensembles above — harp counts as a string. Students whose
+              players in the ensembles above; harp counts as a string. Students whose
               roster instrument is blank or unrecognized aren’t matched, so fix those on
               the Roster first.
             </div>
@@ -1518,7 +1516,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               High school students only
             </label>}
             {__ORG_PERSONNEL__ ? null : <div className="dir-signup-help">
-              Leaves out college students (a grade starting with “College”) — for a district
+              Leaves out college students (a grade starting with “College”): for a district
               form like a field-trip permission slip.
             </div>}
           </div>
@@ -1563,7 +1561,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             </div>
             <div className="dir-signup-help">
               {openMode
-                ? (__ORG_PERSONNEL__ ? 'A name is always collected.' : 'A name is always collected. Grade or year is asked for too, but stays optional — an open form reaches people for whom “9th–12th” may not be the right answer.')
+                ? (__ORG_PERSONNEL__ ? 'A name is always collected.' : 'A name is always collected. Grade or year is asked for too, but stays optional: an open form reaches people for whom “9th–12th” may not be the right answer.')
                 : (__ORG_PERSONNEL__ ? 'A name is always collected.' : 'Name and grade are always collected.')}
             </div>
           </div>
@@ -1644,7 +1642,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               label="Attach the PDF to sign"
             />
             <div className="dir-signup-help">
-              For paperwork that has to come back as the real document — a field trip
+              For paperwork that has to come back as the real document: a field trip
               permission form. Families see the PDF, type into its blanks, sign with a
               finger and date it, and you get their filled-in PDF back. Only directors
               can open the signed copies.
@@ -1656,7 +1654,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             <label className="dir-label">{__ORG_PERSONNEL__ ? 'What the signer is agreeing to' : 'What the student is agreeing to'}</label>
             <RichTextArea value={draft.signatureStatement ?? ''} rows={4}
               onChange={v => set('signatureStatement', v)}
-              placeholder={__ORG_PERSONNEL__ ? 'Leave empty if no signature is needed.' : 'Leave empty to just collect names and answers — no signature.'} />
+              placeholder={__ORG_PERSONNEL__ ? 'Leave empty if no signature is needed.' : 'Leave empty to just collect names and answers: no signature.'} />
             {__ORG_PERSONNEL__ ? <div className="dir-signup-help">
               If you write something here, the player types their full name to sign, and the Hub
               records the date and time with it.
@@ -1697,7 +1695,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
       <div className="dir-page-actions">
         {saveError && <div className="dir-signup-error">⚠ {saveError}</div>}
         <div className="dir-page-actions-row">
-          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? leave : onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={leave}>Cancel</button>
           <button className="dir-btn dir-btn-primary" disabled={!draft.title.trim() || saving} onClick={handleSave}>
             {saving ? 'Saving…' : isNew ? 'Create form' : 'Save'}
           </button>

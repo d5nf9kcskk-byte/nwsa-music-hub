@@ -79,7 +79,7 @@ export interface GradeEmailInput {
 }
 
 export function gradeEmailSubject(input: GradeEmailInput): string {
-  return `${input.assignmentTitle} — grade for ${input.studentName}`;
+  return `${input.assignmentTitle}: grade for ${input.studentName}`;
 }
 
 /**
@@ -103,16 +103,16 @@ export function gradeEmailBody(input: GradeEmailInput): string {
   if (tally && result.rubric?.length) {
     lines.push('Points by section');
     for (const s of result.rubric) {
-      lines.push(`  • ${oneLine(s.label)} — ${s.points} of ${s.max}`);
+      lines.push(`  • ${oneLine(s.label)} (${s.points} of ${s.max})`);
     }
     lines.push('');
     // The percent is only worth printing when it is not already on the page:
     // a rubric out of 100 says the same number twice.
     const pct = tally.max === 100 ? '' : ` (${tally.percent}%)`;
-    lines.push(`Final score — ${tally.points} of ${tally.max}${pct}`);
+    lines.push(`Final score: ${tally.points} of ${tally.max}${pct}`);
     scored = true;
   } else if (result.score) {
-    lines.push(`Final score — ${result.score}`);
+    lines.push(`Final score: ${result.score}`);
     scored = true;
   }
 
@@ -124,12 +124,12 @@ export function gradeEmailBody(input: GradeEmailInput): string {
   // would send a family a message with their child's name and nothing else.
   // 'Pending' is not a grade and is never mailed.
   if (!scored && result.status && result.status !== 'Pending') {
-    lines.push(`Result — ${result.status}`);
+    lines.push(`Result: ${result.status}`);
   }
 
   if (fromName) {
     lines.push('');
-    lines.push(`— ${fromName}`);
+    lines.push(fromName);
   }
 
   return lines.join('\n');

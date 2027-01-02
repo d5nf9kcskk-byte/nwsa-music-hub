@@ -11,7 +11,7 @@ import { useAnnouncements, visibleAnnouncements, useMinuteTick } from '../direct
 import { useRepertoire } from '../director/hooks/useRepertoire';
 import { useDocuments } from '../director/hooks/useDocuments';
 import { useSeatingCharts } from '../director/hooks/useSeatingCharts';
-import { todayStr, formatTimeRange, formatTime, ensembleColor, ensembleDisplayName, pieceEnsembleIds, isPublished, isClassGroup, groupKindLabel, WEEKDAY_LABELS } from '../director/utils';
+import { todayStr, formatTimeRange, keepTimes, formatTime, ensembleColor, ensembleDisplayName, pieceEnsembleIds, isPublished, isClassGroup, groupKindLabel, WEEKDAY_LABELS } from '../director/utils';
 import { PubEventCard } from './components/PubEventCard';
 import { audienceEnsembleIds } from '../shared/requiredAudience';
 import { PubAnnouncements } from './components/PubAnnouncements';
@@ -261,8 +261,8 @@ export function PublicEnsemble() {
             // Which days it meets — "Tue · Thu" is half of "when is my class",
             // and the page only ever carried the other half.
             meetingDaysLabel(ensemble.meetingDays),
-            formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime) || null,
-          ].filter(Boolean).join(' · ')}
+            keepTimes(formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime)) || null,
+          ].filter(Boolean).join('\u00a0· ')}
         </div>
         {/* The semester this group runs, stored on the group — a class with
             none says nothing rather than borrowing the district's current
@@ -275,8 +275,8 @@ export function PublicEnsemble() {
           <Link to={`/event/${nextEvent.id}`} className="pub-ghero-next">
             <span>{t('misc.next')}:</span>
             {fmtShortDate(nextEvent.date)}
-            {nextEvent.startTime ? ` · ${formatTime(nextEvent.startTime)}` : ''}
-            {' · '}{nextEvent.title || nextEvent.type}
+            {nextEvent.startTime ? `\u00a0· ${keepTimes(formatTime(nextEvent.startTime))}` : ''}
+            {'\u00a0· '}{nextEvent.title || nextEvent.type}
             <ChevronRight size={15} style={{ marginLeft: 'auto', flex: 'none' }} />
           </Link>
         )}
@@ -383,7 +383,7 @@ export function PublicEnsemble() {
               (showAllRoster ? members : members.slice(0, 12)).map(s => (
                 <Link key={s.id} to={`/student/${s.id}`} className="pub-roster-row pub-lookup-row">
                   <span className="pub-roster-name">{s.name}</span>
-                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join(' · ')}</span>
+                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join('\u00a0· ')}</span>
                 </Link>
               ))
             )}

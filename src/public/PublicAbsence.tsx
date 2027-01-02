@@ -153,7 +153,7 @@ export function PublicAbsence() {
         // every plannedAbsences doc has always carried, so it gets a fixed,
         // readable value rather than becoming a seventh optional field.
         reason: (category === 'leaving-early'
-          ? 'Leaving early (office note) — see attached photo'
+          ? 'Leaving early (office note), see attached photo'
           : reason.trim()
         ).slice(0, 300),
         status: 'pending',
@@ -215,7 +215,7 @@ export function PublicAbsence() {
         <div className="pub-signup-done">
           <div className="pub-signup-done-mark"><Check size={30} /></div>
           <h1>{t('abs.done.title')}</h1>
-          <p><strong>{student?.name}</strong> — {t('abs.done.reportedFor')} <strong>{fmtLongDateInline(date)}</strong>.</p>
+          <p><strong>{student?.name}</strong>, {t('abs.done.reportedFor')} <strong>{fmtLongDateInline(date)}</strong>.</p>
           <p className="pub-muted">
             <EmailText>{email.trim()
               ? t('abs.done.willEmail', { email: email.trim() })
@@ -228,7 +228,7 @@ export function PublicAbsence() {
   }
 
   return (
-    <div className="pub-page">
+    <div key="form" data-asks className="pub-page">
       <BackLink fallback="/" label={t('nav.home')} />
 
       <header className="pub-signup-head">
@@ -257,7 +257,7 @@ export function PublicAbsence() {
           <div className="pub-signup-me">
             <div>
               <div className="pub-signup-me-name">{student.name}</div>
-              <div className="pub-muted">{[student.instrument, student.grade].filter(Boolean).join(' · ')}</div>
+              <div className="pub-muted">{[student.instrument, student.grade].filter(Boolean).join('\u00a0· ')}</div>
             </div>
             <button className="pub-signup-switch" onClick={() => { setPickedStudent(null); setQ(''); }}>
               {t('abs.notYou')}
@@ -278,7 +278,7 @@ export function PublicAbsence() {
               {matches.map(s => (
                 <button key={s.id} className="pub-signup-name-row" onClick={() => setPickedStudent(s)}>
                   <span className="pub-roster-name">{s.name}</span>
-                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join(' · ')}</span>
+                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join('\u00a0· ')}</span>
                 </button>
               ))}
               {folded && matches.length === 0 && (

@@ -40,7 +40,7 @@ export function PublicAnnouncementsPage() {
       <h1 className="pub-h1" onClick={__ORG_PERSONNEL__ ? undefined : onMegaTap} style={__ORG_PERSONNEL__ ? undefined : { cursor: 'pointer' }}>
         <Megaphone size={20} style={{ verticalAlign: '-3px', marginRight: 6 }} />
         Announcements
-        {dyn !== null && <span className="pub-announce-dyn" aria-hidden="true"> · {DYNAMICS[dyn]}</span>}
+        {dyn !== null && <span className="pub-announce-dyn" aria-hidden="true">&nbsp;· {DYNAMICS[dyn]}</span>}
       </h1>
       {/* The first choice shows every post, so a personnel build says that
           rather than "All ensembles" to an orchestra with one. */}

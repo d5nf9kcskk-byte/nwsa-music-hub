@@ -88,7 +88,7 @@
 .pub-ens-btn:active { background: var(--pub-accent-soft); }
 
 /* ── Upcoming rows ── */
-.pub-upcoming-time { color: var(--pub-muted); font-weight: 500; font-size: 13px; }
+.pub-upcoming-time { display: block; color: var(--pub-muted); font-weight: 500; font-size: 13px; }
 .pub-upcoming-chev { margin-left: auto; color: var(--pub-muted); flex-shrink: 0; }
 .pub-upcoming-date { width: 88px; }
 

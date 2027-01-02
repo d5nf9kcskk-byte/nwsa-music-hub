@@ -10,7 +10,7 @@ import { useBulletinQueue } from '../hooks/useBulletinQueue';
 import { useAbsenceEmailQueue } from '../hooks/useAbsenceEmailQueue';
 import { lastFirst } from '../../shared/personName';
 import { lessonsFor, resolveRoster, overrideApplies } from '../rosterResolver';
-import { todayStr, addDays, toDateStr, parseDate, formatTimeRange, ensembleColor, musicEnsembles } from '../utils';
+import { todayStr, addDays, toDateStr, parseDate, formatTimeRange, keepTimes, ensembleColor, musicEnsembles } from '../utils';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import type { DirNavigate } from '../types-nav';
 import { emptyWhosOutLine } from '../../shared/whimsy';
@@ -171,8 +171,8 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
             ? <>{emptyWhosOutLine()}</>
             : <>
                 <strong>{totalOut}</strong> marked out
-                {reported.length > 0 && <> · <strong>{reported.length}</strong> reported ahead</>}
-                {totalLessons > 0 && <> · <strong>{totalLessons}</strong> at lessons</>}
+                {reported.length > 0 && <>&nbsp;· <strong>{reported.length}</strong> reported ahead</>}
+                {totalLessons > 0 && <>&nbsp;· <strong>{totalLessons}</strong> at lessons</>}
               </>}
         </div>
 
@@ -195,7 +195,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                   <div className="dir-sub-instr">
                     {a.reason}
                     {a.ensembleIds && a.ensembleIds.length > 0 && (
-                      <> · {a.ensembleIds.map(id => ensembles.find(e => e.id === id)?.name).filter(Boolean).join(', ')}</>
+                      <>&nbsp;· {a.ensembleIds.map(id => ensembles.find(e => e.id === id)?.name).filter(Boolean).join(', ')}</>
                     )}
                   </div>
                 </div>
@@ -206,7 +206,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
 
         {bulletinPending.length > 0 && (
           <>
-            <div className="dir-section-head"><span>Office bulletin — needs a name check</span></div>
+            <div className="dir-section-head"><span>Office bulletin: needs a name check</span></div>
             {bulletinPending.map(b => (
               <div key={b.id} className="dir-sub-row">
                 <div className="dir-sub-info">
@@ -215,9 +215,9 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                     <span className="dir-office-badge">Office</span>
                   </div>
                   <div className="dir-sub-instr">
-                    {b.category}{b.grade ? ` · grade ${b.grade}` : ''}{b.time ? ` · ${b.time}` : ''}
-                    {b.candidateIds.length > 1 ? ' · matched more than one music student' : ' · name unclear on the music roster'}
-                    {' — mark roll by hand, then dismiss'}
+                    {b.category}{b.grade ? `\u00a0· grade ${b.grade}` : ''}{b.time ? `\u00a0· ${b.time}` : ''}
+                    {b.candidateIds.length > 1 ? '\u00a0· matched more than one music student' : '\u00a0· name unclear on the music roster'}
+                    {': mark roll by hand, then dismiss'}
                   </div>
                 </div>
                 <button type="button" className="dir-link-btn" onClick={() => dismissBulletin(b.id)}>Dismiss</button>
@@ -228,7 +228,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
 
         {absenceEmailPending.length > 0 && (
           <>
-            <div className="dir-section-head"><span>Absence email — needs a look</span></div>
+            <div className="dir-section-head"><span>Absence email: needs a look</span></div>
             {absenceEmailPending.map(e => (
               <div key={e.id} className="dir-sub-row">
                 <div className="dir-sub-info">
@@ -237,8 +237,8 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                     <span className="dir-office-badge">Email</span>
                   </div>
                   <div className="dir-sub-instr">
-                    {e.reason} — "{e.snippet}"
-                    {' — from '}{e.from || 'unknown sender'}
+                    {e.reason}: "{e.snippet}"
+                    {', from '}{e.from || 'unknown sender'}
                   </div>
                 </div>
                 <button type="button" className="dir-link-btn" onClick={() => dismissAbsenceEmail(e.id)}>Dismiss</button>
@@ -266,7 +266,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                     style={{ fontWeight: 500 }}
                     onClick={() => onNavigate('schedule', { date: rehearsal.date, eventId: rehearsal.id })}
                   >
-                    {formatTimeRange(rehearsal.startTime, rehearsal.endTime)}
+                    {keepTimes(formatTimeRange(rehearsal.startTime, rehearsal.endTime))}
                   </button>
                 )}
               </span>
@@ -276,7 +276,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
             </div>
 
             {marks.length === 0 && lessons.length === 0 && guests.length === 0 && pulls.length === 0 && (
-              <div className="dir-empty-inline">Everyone expected — nobody marked out.</div>
+              <div className="dir-empty-inline">Everyone expected, nobody marked out.</div>
             )}
 
             {marks.map(r => (
@@ -294,8 +294,8 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                   </div>
                   <div className="dir-sub-instr">
                     {r.student!.instrument}
-                    {(r.status === 'Late' || r.status === 'LateExcused') && r.minutesLate ? ` · ${r.minutesLate} min late` : ''}
-                    {r.source === 'office' && r.reason ? ` · ${r.reason}` : ''}
+                    {(r.status === 'Late' || r.status === 'LateExcused') && r.minutesLate ? `\u00a0· ${r.minutesLate} min late` : ''}
+                    {r.source === 'office' && r.reason ? `\u00a0· ${r.reason}` : ''}
                   </div>
                 </div>
                 <span className={`dir-status-badge ${r.status.toLowerCase()}`}>{ATTENDANCE_STATUS_LABEL[r.status]}</span>
@@ -313,8 +313,8 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                 <div className="dir-sc-ov-body">
                   <div className="dir-sc-ov-title">{o.student!.name}</div>
                   <div className="dir-sc-ov-meta">
-                    Lesson pull-out{o.startTime && o.endTime ? ` · ${formatTimeRange(o.startTime, o.endTime)}` : ''}
-                    {o.reason ? ` · ${o.reason}` : ''} — back after
+                    Lesson pull-out{o.startTime && o.endTime ? `\u00a0· ${keepTimes(formatTimeRange(o.startTime, o.endTime))}` : ''}
+                    {o.reason ? `\u00a0· ${o.reason}` : ''}, back after
                   </div>
                 </div>
               </button>
@@ -331,7 +331,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                 <div className="dir-sub-info">
                   <div className="dir-sub-name">{lastFirst(o.student!.name)}</div>
                   <div className="dir-sub-instr">
-                    Pulled {o.startDate === o.endDate ? '' : `${o.startDate} → ${o.endDate} `}— {o.reason || 'no reason recorded'}
+                    Pulled {o.startDate === o.endDate ? '' : `${o.startDate} → ${o.endDate} `}: {o.reason || 'no reason recorded'}
                   </div>
                 </div>
                 <span className="dir-status-badge absent">Pulled</span>
@@ -348,7 +348,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
               >
                 <div className="dir-sub-info">
                   <div className="dir-sub-name">{lastFirst(student.name)}</div>
-                  <div className="dir-sub-instr">{student.instrument} · guest today (schedule change)</div>
+                  <div className="dir-sub-instr">{student.instrument}&nbsp;· guest today (schedule change)</div>
                 </div>
                 <span className="dir-status-badge excused">Guest</span>
               </button>
@@ -357,7 +357,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
         ))}
 
         <div className="dir-field-hint">
-          This page is read-only — every change happens in one place: <strong>Take Roll</strong>{' '}
+          This page is read-only. Every change happens in one place: <strong>Take Roll</strong>{' '}
           (marks, lessons, accepting reported absences) and its <strong>Move a Student</strong> tool.
         </div>
       </div>

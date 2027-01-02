@@ -1,3 +1,4 @@
+import '../signups/signups.css';
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';

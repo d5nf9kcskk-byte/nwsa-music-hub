@@ -118,7 +118,7 @@ export function TrackerView({ onNavigate }: { onNavigate?: import('../types-nav'
         <div className="dir-empty">
           <BarChart3 size={40} />
           <h3>No exceptions logged</h3>
-          <p>{RANGE_LABELS[range]} — everyone's been present. Nice.</p>
+          <p>{RANGE_LABELS[range]}: everyone's been present. Nice.</p>
         </div>
       ) : (
         <>

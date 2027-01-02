@@ -16,6 +16,7 @@ import { seatingChartPath, seatingChartUrl } from './seatingLink';
 import { chartPieceIds } from '../../shared/concertRosters';
 import { ShareButton } from '../../shared/ShareButton';
 import { backdropClose } from '../../shared/backdropClose';
+import { useLeaveForm } from '../useLeaveForm';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { plainError } from '../../shared/plainError';
 
@@ -67,7 +68,7 @@ export function SeatingManager({ ensembleId, ensembleName, onClose }: {
       <div className="dir-drawer">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title"><Armchair size={17} style={{ verticalAlign: '-3px' }} /> Seating · {ensembleName}</span>
+          <span className="dir-drawer-title"><Armchair size={17} style={{ verticalAlign: '-3px' }} /> Seating&nbsp;· {ensembleName}</span>
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
@@ -79,7 +80,7 @@ export function SeatingManager({ ensembleId, ensembleName, onClose }: {
                 <Armchair size={18} className="dir-hub-icon" />
                 <div className="dir-ens-info">
                   <div className="dir-ens-name">{c.title}</div>
-                  <div className="dir-ens-sub">{c.sections.reduce((n, s) => n + s.seats.length, 0)} seats{c.date ? ` · ${parseDate(c.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</div>
+                  <div className="dir-ens-sub">{c.sections.reduce((n, s) => n + s.seats.length, 0)} seats{c.date ? `\u00a0· ${parseDate(c.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</div>
                 </div>
                 <CopyLinkButton chartId={c.id} />
                 <button className="dir-icon-btn" onClick={e => { e.stopPropagation(); setEditing({ copyOf: c }); }} aria-label={`Duplicate ${c.title}`} title="Duplicate"><Copy size={15} /></button>
@@ -156,7 +157,6 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
   // Student-view-first: an existing chart opens in the read-only student view;
   // a brand-new chart (or a copy) opens straight into edit.
   const [editing, setEditing] = useState(!chart);
-  const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
 
   // Drag-to-reorder seats within a section (mirrors PiecePicker's program-order
   // grip): while a drag is live the pending order is kept locally and only
@@ -337,13 +337,18 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
   const [annOpen, setAnnOpen] = useState(false);
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
+  const [annStart, setAnnStart] = useState('');
+  const { typed, leave } = useLeaveForm({ title, pieceIds, date, sections, ann: annOpen && (annTitle !== annStart || !!annBody) });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), true, { closeOnBack: true });
   const [annPinned, setAnnPinned] = useState(false);
   const [annPosting, setAnnPosting] = useState(false);
   const [annPosted, setAnnPosted] = useState(false);
   const [annErr, setAnnErr] = useState('');
 
   function openAnnouncement() {
-    setAnnTitle(title.trim() ? title.trim() + ' \u2014 seating posted' : ensembleName + ' seating posted');
+    const start = title.trim() ? title.trim() + ': seating posted' : ensembleName + ' seating posted';
+    setAnnStart(start);
+    setAnnTitle(start);
     setAnnBody('');
     setAnnPosted(false);
     setAnnErr('');
@@ -398,13 +403,13 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
   }
 
   return (
-    <div className="dir-drawer-overlay dir-drawer-full" {...backdropClose(onBack)}>
+    <div className="dir-drawer-overlay dir-drawer-full" data-typed={typed} {...backdropClose(() => leave(onBack))}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={chart ? 'Edit Seating' : 'New Seating'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
+          <button className="dir-drawer-back" onClick={() => leave(onBack)}><ChevronLeft size={18} /> Back</button>
           <span className="dir-drawer-title">{chart ? 'Edit Seating' : copyFrom ? 'Copy of Seating' : 'New Seating'}</span>
-          <button className="dir-drawer-close" onClick={onBack}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onBack)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-mode-toggle">
@@ -424,7 +429,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
                 <CopyLinkButton chartId={chart.id} />
                 <ShareButton className="dir-tool-btn" url={seatingChartUrl(chart.id)} title={chart.title} />
               </div>
-              <div className="dir-field-hint">Anyone with this address can read it — the same names {__ORG_PERSONNEL__ ? 'players' : 'students'} already see on the ensemble page.</div>
+              <div className="dir-field-hint">Anyone with this address can read it: the same names {__ORG_PERSONNEL__ ? 'players' : 'students'} already see on the ensemble page.</div>
             </div>
           ) : (
             <div className="dir-field-hint" style={{ marginTop: 10 }}>
@@ -458,7 +463,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
                 value={pieceQuery}
                 onChange={e => { setPieceQuery(e.target.value); setPieceOpen(true); }}
                 onFocus={() => setPieceOpen(true)}
-                placeholder={pieceIds.length ? 'Add another work…' : 'Leave blank for the whole ensemble — or search…'}
+                placeholder={pieceIds.length ? 'Add another work…' : 'Leave blank for the whole ensemble, or search…'}
               />
               {pieceIds.length > 0 && !pieceOpen && (
                 <div className="dir-field-hint" style={{ marginTop: 4 }}>
@@ -470,7 +475,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
                 <div className="dir-add-sub-list dir-seat-piece-list">
                   {!pieceQuery.trim() && (
                     <div className="dir-field-hint" style={{ padding: '2px 4px 4px' }}>
-                      {pieces.length > 0 ? 'On this ensemble\u2019s list \u2014 type to search every piece.' : 'Type to search every piece in the library.'}
+                      {pieces.length > 0 ? 'On this ensemble\u2019s list. Type to search every piece.' : 'Type to search every piece in the library.'}
                     </div>
                   )}
                   {pieceResults.map(p => (
@@ -553,7 +558,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
                       <button
                         type="button"
                         className="dir-seat-grip"
-                        aria-label={`Reorder ${nameById[seat.studentId] ?? seat.studentId} — drag, or use arrow keys`}
+                        aria-label={`Reorder ${nameById[seat.studentId] ?? seat.studentId}: drag, or use arrow keys`}
                         onPointerDown={e => onGripDown(e, si, seatIdx)}
                         onPointerMove={onGripMove}
                         onPointerUp={onGripUp}
@@ -719,7 +724,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
         </div>
         {err && <div className="dir-sc-error" style={{ padding: '4px 16px 0' }}>{err}</div>}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onBack}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onBack)}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Publish'}</button>
         </div>
       </div>

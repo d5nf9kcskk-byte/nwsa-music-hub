@@ -10,6 +10,6 @@ export async function openExcusePhoto(path: string) {
     const url = await getDownloadURL(storageRef(storage, path));
     window.open(url, '_blank', 'noopener');
   } catch {
-    window.alert("That photo couldn't be opened — it may not have finished uploading. Ask the student to try again.");
+    window.alert("That photo couldn't be opened: it may not have finished uploading. Ask the student to try again.");
   }
 }

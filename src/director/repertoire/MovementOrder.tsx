@@ -85,7 +85,7 @@ export function MovementOrder({ order, titles, onChange }: {
             <button
               type="button"
               className="dir-piece-grip"
-              aria-label={`Reorder ${title} — drag, or use arrow keys`}
+              aria-label={`Reorder ${title}: drag, or use arrow keys`}
               onPointerDown={e => {
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
                 e.preventDefault();

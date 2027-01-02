@@ -1,5 +1,6 @@
 import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
+import { useBackCloses, useLeaveForm } from '../useLeaveForm';
 import { Plus, Trash2, ShieldCheck, GraduationCap, UserCog, ClipboardList, Pencil, Lock, History, Activity, ChevronDown, ChevronUp, BookOpen, ChevronLeft, Eye } from 'lucide-react';
 import { useDirectors, directorEmailId, directorRoles, directorRoleLabels, hasDirectorRole, primaryDirectorRole, BINDING_KEYS, isConfirmed, useSignInSwitch, useSignInAudit } from '../hooks/useDirectors';
 import type { Director, DirectorRole } from '../hooks/useDirectors';
@@ -34,6 +35,7 @@ import { ownerSendPasswordLink } from '../passwordSetupClient';
 import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, type ScopedRole } from '../scopedRoles';
 import { EmailText } from '../../shared/EmailText';
 import { plainError } from '../../shared/plainError';
+import '../locations/locations.css';
 
 // Build-time literal (vite.config.ts `define`): an adult orchestra has no
 // teachers, classes or student assistants, so it is offered Director alone.
@@ -57,7 +59,7 @@ const ACTIVITY_LABEL: Record<string, string> = {
 };
 function activityLabel(a: { action: string; detail?: string }): string {
   const label = ACTIVITY_LABEL[a.action] ?? a.action;
-  return a.detail ? `${label} — ${a.detail}` : label;
+  return a.detail ? `${label}: ${a.detail}` : label;
 }
 
 interface Props {
@@ -256,7 +258,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
         ) : (
           <p className="dir-loc-hint" style={{ marginTop: 0 }}>
             Only you (the Owner) can see or change this list. Each person can
-            hold one or more access levels — and assign the ensembles they
+            hold one or more access levels, and assign the ensembles they
             conduct or the class sections they teach. Applied Teachers get
             assigned students; Student Assistants and Classroom Teachers get
             their groups here too. What is ticked here is also what lands on
@@ -309,29 +311,29 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
           const isSelf = d.email === meId;
           const Icon = ROLE_ICON[primaryDirectorRole(d)];
           return (
-            <div key={d.email} className="dir-loc-row" style={__ORG_PERSONNEL__ && confirmRemove === d.email ? { cursor: 'default', flexWrap: 'wrap' } : { cursor: 'default' }}>
+            <div key={d.email} className="dir-loc-row" style={confirmRemove === d.email ? { cursor: 'default', flexWrap: 'wrap' } : { cursor: 'default' }}>
               <Icon size={16} className="dir-loc-pin" />
               <div className="dir-loc-info">
                 <div className="dir-loc-name">
                   <EmailText>{d.name || d.email}</EmailText>
-                  {isSelf && <span className="dir-loc-label">{__ORG_PERSONNEL__ ? ' (you)' : ' — you'}</span>}
+                  {isSelf && <span className="dir-loc-label"> (you)</span>}
                 </div>
                 <div className="dir-ens-sub">
-                  <EmailText>{d.name ? (__ORG_PERSONNEL__ ? `${d.email}\u00a0· ` : `${d.email} · `) : ''}</EmailText>{roleLabel}
-                  {hasDirectorRole(d, 'teacher') && d.instruments?.length ? ` · ${d.instruments.join(', ')}` : ''}
+                  <EmailText>{d.name ? `${d.email}\u00a0· ` : ''}</EmailText>{roleLabel}
+                  {hasDirectorRole(d, 'teacher') && d.instruments?.length ? `\u00a0· ${d.instruments.join(', ')}` : ''}
                   {(hasDirectorRole(d, 'director') || hasDirectorRole(d, 'classroom') || hasDirectorRole(d, 'assistant'))
                     && (d.assignedEnsembleIds?.length || d.assignedEnsemblePatterns?.length)
-                    ? (__ORG_PERSONNEL__ ? `\u00a0· ${assignmentSummary(d, ensembles)}` : ` · ${assignmentSummary(d, ensembles)}`)
+                    ? `\u00a0· ${assignmentSummary(d, ensembles)}`
                     : ''}
                   {hasDirectorRole(d, 'assistant') && assistantCapabilities(d).length
-                    ? ` · +${assistantCapabilities(d).map(c => ASSISTANT_CAPABILITY_LABEL[c]).join(', ')}`
+                    ? `\u00a0· +${assistantCapabilities(d).map(c => ASSISTANT_CAPABILITY_LABEL[c]).join(', ')}`
                     : ''}
                 </div>
                 <div className="dir-ens-sub">
                   {isConfirmed(d) ? (d.googleSub ? 'Google account confirmed' : 'Sign-in confirmed') : 'Google account not confirmed yet'}
                   {isConfirmed(d) && !isSelf && (
                     <>
-                      {__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}
+                      &nbsp;· 
                       <button
                         type="button"
                         className="dir-tie-reset"
@@ -348,7 +350,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                     Has a password
                     {!isSelf && (
                       <>
-                        {' · '}
+                        {'\u00a0· '}
                         <button
                           type="button"
                           className="dir-tie-reset"
@@ -457,7 +459,7 @@ function fmtLoginTime(at: number): string {
  *  section is expanded so the log isn't read on every Directors open. */
 function LoginHistory() {
   const { events, state } = useLoginEvents(true);
-  if (state === 'error') return <div className="dir-loc-empty">Couldn’t load the sign-in log — check your connection and reopen.</div>;
+  if (state === 'error') return <div className="dir-loc-empty">Couldn’t load the sign-in log. Check your connection and reopen.</div>;
   if (state === 'loading' && events.length === 0) return <div className="dir-loc-empty">Loading sign-ins…</div>;
   if (events.length === 0) {
     return (
@@ -476,14 +478,14 @@ function LoginHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name"><EmailText>{ev.name || ev.email}</EmailText></div>
             <div className="dir-ens-sub">
-              <EmailText>{ev.name ? `${ev.email} · ` : ''}</EmailText>{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
+              <EmailText>{ev.name ? `${ev.email}\u00a0· ` : ''}</EmailText>{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
         </div>
       ))}
       <div className="dir-field-hint" style={{ marginTop: 6 }}>
-        One entry per sign-in session · showing the most recent {LOGIN_LOG_LIMIT}.
+        One entry per sign-in session&nbsp;· showing the most recent {LOGIN_LOG_LIMIT}.
       </div>
     </div>
   );
@@ -493,7 +495,7 @@ function LoginHistory() {
  *  section is expanded so the log isn't read on every Directors open. */
 function ActivityHistory() {
   const { events, state } = useActivityLog(true);
-  if (state === 'error') return <div className="dir-loc-empty">Couldn’t load the activity log — check your connection and reopen.</div>;
+  if (state === 'error') return <div className="dir-loc-empty">Couldn’t load the activity log. Check your connection and reopen.</div>;
   if (state === 'loading' && events.length === 0) return <div className="dir-loc-empty">Loading activity…</div>;
   if (events.length === 0) {
     return (
@@ -510,7 +512,7 @@ function ActivityHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name">{activityLabel(ev)}</div>
             <div className="dir-ens-sub">
-              <EmailText>{ev.name || ev.email}</EmailText> · {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
+              <EmailText>{ev.name || ev.email}</EmailText>&nbsp;· {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
@@ -558,6 +560,8 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
       ?? lookupMdcByName(director?.name)?.phone
       ?? '';
   });
+  const { typed, leave } = useLeaveForm({ email, name, roles, instruments, assignedIds, assignedEnsIds, caps, allJazzCombos, mdcEmail, phone });
+  useBackCloses(() => leave(onClose));
   const [studentQuery, setStudentQuery] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -660,9 +664,9 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
   }
 
   return (
-    <div className="dir-tab-page">
+    <div className="dir-tab-page" data-typed={typed}>
       <div className="dir-sc-panel-head">
-        <button className="dir-drawer-back" onClick={onClose}><ChevronLeft size={18} /> Back</button>
+        <button className="dir-drawer-back" onClick={() => leave(onClose)}><ChevronLeft size={18} /> Back</button>
         <div className="dir-sc-student">
           <div className="dir-sc-student-name">{__ORG_PERSONNEL__ ? (director ? 'Edit admin' : 'Add an admin') : director ? 'Edit access' : 'Add access'}</div>
           {director && (
@@ -685,7 +689,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         <div className="dir-field">
           <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
           <LineBox className="dir-input" inputMode="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
-          <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'For the office. It is not the email used to sign in.' : 'Shown on ensemble and class pages — not the Gmail used to sign in.'}</div>
+          <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'For the office. It is not the email used to sign in.' : 'Shown on ensemble and class pages, not the Gmail used to sign in.'}</div>
         </div>
         <div className="dir-field">
           <label className="dir-label">Office phone <span className="dir-label-hint">(optional)</span></label>
@@ -697,7 +701,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           </div>
         ) : (
           <div className="dir-field-hint" style={{ marginBottom: 8 }}>
-            <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> You are the Owner — that never changes.
+            <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> You are the Owner. That never changes.
             Pick any <em>additional</em> levels below (e.g. Applied Teacher if you also teach private lessons).
           </div>
         ))}
@@ -758,8 +762,8 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
             {__ORG_PERSONNEL__
               ? (isOwnerRow ? 'Owner already has full Hub access.' : hasDirector ? 'Admin already includes the levels below it.' : 'At least one level is required.')
               : isOwnerRow
-              ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
-              : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
+              ? 'Owner already has full Hub access. Extra levels unlock their scoped tools: My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
+              : 'Pick every level that applies, e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
             {!__ORG_PERSONNEL__ && hasDirector && ' Director: full edit access everywhere except this screen.'}
             {hasTeacher && ' Applied Teacher: schedule and grade private lessons for assigned students.'}
             {hasClassroom && ' Classroom Teacher: roll, assignments, and documents for assigned class sections.'}
@@ -798,7 +802,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 value={slices.performing}
                 onChange={setPerformingIds}
                 label="Performing ensembles they are assigned to"
-                emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None chosen — tap to pick'}
+                emptyLabel="None chosen. Tap to pick."
               />
             )}
             {!__ORG_PERSONNEL__ && hasDirector && (
@@ -808,7 +812,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
               </label>
             )}
             <div className="dir-field-hint">
-              {hasDirector && (__ORG_PERSONNEL__ ? 'Pick the ensembles this person conducts.' : 'Pick every performing group this person leads — orchestras, bands, jazz, choir, etc.')}
+              {hasDirector && (__ORG_PERSONNEL__ ? 'Pick the ensembles this person conducts.' : 'Pick every performing group this person leads: orchestras, bands, jazz, choir, etc.')}
               {hasAssistant && !hasDirector && 'Student Assistants can take roll only for the groups selected here.'}
             </div>
           </div>
@@ -857,13 +861,13 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
               value={slices.classes}
               onChange={setClassIds}
               label="Class sections they teach"
-              emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None chosen — tap to pick'}
+              emptyLabel="None chosen. Tap to pick."
             />
             <div className="dir-field-hint">
               Theory, music appreciation, college courses, master classes, and other class
               groups. {hasClassroom
                 ? 'Classroom Teachers can take roll only for the sections picked here.'
-                : 'Picking them here is what puts their meetings on this person’s own calendar and names them on the class page — it grants no extra access.'}
+                : 'Picking them here is what puts their meetings on this person’s own calendar and names them on the class page; it grants no extra access.'}
             </div>
           </div>
         )}
@@ -887,7 +891,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 {filteredStudents.map(s => (
                   <label key={s.id} className="tick-row">
                     <input type="checkbox" className="tick" checked={assignedIds.includes(s.id)} onChange={() => toggleStudent(s.id)} />
-                    <span>{s.name}{s.instrument ? ` · ${s.instrument}` : ''}</span>
+                    <span>{s.name}{s.instrument ? `\u00a0· ${s.instrument}` : ''}</span>
                   </label>
                 ))}
                 {filteredStudents.length === 0 && <div className="dir-loc-empty">No students match.</div>}
@@ -903,7 +907,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
       </div>
 
       <div className="dir-drawer-footer">
-        <button className="dir-btn dir-btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
+        <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)} disabled={saving}>Cancel</button>
         <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || (!director && !email.trim())}>
           {saving ? 'Saving…' : director ? 'Save changes' : 'Add'}
         </button>

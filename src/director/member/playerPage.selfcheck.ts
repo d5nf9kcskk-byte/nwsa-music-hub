@@ -116,15 +116,15 @@ check(!isChanged(fri), 'an untouched call is not marked');
     && !/changeFrom|wasLine|Was /.test(app) && !marks.includes("'Changed'"),
     'the player page marks an updated call "Updated" and never shows its note or what it was');
   const pub = (f: string) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8');
-  check(pub('components/PubEventCard.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? null : changeNoteBesideStatus(e, formatLang())")
+  check(pub('components/PubEventCard.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? null : noteAlone(changeNoteBesideStatus(e, formatLang()))")
     && pub('components/PubEventCard.tsx').includes("t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')")
     && pub('components/PubEventCard.tsx').includes("title={__ORG_PERSONNEL__ ? undefined : e.changeLog"),
     'a personnel event card says Updated, with no note and no change log');
   check(/\{!cancelled && event\.changeNote && \(__ORG_PERSONNEL__ \? \(\s*<div className="pub-alert-banner changed">[^\n]*\{t\('card\.updated'\)\}<\/strong><\/div>/.test(pub('PublicEvent.tsx')),
     'a personnel event page says Updated, never Schedule change and its note');
   check(pub('PublicHome.tsx').includes("__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}`")
-    && pub('components/EnsembleAlerts.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus")
-    && pub('components/GlobalAlerts.tsx').includes("{__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : changeNoteBesideStatus")
+    && pub('components/EnsembleAlerts.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? '' : noteAfterWord(changeNoteBesideStatus")
+    && pub('components/GlobalAlerts.tsx').includes("{__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : noteAfterWord(changeNoteBesideStatus")
     && pub('components/calendarText.ts').includes("__ORG_PERSONNEL__ && event.status !== 'Cancelled' ? undefined : changeNoteFor"),
     'personnel alerts and calendar notes carry no change note for an updated call');
 }
@@ -810,7 +810,7 @@ check(/onClick=\{reload\}>Try again<\/button>/.test(app) && /window\.addEventLis
 check(!/#b91c1c|#b45309/.test(app), 'the page\'s error and warning colours are tokens with a dark value (member.css)');
 check(/<ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{rehearsal\.notes\} \/>/.test(app), 'the rehearsal\'s notes are written through NotesText (links, lists), two lines then More');
 {
-  const [part, look] = ['../../shared/ClampedText.tsx', '../../shared/personnelLook.css'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8'));
+  const [part, look] = ['../../shared/ClampedText.tsx', '../../shared/clampedText.css'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8'));
   check(/clamp \? `\$\{className\} clamped` : className/.test(part) && /new ResizeObserver\(measure\)/.test(part) && look.includes('.clamped .rt { line-height: 1.55em; }')
     && look.includes('.clamped .rt > * { line-height: inherit; margin-block: 0; padding-block: 0; }') && look.includes('.clamped .rt-blank { display: none; }'),
     'a shortened post or note is cut between two lines: one line height, no typed blank line, asked again when the phone turns');

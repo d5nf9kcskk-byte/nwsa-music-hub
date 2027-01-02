@@ -23,12 +23,14 @@ import { DirBack, DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import { sortStudents, type StudentSort } from '../scoreOrder';
 import { lastFirst, lastName } from '../../shared/personName';
 import { rosterRecipients, rosterNumbers } from '../rosterEmail';
-import { todayStr, addDays, addMinutesToTime, toDateStr, parseDate, formatTimeRange, ensembleColor, musicEnsembles, takesRoll, plannedAbsenceAppliesToRoll } from '../utils';
+import { todayStr, addDays, addMinutesToTime, toDateStr, parseDate, formatTimeRange, keepTimes, ensembleColor, musicEnsembles, takesRoll, plannedAbsenceAppliesToRoll } from '../utils';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
 import { recordActivity } from '../hooks/useActivityLog';
 import type { AttendanceStatus, Student, StudentContact, Ensemble, CalendarEvent, RosterOverride } from '../types';
 import { ATTENDANCE_STATUS_LABEL, isAbsentMark, isRollException } from '../attendanceStatus';
 import { backdropClose } from '../../shared/backdropClose';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { useLeaveForm } from '../useLeaveForm';
 import { plainError } from '../../shared/plainError';
 
 interface Period {
@@ -44,7 +46,7 @@ const NO_LESSONS: Record<string, RosterOverride> = {};
  *  carries its title ("Concert — Midnight Ball"); a rehearsal keeps its own
  *  wording, so a rehearsal's row reads exactly as it did before concert roll. */
 function concertTag(e: CalendarEvent | null): string {
-  return e?.type === 'Concert' ? `Concert${e.title ? ` — ${e.title}` : ''}` : '';
+  return e?.type === 'Concert' ? `Concert${e.title ? `: ${e.title}` : ''}` : '';
 }
 
 export function AttendanceView({ initialEnsembleId, initialDate, initialEventId, onNavigate, onTracker, allowedEnsembleIds, assistantMode }: {
@@ -246,7 +248,7 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
       )}
 
       {/* Periods for the day */}
-      <div className="dir-form-section-label" style={{ padding: '4px 16px' }}>Rehearsals and concerts this day — tap to take roll</div>
+      <div className="dir-form-section-label" style={{ padding: '4px 16px' }}>Rehearsals and concerts this day: tap to take roll</div>
       {periods.length === 0 ? (
         <div className="dir-empty-inline" style={{ margin: '0 16px 12px' }}>No rehearsals or concerts scheduled. Pick an ensemble below to take roll anyway.</div>
       ) : (
@@ -259,9 +261,9 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
                 <div className="dir-ens-info">
                   <div className="dir-ens-name"><ClipboardList size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />{ens?.name ?? 'Ensemble'}</div>
                   <div className="dir-ens-sub">
-                    {concertTag(p.event) && <>{concertTag(p.event)}{p.event?.startTime ? ' · ' : ''}</>}
-                    {p.event?.startTime ? <><Clock size={11} style={{ verticalAlign: '-1px' }} /> {formatTimeRange(p.event.startTime, p.event.endTime)}</> : (concertTag(p.event) ? '' : 'Rehearsal')}
-                    {p.event?.location ? ` · ${p.event.location}` : ''}
+                    {concertTag(p.event) && <>{concertTag(p.event)}{p.event?.startTime ? '\u00a0· ' : ''}</>}
+                    {p.event?.startTime ? <><Clock size={11} style={{ verticalAlign: '-1px' }} /> {keepTimes(formatTimeRange(p.event.startTime, p.event.endTime))}</> : (concertTag(p.event) ? '' : 'Rehearsal')}
+                    {p.event?.location ? `\u00a0· ${p.event.location}` : ''}
                   </div>
                   {p.event && isSharedBlock(p.event) && (
                     <div className="dir-ens-sub">
@@ -284,7 +286,7 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
       </>
       ) : (
         <div style={{ padding: '0 16px' }}>
-          <div className="dir-form-section-label" style={{ padding: '4px 0' }}>Rehearsals and concerts — tap to take roll</div>
+          <div className="dir-form-section-label" style={{ padding: '4px 0' }}>Rehearsals and concerts: tap to take roll</div>
           {rollWorklist.length === 0 ? (
             <div className="dir-empty-inline">No rehearsals or concerts in this window.</div>
           ) : rollWorklist.map(({ event: e, ensembleId }, i) => {
@@ -294,11 +296,11 @@ export function AttendanceView({ initialEnsembleId, initialDate, initialEventId,
               <button key={i} className="dir-ens-row dir-sc-pick" onClick={() => { setDate(e.date); setPeriod({ event: e, ensembleId }); }}>
                 <span className="dir-ens-swatch" style={{ background: ens ? ensembleColor(ens) : '#94a3b8' }} />
                 <div className="dir-ens-info">
-                  <div className="dir-ens-name">{ens?.name ?? 'Ensemble'} · {parseDate(e.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+                  <div className="dir-ens-name">{ens?.name ?? 'Ensemble'}&nbsp;· {parseDate(e.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</div>
                   <div className="dir-ens-sub">
-                    {concertTag(e) ? `${concertTag(e)} · ` : ''}
+                    {concertTag(e) ? `${concertTag(e)}\u00a0· ` : ''}
                     {taken ? `✓ Roll taken${taken.by ? ` by ${taken.by}${taken.byRole === 'assistant' ? ' (Student Assistant)' : ''}` : ''}` : 'Not taken'}
-                    {e.startTime ? ` · ${formatTimeRange(e.startTime, e.endTime)}` : ''}
+                    {e.startTime ? `\u00a0· ${keepTimes(formatTimeRange(e.startTime, e.endTime))}` : ''}
                   </div>
                 </div>
                 <ChevronRight size={18} style={{ opacity: 0.45, flexShrink: 0 }} />
@@ -548,7 +550,7 @@ function RollPeriod({ date, period, ensemble, onBack, onNavigate, assistantMode 
           <span className="dir-ens-swatch" style={{ background: ensemble ? ensembleColor(ensemble) : '#94a3b8', height: 26 }} />
           <div>
             <div className="dir-sc-student-name" style={{ fontSize: 17 }}>{ensemble?.name ?? 'Roll'}</div>
-            <div className="dir-ens-sub">{dateLabel}{timeLabel ? ` · ${timeLabel}` : ''}</div>
+            <div className="dir-ens-sub">{dateLabel}{timeLabel ? keepTimes(` · ${timeLabel}`) : ''}</div>
             {isConcert && <div className="dir-ens-sub dir-roll-concert">{concertTag(period.event)}</div>}
             {receipt?.by && (
               <div className="dir-ens-sub">
@@ -594,7 +596,7 @@ function RollPeriod({ date, period, ensemble, onBack, onNavigate, assistantMode 
             <strong>{unmarkedCount}</strong> Unmarked
           </button>
         )}
-        {pulledToday.length > 0 && <> · <strong>{pulledToday.length}</strong> pulled</>}
+        {pulledToday.length > 0 && <>&nbsp;· <strong>{pulledToday.length}</strong> pulled</>}
         {onNavigate && (
           <button className="dir-link-btn" style={{ marginLeft: 'auto' }} onClick={() => onNavigate('scheduleChanges', { ensembleId })}>
             Move a Student
@@ -611,7 +613,7 @@ function RollPeriod({ date, period, ensemble, onBack, onNavigate, assistantMode 
               <span className="dir-pulled-name">{student?.name ?? 'Student'}</span>
               <span className="dir-pulled-why">
                 pulled {o.scope === 'event' ? 'for this event' : o.startDate === o.endDate ? 'today' : `${o.startDate} → ${o.endDate}`}
-                {' — '}{o.reason || 'no reason recorded'}
+                {': '}{o.reason || 'no reason recorded'}
               </span>
               {onNavigate && (
                 <button className="dir-link-btn" onClick={() => onNavigate('scheduleChanges', { ensembleId, studentId: o.studentId })}>
@@ -724,7 +726,7 @@ function RollPeriod({ date, period, ensemble, onBack, onNavigate, assistantMode 
           style={{ width: '100%' }}
           onClick={() => { stampReceipt(); setShowSummary(true); }}
         >
-          <CheckCheck size={16} style={{ verticalAlign: '-3px' }} /> Finish roll — summary
+          <CheckCheck size={16} style={{ verticalAlign: '-3px' }} /> Finish roll: summary
         </button>
       </div>
 
@@ -791,15 +793,17 @@ function LessonSheet({ student, defaultStart, onClose, onSave }: {
   const [start, setStart] = useState(defaultStart);
   const [end, setEnd] = useState(() => addMinutesToTime(defaultStart, 50));
   const [note, setNote] = useState('');
+  const { typed, leave } = useLeaveForm({ start, end, note });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
   const [saving, setSaving] = useState(false);
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label="Lesson" tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title"><GraduationCap size={17} style={{ verticalAlign: '-3px' }} /> Lesson — {student.name}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <span className="dir-drawer-title"><GraduationCap size={17} style={{ verticalAlign: '-3px' }} /> Lesson: {student.name}</span>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field-hint" style={{ marginBottom: 10 }}>
@@ -819,17 +823,17 @@ function LessonSheet({ student, defaultStart, onClose, onSave }: {
             <label className="dir-label">Reason *</label>
             <div className="dir-field-row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
               {['Applied lesson', 'Another ensemble', 'Released from school'].map(r => (
-                <button key={r} type="button" className="dir-tool-btn" onClick={() => setNote(n => n.startsWith(r) ? n : `${r}${n ? ` — ${n}` : ''}`)}>
+                <button key={r} type="button" className="dir-tool-btn" onClick={() => setNote(n => n.startsWith(r) ? n : `${r}${n ? `: ${n}` : ''}`)}>
                   {r}
                 </button>
               ))}
             </div>
-            <LineBox className="dir-input" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Applied lesson — Dr. Rivera" />
-            <div className="dir-field-hint">Every pull-out is documented — this shows on the roll card and Who's Out.</div>
+            <LineBox className="dir-input" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Applied lesson, Dr. Rivera" />
+            <div className="dir-field-hint">Every pull-out is documented: this shows on the roll card and Who's Out.</div>
           </div>
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Cancel</button>
           <button className="dir-btn dir-btn-primary" disabled={saving || !note.trim()}
             onClick={async () => { setSaving(true); try { await onSave(start, end, note); } finally { setSaving(false); } }}>
             {saving ? 'Saving…' : 'Save lesson'}
@@ -863,7 +867,7 @@ function AbsenteeSummary({ records, students, contacts, ensembles, ensembleName,
 
   function copyForTeams() {
     const lines = [
-      `${ensembleName} — ${dateLabel}`,
+      `${ensembleName}: ${dateLabel}`,
       ...(absent.length ? [`Absent: ${absent.map(r => nameOf(r.studentId)).join(', ')}`] : []),
       ...(late.length ? [`Late: ${late.map(r => nameOf(r.studentId)).join(', ')}`] : []),
       ...(absExc.length ? [`Absent (Excused): ${absExc.map(r => nameOf(r.studentId)).join(', ')}`] : []),
@@ -881,7 +885,7 @@ function AbsenteeSummary({ records, students, contacts, ensembles, ensembleName,
       <div className="dir-drawer">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">Roll summary — {ensembleName}</span>
+          <span className="dir-drawer-title">Roll summary: {ensembleName}</span>
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
@@ -914,7 +918,7 @@ function AbsenteeSummary({ records, students, contacts, ensembles, ensembleName,
                     <a
                       className="dir-icon-btn"
                       aria-label="Email"
-                      href={`mailto:${to}?subject=${encodeURIComponent(`${ensembleName} attendance — ${dateLabel}`)}&body=${encodeURIComponent(`Hello,\n\n${nameOf(r.studentId)} was marked ${ATTENDANCE_STATUS_LABEL[r.status as AttendanceStatus]?.toLowerCase() ?? r.status.toLowerCase()} at today's ${ensembleName} ${occasion} (${dateLabel}). `)}`}
+                      href={`mailto:${to}?subject=${encodeURIComponent(`${ensembleName} attendance: ${dateLabel}`)}&body=${encodeURIComponent(`Hello,\n\n${nameOf(r.studentId)} was marked ${ATTENDANCE_STATUS_LABEL[r.status as AttendanceStatus]?.toLowerCase() ?? r.status.toLowerCase()} at today's ${ensembleName} ${occasion} (${dateLabel}). `)}`}
                     >
                       <Mail size={15} />
                     </a>

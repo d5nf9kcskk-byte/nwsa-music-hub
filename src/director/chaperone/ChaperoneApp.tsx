@@ -104,8 +104,8 @@ export function ChaperoneApp({ user, signOut, onExit }: { user: User; signOut: (
                     <span className="dir-signup-card-title">{f.title}</span>
                   </div>
                   <div className="dir-signup-card-meta">
-                    {turnedIn.length} turned in · {waiting.length} still waiting
-                    {f.deadline && <> · due <span style={{ whiteSpace: 'nowrap' }}>{f.deadline}</span></>}
+                    {turnedIn.length} turned in&nbsp;· {waiting.length} still waiting
+                    {f.deadline && <>&nbsp;· due <span style={{ whiteSpace: 'nowrap' }}>{f.deadline}</span></>}
                   </div>
                 </button>
               );
@@ -190,9 +190,9 @@ function TripDetail({ form, responses, target, user, onBack }: {
       </button>
       <h2 style={{ margin: '16px 0 4px' }}>{form.title}</h2>
       <p className="dir-field-hint">
-        {turnedIn.length} of {turnedIn.length + waiting.length} turned in · {arrivedCount} of {rows.length} arrived
-        {goingHome.length > 0 && <> · {goingHome.length} going home with a parent</>}
-        {form.deadline && <> · due <span style={{ whiteSpace: 'nowrap' }}>{form.deadline}</span></>}
+        {turnedIn.length} of {turnedIn.length + waiting.length} turned in&nbsp;· {arrivedCount} of {rows.length} arrived
+        {goingHome.length > 0 && <>&nbsp;· {goingHome.length} going home with a parent</>}
+        {form.deadline && <>&nbsp;· due <span style={{ whiteSpace: 'nowrap' }}>{form.deadline}</span></>}
       </p>
       {goingHome.length > 0 && (
         <div className="dir-trip-pickups dir-card" role="note">

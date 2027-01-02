@@ -125,7 +125,7 @@ export function useAnnouncements() {
       const { id: _id, ...data } = gone;
       // Once the undo window lapses the delete is final, so the uploaded
       // pictures and files go with it.
-      offerUndo('announcements', id, data, `Deleted announcement — restore?`, undefined,
+      offerUndo('announcements', id, data, `Deleted announcement. Restore?`, undefined,
         () => { for (const url of uploadedUrls(gone)) void deleteStoredFile(url); });
     }
   }

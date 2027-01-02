@@ -12,11 +12,10 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { SeasonChecklist } from './SeasonChecklist';
 import { NewYear } from './NewYear';
-import { QrKitView } from '../qr/QrKitView';
 import { useAssignments } from '../hooks/useAssignments';
 import { resolveRoster } from '../rosterResolver';
 import { isSharedBlock, sharedBlockLabel } from '../../shared/sharedBlock';
-import { todayStr, parseDate, formatTimeRange, ensembleColor, addDays, assignmentEmoji, rollTarget, CONCERT_COLOR, ASSIGN_COLOR } from '../utils';
+import { todayStr, parseDate, formatTimeRange, keepTimes, ensembleColor, addDays, assignmentEmoji, rollTarget, CONCERT_COLOR, ASSIGN_COLOR } from '../utils';
 import { eventIcon } from '../groupIcon';
 import { EventTypeIcon } from '../schedule/EventTypeIcon';
 import { noteAfterWord, noteAlone } from '../../shared/changeNoteEs';
@@ -40,6 +39,7 @@ import { backdropClose } from '../../shared/backdropClose';
 declare const __ORG_PERSONNEL__: boolean;
 // Players' requests and unread messages (personnel orgs): its own chunk, so
 // the school's bundle never loads the office hooks.
+const QrKitView = lazy(() => import('../qr/QrKitView').then(m => ({ default: m.QrKitView })));
 const TodayWaiting = __ORG_PERSONNEL__ ? lazy(() => import('./TodayWaiting')) : null;
 
 const ENS_PREF_KEY = 'dir.today.ensemble';
@@ -178,7 +178,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
       <span className="dir-up-dot" style={{ background: e.type === 'Concert' ? CONCERT_COLOR : ensembleColor(ensembleMap[e.ensembleIds[0]]) }} />
       <span className="dir-up-label">
         {eventLabel(e)}
-        {e.startTime ? <span className="dir-up-time">{formatTimeRange(e.startTime, e.endTime)}</span> : __ORG_PERSONNEL__ && (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="dir-up-time">Time TBA</span> : null}
+        {e.startTime ? <span className="dir-up-time">{keepTimes(formatTimeRange(e.startTime, e.endTime))}</span> : (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="dir-up-time">Time TBA</span> : null}
       </span>
       <ChevronRight size={15} className="dir-up-chev" />
     </button>
@@ -245,7 +245,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
           <UserCog size={16} />
           <div className="dir-staff-notice-text">
             {n.text}
-            {n.createdBy && <span className="dir-staff-notice-by"> — {n.createdBy}</span>}
+            {n.createdBy && <span className="dir-staff-notice-by">, {n.createdBy}</span>}
           </div>
           <button className="dir-icon-btn" onClick={() => dismissNotice(n.id)} aria-label="Dismiss notice">×</button>
         </div>
@@ -281,13 +281,13 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
         {/* Roll reminders (§5.1) */}
         {rollNudges.live.map(e => (
           <button key={`live-${e.id}`} className="dir-roll-nudge" onClick={() => onNavigate('roll', rollTarget(e))}>
-            <ClipboardList size={15} style={{ verticalAlign: '-3px' }} /> {eventLabel(e)} is underway — take roll
+            <ClipboardList size={15} style={{ verticalAlign: '-3px' }} /> {eventLabel(e)} is underway: take roll
           </button>
         ))}
         {rollNudges.missed.map(e => (
           <button key={`missed-${e.id}`} className="dir-roll-nudge missed" onClick={() => onNavigate('roll', rollTarget(e))}>
             ⚠ Roll was never taken for {eventLabel(e)}{e.date === yesterday ? ' yesterday' : ''}
-            {e.startTime ? ` (${formatTimeRange(e.startTime, e.endTime)})` : ''} — take it now
+            {e.startTime ? ` (${keepTimes(formatTimeRange(e.startTime, e.endTime))})` : ''}. Take it now
           </button>
         ))}
 
@@ -299,9 +299,9 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
             sectionClassName="dir-alert-group"
             moreClassName="dir-alert-group-more"
             renderItem={e => (
-              <button key={e.id} className={__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'} onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}>
+              <button key={e.id} className={e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'} onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}>
                 ⚠ {e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: {eventLabel(e)}
-                {__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : e.changeNote ? ` — ${e.changeNote}` : ''}
+                {noteAfterWord(e.changeNote)}
               </button>
             )}
           />
@@ -309,7 +309,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
 
         {/* Today's rehearsals */}
         <div className="dir-section-head"><span>Today's schedule</span></div>
-        {__ORG_PERSONNEL__ && calendar.loading ? <p className="dir-loading" role="status">Loading…</p> : todays.length === 0 ? (
+        {calendar.loading ? <p className="dir-loading" role="status">Loading…</p> : todays.length === 0 ? (
           <div className="dir-empty-inline">
             Nothing scheduled today{ensembleId ? ' for this ensemble' : ''}.
             <button className="dir-btn dir-btn-ghost dir-sc-small" style={{ marginLeft: 8 }} onClick={() => onNavigate('schedule', { date: today })}>
@@ -346,8 +346,8 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
                   <div className="dir-sc-ov-title">{studentsById[o.studentId]?.name ?? 'Student'}</div>
                   <div className="dir-sc-ov-meta">
                     Out of {ensembleMap[o.ensembleId]?.name ?? 'rehearsal'}
-                    {o.startTime && o.endTime ? ` · ${formatTimeRange(o.startTime, o.endTime)}` : ''}
-                    {o.reason ? ` · ${o.reason}` : ''}
+                    {o.startTime && o.endTime ? `\u00a0· ${keepTimes(formatTimeRange(o.startTime, o.endTime))}` : ''}
+                    {o.reason ? `\u00a0· ${o.reason}` : ''}
                   </div>
                 </div>
                 <ChevronRight size={15} className="dir-up-chev" />
@@ -359,7 +359,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
         {/* Follow-up queue tile (#26) */}
         {followUps.length > 0 && (
           <button className="dir-followup-tile" onClick={() => setShowFollowUps(true)}>
-            🔔 {followUps.length} unexcused absence{followUps.length !== 1 ? 's' : ''} this week — review
+            🔔 {followUps.length} unexcused absence{followUps.length !== 1 ? 's' : ''} this week: review
           </button>
         )}
 
@@ -379,13 +379,13 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
         </div>
 
         {/* Coming up */}
-        {upRehearsals.length > 0 && (<><div className="dir-section-head"><span>{__ORG_PERSONNEL__ ? 'Coming up: rehearsals' : 'Coming up — rehearsals'}</span></div>{upRehearsals.map(upRow)}</>)}
-        {upClasses.length > 0 && (<><div className="dir-section-head"><span>{__ORG_PERSONNEL__ ? 'Coming up: classes' : 'Coming up — classes'}</span></div>{upClasses.map(upRow)}</>)}
-        {upConcerts.length > 0 && (<><div className="dir-section-head"><span>{__ORG_PERSONNEL__ ? 'Coming up: concerts' : 'Coming up — concerts'}</span></div>{upConcerts.map(upRow)}</>)}
-        {upEvents.length > 0 && (<><div className="dir-section-head"><span>{__ORG_PERSONNEL__ ? 'Coming up: events' : 'Coming up — events'}</span></div>{upEvents.map(upRow)}</>)}
+        {upRehearsals.length > 0 && (<><div className="dir-section-head"><span>Coming up: rehearsals</span></div>{upRehearsals.map(upRow)}</>)}
+        {upClasses.length > 0 && (<><div className="dir-section-head"><span>Coming up: classes</span></div>{upClasses.map(upRow)}</>)}
+        {upConcerts.length > 0 && (<><div className="dir-section-head"><span>Coming up: concerts</span></div>{upConcerts.map(upRow)}</>)}
+        {upEvents.length > 0 && (<><div className="dir-section-head"><span>Coming up: events</span></div>{upEvents.map(upRow)}</>)}
         {!__ORG_PERSONNEL__ && upAssignments.length > 0 && (
           <>
-            <div className="dir-section-head"><span>Coming up — assignments</span><button className="dir-link-btn" onClick={() => onNavigate('assignments')}>Manage</button></div>
+            <div className="dir-section-head"><span>Coming up: assignments</span><button className="dir-link-btn" onClick={() => onNavigate('assignments')}>Manage</button></div>
             {upAssignments.map(a => (
               <button key={a.id} className="dir-up-row" onClick={() => onNavigate('assignments', { assignmentId: a.id })}>
                 <span className="dir-up-date">{parseDate(a.dueDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>
@@ -413,7 +413,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
         )}
       </div>
 
-      {showQrKit && <QrKitView onClose={() => setShowQrKit(false)} />}
+      {showQrKit && <Suspense fallback={null}><QrKitView onClose={() => setShowQrKit(false)} /></Suspense>}
 
       {showChecklist && (
         <SeasonChecklist onNavigate={onNavigate} onClose={() => setShowChecklist(false)} />
@@ -474,7 +474,7 @@ function TodayCard({
           </span>
         </button>
         <div className="dir-today-meta">
-          {(__ORG_PERSONNEL__ ? event.startTime || event.type === 'Concert' || event.type === 'Rehearsal' : event.startTime) && <span className="dir-today-time"><Clock size={13} /> {__ORG_PERSONNEL__ ? formatTimeRange(event.startTime, event.endTime) || 'Time TBA' : formatTimeRange(event.startTime, event.endTime)}</span>}
+          {(event.startTime || event.type === 'Concert' || event.type === 'Rehearsal') && <span className="dir-today-time"><Clock size={13} /> {keepTimes(formatTimeRange(event.startTime, event.endTime)) || 'Time TBA'}</span>}
           {event.location && <span><MapPin size={13} /> {event.location}</span>}
           {!__ORG_PERSONNEL__ && expected != null && <span><Users size={13} /> {expected} expected</span>}
         </div>
@@ -494,11 +494,11 @@ function TodayCard({
             ))}
           </div>
         )}
-        {(__ORG_PERSONNEL__ ? noteAlone(event.changeNote) : event.changeNote) && <div className="dir-today-change">⚠ {__ORG_PERSONNEL__ ? noteAlone(event.changeNote) : event.changeNote}</div>}
+        {noteAlone(event.changeNote) && <div className="dir-today-change">⚠ {noteAlone(event.changeNote)}</div>}
         <div className="dir-today-rep">
           <Music size={13} />
           {linkedPieces.length > 0
-            ? linkedPieces.join(__ORG_PERSONNEL__ ? '\u00a0· ' : ' · ')
+            ? linkedPieces.join('\u00a0· ')
             : event.repertoire
               ? <Linkify text={event.repertoire} />
               : <em>No repertoire chosen yet</em>}
@@ -511,10 +511,10 @@ function TodayCard({
             return taken.length > 0 ? (
               <div className="dir-roll-receipt done">
                 ✓ Roll taken {new Date(taken[0].r!.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-                {' · '}{taken.reduce((n, x) => n + (x.r!.absent ?? 0), 0)} absent
+                {'\u00a0· '}{taken.reduce((n, x) => n + (x.r!.absent ?? 0), 0)} absent
               </div>
             ) : markedCount > 0 ? (
-              <div className="dir-roll-receipt">Roll in progress — {markedCount}{expected ? `/${expected}` : ''} marked</div>
+              <div className="dir-roll-receipt">Roll in progress: {markedCount}{expected ? `/${expected}` : ''} marked</div>
             ) : (
               <div className="dir-roll-receipt">Roll not taken yet</div>
             );
@@ -570,7 +570,7 @@ function FollowUpSheet({ records, students, ensembleMap, onClose }: {
       <div className="dir-drawer">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">🔔 Unexcused absences — this week</span>
+          <span className="dir-drawer-title">🔔 Unexcused absences, this week</span>
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
@@ -580,7 +580,7 @@ function FollowUpSheet({ records, students, ensembleMap, onClose }: {
             <div key={r.id} className="dir-sub-row" style={{ flexWrap: 'wrap' }}>
               <div className="dir-sub-info" style={{ minWidth: '55%' }}>
                 <div className="dir-sub-name">{students[r.studentId]?.name ?? 'Student'}</div>
-                <div className="dir-sub-instr">{ensembleMap[r.ensembleId]?.name ?? ''} · {parseDate(r.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+                <div className="dir-sub-instr">{ensembleMap[r.ensembleId]?.name ?? ''}&nbsp;· {parseDate(r.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</div>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button className="dir-pull-btn" style={{ color: 'var(--dir-excused)' }} disabled={busyId === r.id} onClick={() => act(r.id, 'excuse')}>Excuse</button>

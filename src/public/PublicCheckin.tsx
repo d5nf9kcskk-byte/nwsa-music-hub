@@ -15,7 +15,7 @@ import { SkeletonCards } from './components/PageHeader';
 import { SelfieCapture } from './components/SelfieCapture';
 import { submitCheckin } from './checkinSubmit';
 import { getReceipt, receiptForEvent, saveReceipt } from './checkinReceipt';
-import { formatTime, ensembleDisplayName } from '../director/utils';
+import { formatTime, keepTimes, ensembleDisplayName } from '../director/utils';
 import { sortStudents } from '../director/scoreOrder';
 import { fmtFullDate } from '../shared/dates';
 import { t, tType, useLang } from '../shared/i18n';
@@ -236,7 +236,7 @@ export function PublicCheckin() {
           <div className="pub-checkin-tick"><Check size={40} aria-hidden /></div>
           <h1>{doneKind === 'in' ? t('ci.done.in') : t('ci.done.out')}</h1>
           <p className="pub-checkin-big">{clockAt(doneAt)}</p>
-          <p className="pub-muted">{whoName} · {title}</p>
+          <p className="pub-muted">{whoName}&nbsp;· {title}</p>
           {doneKind === 'in' ? (
             <p className="pub-checkin-next">
               <strong>{t('ci.done.comeBack')}</strong> {t('ci.done.andCheckOut')}
@@ -263,7 +263,7 @@ export function PublicCheckin() {
   }
 
   return (
-    <div className="pub-page pub-checkin">
+    <div key="form" data-asks className="pub-page pub-checkin">
       <BackLink fallback={`/event/${event.id}`} label={t('ci.backToConcert')} className="pub-back-link" />
 
       <header className="pub-checkin-head">
@@ -271,7 +271,7 @@ export function PublicCheckin() {
           {kind === 'in' ? <><LogIn size={14} aria-hidden /> {t('ci.checkIn')}</> : <><LogOut size={14} aria-hidden /> {t('ci.checkOut')}</>}
         </span>
         <h1>{title}</h1>
-        <p className="pub-muted">{fmtFullDate(event.date)}{event.startTime ? ` · ${formatTime(event.startTime)}` : ''}</p>
+        <p className="pub-muted">{fmtFullDate(event.date)}{event.startTime ? `\u00a0· ${keepTimes(formatTime(event.startTime))}` : ''}</p>
         {event.concertAttendance && (
           <span className={`pub-attend-badge ${event.concertAttendance}`}>
             {event.concertAttendance === 'required' ? t('ci.required') : t('ci.optional')}
@@ -379,7 +379,7 @@ export function PublicCheckin() {
           {guestWho && (
             <p className="pub-checkin-who">
               <GraduationCap size={18} aria-hidden />
-              <span>{guestWho.name} · <EmailText>{guestWho.email}</EmailText></span>
+              <span>{guestWho.name}&nbsp;· <EmailText>{guestWho.email}</EmailText></span>
               <button
                 type="button"
                 className="pub-linkish"
@@ -509,7 +509,7 @@ function WhoStep({ students, q, setQ, onPick, collegeDoor, onCollege }: {
           <li key={s.id}>
             <button type="button" onClick={() => onPick(s)}>
               <span className="name">{s.name}</span>
-              <span className="meta">{[s.grade, s.instrument].filter(Boolean).join(' · ')}</span>
+              <span className="meta">{[s.grade, s.instrument].filter(Boolean).join('\u00a0· ')}</span>
             </button>
           </li>
         ))}
@@ -636,7 +636,7 @@ function ClosedCard({ state, title, event, win }: {
   return (
     <section className="pub-card pub-checkin-card pub-checkin-closed">
       <h1>{title}</h1>
-      <p className="pub-muted">{fmtFullDate(event.date)}{event.startTime ? ` · ${formatTime(event.startTime)}` : ''}</p>
+      <p className="pub-muted">{fmtFullDate(event.date)}{event.startTime ? `\u00a0· ${keepTimes(formatTime(event.startTime))}` : ''}</p>
       {state === 'early' && opensAt && (
         <>
           <p className="pub-checkin-big"><Clock size={20} aria-hidden /> {t('ci.notOpen')}</p>

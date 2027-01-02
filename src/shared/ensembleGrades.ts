@@ -238,7 +238,7 @@ export function planProblem(categories: GradeCategory[]): string | null {
     if (!Number.isInteger(c.weight) || c.weight < 1 || c.weight > 100) {
       return `"${c.label.trim()}" needs a whole number of points, 1-100.`;
     }
-    if (seen.has(c.id)) return 'Two categories share an id — remove one.';
+    if (seen.has(c.id)) return 'Two categories share an id: remove one.';
     seen.add(c.id);
   }
   return null;

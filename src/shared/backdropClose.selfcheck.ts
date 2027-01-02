@@ -96,7 +96,38 @@ assert(closed === 1, 'a click with no press before it must not close');
   }
   const tpl = src('personnel/ContractTemplatesView.tsx');
   assert((tpl.match(/leave\(onClose\)|leave\(\(\) => setEditing\(null\)\)/g) ?? []).length === 4 && tpl.includes('askToClose(inEditor && formChanged(draft, opened), go)'), 'the template editor asks on every way out');
+  { // The school's piece form is a drawer and AISO's a page: each marks what is typed, and no way out of it skips the question.
+    const f = src('repertoire/RepertoireManager.tsx'), form = f.slice(f.indexOf('const leave = '), f.indexOf('function inProgramOrder'));
+    assert((form.match(/dataset\.typed = '1'/g) ?? []).length === 2 && form.includes('backdropClose(leave)') && !/(onClick=\{|backdropClose\()onBack/.test(form), 'the piece form asks on both sites');
+  }
   for (const p of ['documents/DocumentsView.tsx', 'repertoire/RepertoireManager.tsx', 'signups/SignupsView.tsx']) assert(/const leave = \(\) => askToClose\(/.test(src(p)), `${p} asks before typed words go`);
+
+  // The school's typed forms (Jan 2027, #both-sites): each says so on its root and asks on every way out. A screen with a text
+  // box and no `data-typed` is one of these: a search, a part of a form above, a box that saves as it goes, or a form that
+  // keeps a draft (the assignment editor, the announcement form).
+  const noQuestion = ['ensembles/EnsembleRosterEditor', 'schedule/EventForm', 'schedule/VenueAddressInput', 'schedule/ChangeNoteEsField', 'assignments/AssignmentsView',
+    'assignments/RubricEditor', 'roster/RosterView', 'roster/RosterEmailBar', 'repertoire/RepertoireManager', 'repertoire/PiecePicker', 'announcements/AnnouncementManager',
+    'components/LinkPicker', 'components/RichTextArea', 'requests/MemberRequestsView', 'signups/SignupRosterIntake', 'signups/SignupSlotBuilder', 'documents/DocumentsView'];
+  const { readdirSync } = await import('node:fs');
+  let forms = 0;
+  for (const f of readdirSync(new URL('../director/', import.meta.url), { recursive: true }) as string[]) {
+    if (!f.endsWith('.tsx') || /^(member|personnel|office|reader)\//.test(f)) continue;
+    const t = src(f);
+    if (!/<(GrowTextarea|LineBox)\b/.test(t)) continue;
+    if (noQuestion.includes(f.slice(0, -4))) continue;
+    forms++;
+    assert(t.includes('data-typed=') && /useLeaveForm\(|askToClose\(|mayLeave\(/.test(t), `${f}: a form that holds typed words marks its root data-typed and asks before it goes (useLeaveForm)`);
+  }
+  assert(forms >= 18, `only ${forms} typed forms found`);
+  const hook = src('useLeaveForm.ts');
+  assert(hook.includes("return { typed: changed ? '1' : undefined, leave: (go: () => void) => askToClose(changed, go) };"), 'useLeaveForm asks only about a changed form');
+  assert(src('components/AuthGate.tsx').includes('if (!auth || !mayLeave()) return;'), 'Sign out asks about typed words first');
+
+  // The public forms, through the one blocker in the layout.
+  const pub = (p: string) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
+  for (const p of ['PublicAbsence', 'PublicCopyRequest', 'PublicSignup', 'PublicContact', 'PublicCheckin', 'components/SubmissionForm'])
+    assert(pub(`${p}.tsx`).includes('<div key="form" data-asks '), `${p}: the form's root has data-asks and its own key`);
+  assert(pub('PublicLayout.tsx').includes('useAskBeforeLeaving()') && pub('components/PlannedAbsence.tsx').includes('backdropClose(leave)'), 'a public form asks before it goes');
 }
 
 console.log('backdropClose.selfcheck: all assertions passed');

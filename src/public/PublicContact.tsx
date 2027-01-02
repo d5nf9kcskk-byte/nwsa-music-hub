@@ -100,7 +100,7 @@ export function PublicContact() {
       setState('done');
     } catch {
       setState('error');
-      setError(__ORG_PERSONNEL__ ? `Could not send right now. Check your connection and try again, or email ${ORG.contactEmail}.` : `Could not send right now — check your connection and try again, or email ${ORG.contactEmail}.`);
+      setError(`Could not send right now. Check your connection and try again, or email ${ORG.contactEmail}.`);
     }
   }
 
@@ -111,7 +111,7 @@ export function PublicContact() {
           <div className="pub-contact-done-mark">✓</div>
           <h1>Message sent</h1>
           <p>
-            Thanks, {parentName.trim().split(' ')[0]}{__ORG_PERSONNEL__ ? '. Your message is in the' : ' — your message is in the'}
+            Thanks, {parentName.trim().split(' ')[0]}. Your message is in the
             {' '}{ORG.orgShortName} inbox. Someone will reply to{' '}
             <strong><EmailText>{email.trim()}</EmailText></strong> if a response is needed.
           </p>
@@ -129,7 +129,7 @@ export function PublicContact() {
   }
 
   return (
-    <div className="pub-contact-page">
+    <div key="form" data-asks className="pub-contact-page">
       <header className="pub-contact-head">
         <h1><Mail size={22} /> {t(__ORG_PERSONNEL__ ? 'contact.officeTitle' : 'nav.contact')}</h1>
         {__ORG_PERSONNEL__ ? (
@@ -140,7 +140,7 @@ export function PublicContact() {
         </p>
         ) : (
         <p>
-          A question, a heads-up, or something we should know — this goes
+          A question, a heads-up, or something we should know: this goes
           straight to the {ORG.orgShortName} staff. For a planned absence on a
           specific date, you can also use the button on your student’s
           schedule page.

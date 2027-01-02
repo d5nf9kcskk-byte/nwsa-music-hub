@@ -63,3 +63,11 @@
 .pub-nav-says > small {
   display: block; margin-top: 1px; overflow-wrap: break-word;  font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--pub-muted);
 }
+/* An icon beside words stands on the middle of their capitals (.36em above the line), at every text size. Each screen nudges its own by a
+   fixed 1 to 3px, which is right at 14px and low in a heading. --half is half the icon. In a flex row none of this counts. */
+.pub-app svg.lucide[style*="vertical-align"] { vertical-align: calc(.36em - var(--half, 7px)) !important; }
+.pub-app svg.lucide:is([width="10"], [width="11"], [width="12"]) { --half: 5.5px; }
+.pub-app svg.lucide:is([width="16"], [width="17"], [width="18"]) { --half: 8px; }
+.pub-app svg.lucide:is([width="20"], [width="22"]) { --half: 10.5px; }
+/* The line under a calendar's name was 4.3:1 on its button. */
+.pub-app .pub-subw-bundle-desc { opacity: 1; }

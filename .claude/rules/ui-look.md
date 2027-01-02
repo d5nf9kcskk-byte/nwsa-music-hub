@@ -121,10 +121,10 @@ any change. Later sessions apply it page by page.
   preview is on. `globIgnores` keeps `assets/*.woff2` out of the precache and
   one same-origin `runtimeCaching` rule caches them on first use, so a
   visitor without the preview downloads no font file. No Google Fonts (the
-  CSP allows none, and the app works offline). A personnel build gives the
+  CSP allows none, and the app works offline). Every build gives the
   latin-ext files a range (`fontRanges()` in `vite.config.ts`), so a page
   fetches one only for a letter it holds (Dvořák); without it every page
-  fetched them all.
+  fetched them all (70 to 84 kB).
 - `hub2.selfcheck.ts` pins the switch, the scoping and the fonts; the
   palette's AA readability (both themes, under every tint and season) rides
   in `look.selfcheck.ts` and `seasons.selfcheck.ts`.
@@ -368,23 +368,28 @@ the design record.
   backdrop-filter.
 
 
-## Small habits of AISO's screens (Jan 2027, #hub-check)
+## Small habits of every screen (Jan 2027, #hub-check)
 
 From looking at every AISO screen, player, Player view and office, in one
-sitting. Each was wrong in several places at once, so it is a rule here:
+sitting, and then every screen of the school's site. Each was wrong in several
+places at once, so it is a rule here. Both sites keep them all, but the ones
+marked AISO:
 
 - **A time keeps its AM or PM.** `keepTimes()` in `src/director/utils.ts` puts
   a space that cannot break between them. Use it on typed words as they are
   DRAWN (notes, contract lines, History, alerts), never on words that are
-  saved, mailed or put in a feed.
-- **One orchestra is not named.** While there is a single ensemble, no filter,
+  saved, mailed or put in a feed. It keeps the Spanish "p.m." too.
+- **No long dash in words a person reads**, English or Spanish: a comma, a
+  colon, a full stop or brackets. A lone dash for an empty cell in a table may
+  stay. A name already stored with one (`Theory — 9th Grade`) is data: leave it.
+- **AISO: one orchestra is not named.** While there is a single ensemble, no filter,
   chip, tag or heading says "Orchestra": each asks for two or more first.
 - **A button as wide as its words brings its own side room**, 18 to 20px. The
   look's 10px (`hub2Staff.css`) is for buttons that stretch; on a short word it
   made "Open" and "Next" circles.
 - **Red is for off or failed, amber for changed or waiting**, in words as in
   tags. `.dir-today-alert.changed` is the amber one.
-- **A list, not a row of buttons, where one of several is chosen**: what a
+- **AISO: a list, not a row of buttons, where one of several is chosen**: what a
   request is about, which player, which template, which device. A screen's
   rarely used actions go under its one More.
 - **A form opened from another screen says so once.** `create` in `DirNavOpts`
@@ -392,11 +397,17 @@ sitting. Each was wrong in several places at once, so it is a rule here:
   again (`nav-intent.selfcheck.mjs`).
 - **The menu leaves an open page cleanly.** `go()` in `DirectorApp.tsx`: the
   screen it is already on closes what is open on it, as Back does; any other
-  takes the open page's history entry, so nothing bounces it back.
+  takes the open page's history entry, so nothing bounces it back. The small
+  shells' tabs ask about typed words the same way.
 - **Every typed form asks before it goes**: ×, Cancel, Back, Escape, a click
-  outside and the menu. `askToClose(formChanged(form, what it opened with),
-  onClose)`; a form that is a page marks its root `data-typed` for the menu. A
-  save closes at once (`backdropClose.selfcheck.ts`).
+  outside and the menu. A new staff form calls `useLeaveForm(fields, what it
+  opened with)` (`src/director/useLeaveForm.ts`): put its `typed` on the root as
+  `data-typed` and send every way out through `leave()`; a form that is a page
+  adds `useBackCloses()`. A button elsewhere that would take a form away asks
+  `mayLeave()` first. A save closes at once, and an untouched form asks nothing.
+  A public form carries `data-asks` and a `key` on its root
+  (`src/public/askBeforeLeaving.ts`, the school only so far). Pinned in
+  `backdropClose.selfcheck.ts`.
 - **A page that scrolls inside `#main` keeps its place**
   (`src/shared/keepPlace.ts`): the office, and the public pages on a phone.
   Back returns to where it was; any other move starts at the top, or at its
@@ -405,7 +416,7 @@ sitting. Each was wrong in several places at once, so it is a rule here:
   and "Next" is never a call that is off or over.
 - **A shortened post ends on a whole line.** `ClampedText` measures the text as
   it looks when cut and sets `.clamped`, which gives every line one height and
-  drops a typed blank line (`personnelLook.css`). A new place that cuts text
+  drops a typed blank line (`clampedText.css`). A new place that cuts text
   uses it.
 - **A dot ends a line, never starts one.** Between two facts write
   `&nbsp;· ` (`\u00a0· ` in a string), or pass the whole line through
@@ -414,7 +425,24 @@ sitting. Each was wrong in several places at once, so it is a rule here:
 - **A question beside a row takes a line of its own on a phone** (Remove an
   admin, Delete a person): `flexWrap: 'wrap'` on what holds it.
 - **"Cancelled" is said once.** Beside the word itself a change note goes through
-  `noteAlone()` or `noteAfterWord()` on a personnel build, not the bare
-  `changeNoteFor()`.
+  `noteAlone()` or `noteAfterWord()`, not the bare `changeNoteFor()`.
 - **An AISO build holds none of the school's staff shells**: `?role=` for one of
   them in the fixtures says "Nothing to open here."
+- **A fault both sites show is fixed in `src/shared/bothSites.css`**, which
+  `main.tsx` loads on every build. `personnelLook.css` is for what was chosen for
+  AISO alone. A school-only fix goes in `quiet.css` or `quietPublic.css`.
+- **An icon beside words stands on the middle of its capitals.** Those two
+  sheets work it out from the icon's size; do not nudge one by hand.
+
+## Staff screens load when they are opened (Jan 2027, #screens-apart)
+
+Only Today, Take Roll and the calendar come with the director's shell. Every
+other screen is `screen(() => import(...))` in `DirectorApp.tsx`, and all of them
+are fetched quietly two seconds after the first one is up, so a tap is instant
+and the service worker already holds them offline. A plain import of a screen
+puts all of it back in everybody's first load. **A screen that uses another
+screen's styles imports that sheet itself** (the `dir-loc-` rows are in
+`locations/locations.css`): nothing else has loaded it. A file that is gone
+after a deploy loads the page again, once (`src/shared/reloadOnce.ts`). Pinned
+in `nav-intent.selfcheck.mjs` and, for the styles of every screen,
+`screen-styles.selfcheck.mjs`.

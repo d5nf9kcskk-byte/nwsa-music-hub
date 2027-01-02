@@ -24,6 +24,7 @@ import type { AssistantCapability } from '../types';
 import { ORG } from '../../org';
 import { SkipToMain } from '../../shared/SkipToMain';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
+import { leaveOverlays, mayLeave } from '../../shared/overlayBack';
 
 // A personnel build deploys no staffFeed, so it offers no "My calendar".
 declare const __ORG_PERSONNEL__: boolean;
@@ -42,7 +43,9 @@ export function AssistantApp({ user, signOut }: { user: User; signOut: () => voi
   const allowed = me?.assignedEnsembleIds ?? [];
   const caps = me?.assistantCapabilities ?? [];
   // A tab is a page here, so it changes the way every page does (#hub2-motion).
-  const [tab, setTab] = useDissolvedState<AsstTab>('roll');
+  const [tab, show] = useDissolvedState<AsstTab>('roll');
+  // An open form with typed words asks first, as its own Back does.
+  const setTab = (t: typeof tab) => { if (t === tab || mayLeave()) show(t); };
 
   const title =
     tab === 'roll' ? 'Take Roll'
@@ -75,7 +78,7 @@ export function AssistantApp({ user, signOut }: { user: User; signOut: () => voi
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <StaffDisplayMenu />
-          <button className="dir-header-site-btn" onClick={() => navigate('/')} aria-label="Public site" title="Public site">
+          <button className="dir-header-site-btn" onClick={() => { if (mayLeave()) navigate('/', { replace: leaveOverlays() }); }} aria-label="Public site" title="Public site">
             <ExternalLink size={14} /> <span className="dir-header-site-label">Public site</span>
           </button>
           <button className="dir-header-icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
@@ -121,7 +124,7 @@ export function AssistantApp({ user, signOut }: { user: User; signOut: () => voi
           <div className="dir-empty">
             <h3>No ensembles assigned yet</h3>
             <p>
-              Ask a director to assign your ensembles from the Directors screen —
+              Ask a director to assign your ensembles from the Directors screen,
               then their rehearsals show up here for roll
               {assistantHasCapability(me, 'schedule') ? ' and schedule edits' : ''}.
             </p>

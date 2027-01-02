@@ -103,7 +103,7 @@ export function useGoogleDrive() {
       setDrive(d => ({
         ...d,
         error: code === 'auth/popup-blocked'
-          ? 'Your browser blocked the popup — allow popups for this site and try again.'
+          ? 'Your browser blocked the popup: allow popups for this site and try again.'
           : plainError(e, 'Could not connect Google Drive. Try again.'),
       }));
       setLoading(false);
@@ -111,7 +111,7 @@ export function useGoogleDrive() {
     }
 
     if (!token) {
-      setDrive(d => ({ ...d, error: 'Google did not return a Drive token — try again.' }));
+      setDrive(d => ({ ...d, error: 'Google did not return a Drive token: try again.' }));
       setLoading(false);
       return null;
     }
