@@ -106,6 +106,11 @@ async function waits() {
   await g.ev('window.t.follow.seek(20)'); await sleep(750); await g.ev('window.t.busy = true; 0'); await say(g, 31); await say(g, 32); check(await page(g) === 1, 'while they write no page turns');
   await g.ev('window.t.busy = false; 0'); await say(g, 33); check(await page(g) === 2, 'and it turns when they are done');
   await g.ev('window.t.busy = true; 0'); await say(g, 62); await g.ev('window.t.turn(7); window.t.busy = false; 0'); await sleep(40); await say(g, 63); check(await page(g) === 7, 'a turn made by hand meanwhile stands');
+  // The office posts another copy of the part: its pages may be other music.
+  const had = await lines(g); await g.ev('window.t.follow.seek(20)'); await sleep(750); await g.ev(`window.t.posted('B')`); await sleep(60); await say(g, 31); await say(g, 62);
+  check(await page(g) === 1 && await lines(g) === '' && await g.ev('window.t.other_'), 'on another copy of the part nothing turns, and it is told of');
+  await press(g, 'Use them here'); check(await lines(g) === had && !await g.ev('window.t.other_'), 'they are used there once the player says so'); await press(g, 'Undo'); check(await lines(g) === '' && await g.ev(`window.t.lists.a[0].of`) === 'A', 'and Undo leaves them as they were');
+  await g.ev(`window.t.posted('A')`); await sleep(60); check(await lines(g) === had, 'the first copy still has them');
   // A page of no part: coming back is a turn by hand too.
   await g.ev('window.t.follow.seek(20)'); await sleep(750); await g.ev(`window.t.other('')`); await sleep(60); await say(g, 25); await say(g, 35); await g.ev(`window.t.other('a')`); await sleep(60); await say(g, 36); check(await page(g) === 1, 'back from a page of no part, their own page stands');
   await g.ev('window.t.follow.seek(20)'); await sleep(750); await say(g, 40, true, 1, true); check(await page(g) === 1, 'a video asked to play and not heard yet turns nothing');
@@ -137,7 +142,7 @@ async function inReader(w, h) {
   const fol = () => g.ev(`Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).map(v => v.prefs?.fol).find(f => f?.length) ?? null`);
   /** The pages in another order, and lines to go with it, as if this device had just opened. */
   const laid = async (ord, l) => {
-    await g.ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.fol?.length) { v.prefs.ord = ${JSON.stringify(ord)}; v.prefs.fol[0].l = ${JSON.stringify(l)}; } localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
+    await g.ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.fol?.length) { v.prefs.ord = ${JSON.stringify(ord)}; v.prefs.ord[0].of = v.prefs.fol[0].of; v.prefs.fol[0].l = ${JSON.stringify(l)}; } localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
     await g.send('Page.navigate', { url: `${base}/director?role=member` }); await sleep(500); await opens();
   };
   await opens();

@@ -123,9 +123,9 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   const keptLast = useRef(new Map<string, Followed[]>());
   const turns = useFollow(take && follow ? {
     ...follow, known: true,
-    of: path => taken.flatMap(f => (f.r === path ? [{ r: turnsKey, l: f.l }] : [])),
+    of: path => taken.flatMap(f => (f.r === path ? [{ ...f, r: turnsKey }] : [])),
     save: (path, list) => {
-      const next = [...taken.filter(f => f.r !== path), ...list.map(f => ({ r: path, l: f.l }))];
+      const next = [...taken.filter(f => f.r !== path), ...list.map(f => ({ ...f, r: path }))];
       setTaken(next);
       keptLast.current.set(sound.key, next);
       void keepTurns(take, next).catch(() => follow.onLost?.());

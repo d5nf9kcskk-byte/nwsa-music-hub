@@ -659,6 +659,8 @@ const seatFor = (marks: ReaderMarks | undefined, path: string | undefined): Laye
 const OWN = readOwn(null);
 /** #reader-rearrange: a replaced part, and a jump to a page that is not in their order. */
 const ORDER_OFF = 'You put the pages in order on another copy of this part, so it shows as posted. Open Rearrange in the “…” menu to use your page order again.';
+/** The same for the turns that follow a recording (#reader-follow). */
+const TURNS_OFF = 'You made the page turns of this recording on another copy of this part, so the pages do not turn by themselves. Tap the sliders button beside Play to use them here, or to remember them again.';
 /** ...and on a copy that is saved or printed, where the part may be another one of the book. */
 const ORDER_LEFT_OUT = 'You put a part’s pages in order on another copy of it, so here it is as posted. Go to that part and open Rearrange in the “…” menu to use your page order again.';
 const PAGE_OUT = 'That page is taken out of your page order. Open Rearrange in the “…” menu to put it back.';
@@ -4616,6 +4618,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (to && (to < page || to > lastOn)) turnTo(to);
     return true;
   };
+  const turnsOff = (off: boolean) => { if (WRITES) setInkNote(n => (off ? TURNS_OFF : n === TURNS_OFF ? '' : n)); };
   const turnsLost = () => setInkNote('Your page turns were not saved. Remember them again.');
   const arrangingOn = arranging && posted ? spanOf(arranging) : undefined;
   const keepOrder = (path: string, span: PartSpan, list: readonly OrderPage[]) => {
@@ -5294,7 +5297,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={heard.owner}
             piece={heard.piece} title={heard.title} canAdd={WRITES} video={tube ?? undefined}
             sayPage={at => { const n = partHere ? nowAt(partHere, at) : 0; return n ? plusOf(n) + 1 : at.p; }}
-            follow={marks ? { path: partHere ?? '', page: here?.page ?? 0, copy: nthCopy(order, page), known: !!partHere && turnsKnown.has(partHere), of: path => listToBuildOn(folSent.current.get(path), prefs.get(path)?.fol ?? NO_PREFS.fol), go: turnWith, onRun: setRemembering, onLost: turnsLost,
+            follow={marks ? { path: partHere ?? '', page: here?.page ?? 0, copy: nthCopy(order, page), sha256: (partHere && spanOf(partHere)?.sha256) || '', known: !!partHere && turnsKnown.has(partHere), of: path => listToBuildOn(folSent.current.get(path), prefs.get(path)?.fol ?? NO_PREFS.fol), go: turnWith, onRun: setRemembering, onLost: turnsLost, onOther: turnsOff,
               save: (path, fol) => { folSent.current.set(path, asSent(fol)); savePrefs(path, { fol }, () => { folSent.current.delete(path); turnsLost(); }); } } : undefined}
             onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
         </Suspense>

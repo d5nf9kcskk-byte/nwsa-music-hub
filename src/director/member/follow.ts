@@ -5,12 +5,14 @@
  * Kept with the part's settings as a list (`prefs.fol`), one entry a recording. `r` is the recording's key in the reader's
  * list (soundRows.ts). `s` is in the recording's own seconds, so it is right at every speed; `p` is the part file's own
  * page, as marks are, and `c` which copy of it, where the player's own order shows it more than once (#reader-rearrange; the
- * first has none). Nobody else sees it. Runs nothing at import. Pinned by follow.selfcheck.ts.
+ * first has none). `of` is the sha256 of the copy of the part they were made on: on another one a page number may be other
+ * music, so there they turn nothing, and are kept until the player says to use them (as the order of the pages). Nobody else
+ * sees it. Runs nothing at import. Pinned by follow.selfcheck.ts.
  */
 /** A page of the part, and which copy of it. */
 export interface At { p: number; c?: number }
 export interface Line extends At { s: number }
-export interface Followed { r: string; l: Line[] }
+export interface Followed { r: string; of: string; l: Line[] }
 export const MAX_LINES = 300;
 /** Recordings a part keeps turns for. The one saved longest ago goes first. */
 export const MAX_FOLLOWED = 30;
@@ -34,19 +36,23 @@ const tidy = (lines: readonly Line[]): Line[] =>
 export function readFollowed(v: unknown): Followed[] {
   const out = new Map<string, Followed>();
   for (const f of Array.isArray(v) ? v as (Record<string, unknown> | null)[] : []) {
-    if (!f || typeof f.r !== 'string' || !f.r || f.r.length > 300 || !Array.isArray(f.l)) continue;
+    if (!f || typeof f.r !== 'string' || !f.r || f.r.length > 300 || typeof f.of !== 'string' || !f.of || f.of.length > 64 || !Array.isArray(f.l)) continue;
     const l = tidy((f.l as (Partial<Line> | null)[]).filter((x): x is Line => !!x && num(x.s, 0, MAX_S) && Number.isInteger(x.p) && num(x.p, 1, 999))
       .map(x => lineOf(x.s, { p: x.p, c: Number.isInteger(x.c) && num(x.c, 2, 999) ? x.c : 1 })));
-    if (l.length) out.set(f.r, { r: f.r, l });
+    if (l.length) out.set(f.r, { r: f.r, of: f.of, l });
   }
   return [...out.values()].slice(-MAX_FOLLOWED);
 }
 const NONE: readonly Line[] = [];
-export const linesOf = (list: readonly Followed[], r: string): readonly Line[] => list.find(f => f.r === r)?.l ?? NONE;
+export const entryOf = (list: readonly Followed[], r: string): Followed | undefined => list.find(f => f.r === r);
+/** The lines to turn by on the copy `of`: none where they were made on another. */
+export const linesOf = (list: readonly Followed[], r: string, of: string): readonly Line[] => { const f = entryOf(list, r); return f && f.of === of ? f.l : NONE; };
+/** The list with what it holds of one recording replaced, or taken off. */
+export const withEntry = (list: readonly Followed[], r: string, f: Followed | undefined): Followed[] => [...list.filter(x => x.r !== r), ...(f ? [f] : [])].slice(-MAX_FOLLOWED);
 /** The list with the lines of one recording replaced; none of them, and it is off the list. */
-export const withLines = (list: readonly Followed[], r: string, lines: readonly Line[]): Followed[] => {
+export const withLines = (list: readonly Followed[], r: string, of: string, lines: readonly Line[]): Followed[] => {
   const l = tidy(lines);
-  return [...list.filter(f => f.r !== r), ...(l.length ? [{ r, l }] : [])].slice(-MAX_FOLLOWED);
+  return withEntry(list, r, l.length ? { r, of, l } : undefined);
 };
 
 /** The line in force at `s`, by its place in the list; -1 before the first. */

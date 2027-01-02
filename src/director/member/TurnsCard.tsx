@@ -17,7 +17,7 @@ export default function TurnsCard({ follow, from, to, say, onStart }: {
   say: (at: At) => number;
   onStart: () => void;
 }) {
-  const { lines, known, may, on, undo } = follow;
+  const { lines, known, may, on, undo, useOther } = follow;
   // A button that went with what it did (Delete, Undo) leaves the keys on the page, where Escape shuts the part: the card takes them.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (document.activeElement === document.body) box.current?.closest<HTMLElement>('[tabindex]')?.focus({ preventScroll: true }); });
@@ -28,9 +28,10 @@ export default function TurnsCard({ follow, from, to, say, onStart }: {
       {!may ? <p>This page has no music on it. Turn to a page of your part first.</p>
         : !known ? <p role="alert">Your saved settings for this part have not loaded yet. Open it once with internet, then remember your turns.</p>
           : <>
-            <p>{lines.length ? 'The pages turn at the lines on the timeline. Drag a line to move it. A turn you make yourself always counts first.'
+            <p>{useOther ? 'You made the page turns of this recording on another copy of this part, where a page may have been other music. Use them here if the pages are the same, or remember them again.' : lines.length ? 'The pages turn at the lines on the timeline. Drag a line to move it. A turn you make yourself always counts first.'
               : 'Play the recording and turn the pages as you listen. The reader remembers each turn, and next time the pages turn by themselves. Only you have these turns.'}</p>
             <div className="dir-reader-tool-row">
+              {useOther && <button type="button" onClick={useOther}>Use them here</button>}
               <button type="button" className="dir-reader-tool-go" aria-pressed={on} onClick={on ? () => follow.finish() : onStart}>{on ? 'Stop remembering' : lines.length ? 'Remember again from here' : 'Remember my page turns'}</button>
             </div>
             {on && <p role="status">Remembering. Turn the pages as you listen.</p>}
