@@ -178,13 +178,13 @@ export function pictureOf(owner: string, id: string): ImageBitmap | null {
   return null;
 }
 
-/** Each picture named, decoded afresh for a marked copy (none if it cannot be had). The caller closes them. */
-export async function loadPictures(owner: string, ids: Iterable<string>): Promise<Map<string, ImageBitmap>> {
+/** Each picture named, decoded afresh for a marked copy (none if it cannot be had). The caller closes them, and hands every page
+ *  the same `line`. */
+export async function loadPictures(owner: string, ids: Iterable<string>, line: { up: boolean }): Promise<Map<string, ImageBitmap>> {
   const out = new Map<string, ImageBitmap>();
   // After one slow answer the rest come from this device only: a bad signal costs Save and Print one wait, not one each.
-  let net = true;
   for (const id of new Set(ids)) {
-    const b = await decode(markImagePath(owner, id), net).catch((e: Error) => { if (e?.message === 'slow') net = false; return null; });
+    const b = await decode(markImagePath(owner, id), line.up).catch((e: Error) => { if (e?.message === 'slow') line.up = false; return null; });
     if (b) out.set(id, b);
   }
   return out;

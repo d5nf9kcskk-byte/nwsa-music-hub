@@ -1015,7 +1015,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const woLive = useRef(false);
   /** The marked copy last made for Save or Print (#reader-marked-pdf), until the marks change. */
   // The kept marked copy, good only while nothing it shows has changed: every change to marks, layers or settings counts `changed` up.
-  const copy = useRef<{ at: number; file: File } | null>(null);
+  const copy = useRef<{ at: number; file: File; short: boolean } | null>(null);
   const changed = useRef(0);
   const keys = useRef(new Map<string, string>());
   const store = useRef(new Map<string, PartMarks>());
@@ -2125,6 +2125,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (copy.current?.at === at) return copy.current.file;
     const overlays: PageOverlay[] = [];
     let missing = false;
+    const line = { up: true };
     for (let n = 1; n <= pages; n++) {
       const ref = pageRef(marks.parts, n);
       if (!ref || prefs.get(ref.path)?.bare) continue;
@@ -2133,7 +2134,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // A page's pictures are decoded for it alone, and let go once it is drawn: a long book never holds them all.
       const ids = [...new Set(m.list.flatMap(x => (x.s.tool === 'im' && x.s.i ? [x.s.i] : [])))];
       if (all.length) overlays.push({ index: n - 1, wo: all.some(onPaper), ink: all.some(x => !onPaper(x)), paint: async (ctx, wo) => {
-        const got = wo && ids.length ? await loadPictures(marks.ownerId, ids) : new Map<string, ImageBitmap>();
+        const got = wo && ids.length ? await loadPictures(marks.ownerId, ids, line) : new Map<string, ImageBitmap>();
         if (wo && got.size < ids.length) missing = true;
         try { drawMarks(ctx, wo, m, id => got.get(id)); } finally { for (const b of got.values()) b.close(); }
       } });
@@ -2143,16 +2144,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const { markedPdf } = await import('./markedPdf');
       const file = asFile(await markedPdf(bytes, overlays), `${fileName.replace(/\.pdf$/i, '')} (marked).pdf`);
       // Kept only if nothing changed while it was made: a mark written meanwhile must not be missing from the next hand-over.
-      // Nor a picture that could not be had (no signal): the next hand-over tries again.
-      copy.current = at === changed.current && !missing ? { at, file } : null;
+      // One that lacks something (`short`: a picture that could not be had, no signal) is kept only until it is handed over.
+      copy.current = at === changed.current ? { at, file, short: missing } : null;
       if (missing) setInkNote(PICTURE_LEFT_OUT);
       return file;
-    } catch { setInkNote(MARKS_LEFT_OUT); return plain; }
+    } catch { copy.current = { at, file: plain, short: true }; setInkNote(MARKS_LEFT_OUT); return plain; }
   };
   /** Making the copy can outlast the tap a phone's share sheet needs: the copy is kept, and the next tap hands it over at once. */
   const hand = async (go: (f: File) => Promise<boolean | 'again'>) => {
-    if ((await go(await markedCopy())) === 'again') setInkNote(TAP_AGAIN);
-    else setInkNote(n => ([TAP_AGAIN, SAVING_ALL, MARKS_LATE].includes(n) ? '' : n));
+    // What the copy lacks is said first.
+    if ((await go(await markedCopy())) === 'again') { setInkNote(n => (n.endsWith(TAP_AGAIN) ? n : [MARKS_LEFT_OUT, PICTURE_LEFT_OUT].includes(n) ? `${n} ${TAP_AGAIN}` : TAP_AGAIN)); return; }
+    if (copy.current?.short) copy.current = null; // the next one tries again for what this one lacks
+    setInkNote(n => (n.endsWith(TAP_AGAIN) || [SAVING_ALL, MARKS_LATE].includes(n) ? '' : n));
   };
   useEffect(() => {
     if (!marks) return;
@@ -4999,7 +5002,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
-      {!concert && inkNote && !(failed && inkNote === SAVING_ALL) && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}{saves && (inkNote === TAP_AGAIN || inkNote === MARKS_LATE) && <>{' '}<button type="button" onClick={() => { panel.current?.focus({ preventScroll: true }); if (inkNote === MARKS_LATE) setInkNote(SAVING_ALL); void hand(savePart); }}>Save or share</button></>}</p>}
+      {!concert && inkNote && !(failed && inkNote === SAVING_ALL) && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}{saves && (inkNote.endsWith(TAP_AGAIN) || inkNote === MARKS_LATE) && <>{' '}<button type="button" onClick={() => { panel.current?.focus({ preventScroll: true }); if (inkNote === MARKS_LATE) setInkNote(SAVING_ALL); void hand(savePart); }}>Save or share</button></>}</p>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
         {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Pencil to ink: ${penStat.waitMs} ms, at most ${penStat.lateMs} ms. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} pixels.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
