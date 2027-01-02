@@ -457,8 +457,9 @@ export type BookEntry<P> = { part: P; pieceTitle: string; pieceId?: string } | {
  * A player's part book for one concert (#part-books): `program` is the
  * concert's pieces in order (`concertPieces`), `mine` this player's parts by
  * piece id. Their parts in program order, and a TACET placeholder where a
- * `tacet` piece falls, so the book shows where the orchestra sits out (Grant,
- * 2026-12-06). Empty when the player has no part on the concert: a book of
+ * `tacet` piece falls, so the book shows where they sit out (Grant,
+ * 2026-12-06). The player page also passes as `tacet` the pieces its front
+ * sheet calls TACET for this player (Grant, 2027-01-02). Empty when the player has no part on the concert: a book of
  * TACET pages alone is no book.
  */
 export function partBookEntries<P>(

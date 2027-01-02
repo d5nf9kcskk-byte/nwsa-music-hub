@@ -653,6 +653,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'abs.why.parentContact': { en: "Add a parent or guardian's phone or email.", es: 'Agrega el teléfono o correo del padre, la madre o el tutor.' },
   'abs.why.signoutTime': { en: 'Add the time of sign-out.', es: 'Agrega la hora de salida.' },
   'abs.err.send':        { en: 'Could not send right now — check your connection and try again, or email {email}.', es: 'No se pudo enviar ahora. Revisa tu conexión e inténtalo de nuevo, o escribe a {email}.' },
+  'abs.err.held':        { en: 'Your report has not finished sending. It is kept as you wrote it and cannot be changed now. Check your connection and press the button again, or email {email}.', es: 'Tu reporte no terminó de enviarse. Se guardó como lo escribiste y ahora no se puede cambiar. Revisa tu conexión y toca el botón otra vez, o escribe a {email}.' },
   'abs.unpublished':     { en: "The roster isn't published yet, so this form isn't available. Email {email}.", es: 'La lista todavía no está publicada, así que este formulario no está disponible. Escribe a {email}.' },
   'abs.done.title':      { en: 'Sent to your director', es: 'Enviado a tu director' },
   'pab.title':           { en: 'Planned absence — {name}', es: 'Ausencia planificada: {name}' },

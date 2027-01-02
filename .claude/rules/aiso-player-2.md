@@ -291,7 +291,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   pins: `src/shared/library.selfcheck.ts`. The shelf is in CONCERT order
   unless the person picks A to Z (Grant, 2026-12-31; remembered on the
   device): each coming concert's program, else the latest one's, numbered as
-  a player's page numbers it, then "Other music" A to Z
+  a player's page numbers it (a `tacet` piece with a file keeps its place and has no
+  number), then "Other music" A to Z
   (`member/shelfOrder.ts`, `concertPieces`: no second program-order rule).
   `shelf` itself stays A to Z (`hubParts` and the reader read it). The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.

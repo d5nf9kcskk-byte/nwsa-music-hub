@@ -363,7 +363,7 @@ check(/u => \{\s*setUser\(u\);\s*if \(!u\) \{ void clearParts\(\); try \{ clearD
   const pics = readFileSync(new URL('./markImages.ts', import.meta.url), 'utf8');
   check(/getBlob\(storageRef\(storage, path\)\)/.test(pics) && !/getDownloadURL|createObjectURL|caches\.|serviceWorker/.test(pics),
     'a picture is read with getBlob, and never through a download link, an object URL or Cache Storage');
-  check(/const JPEG = 'image\/jpeg';/.test(pics) && /uploadBytes\(storageRef\(storage!, path\), bytes, \{ contentType: JPEG \}\)/.test(pics),
+  check(/const JPEG = 'image\/jpeg';/.test(pics) && /putFile\(storageRef\(storage!, path\), bytes, \{ contentType: JPEG \}\)/.test(pics),
     'a picture is sent as the one JPEG the storage rules take');
   check(/await putPart\(me, \{ path, label: fxOn \? '' : WAITING, pieceTitle: '', bytes \}\)/.test(pics) && /listParts\(me, MARK_IMAGES\)/.test(pics),
     'a new picture is kept on this device before it is sent, and one still waiting is found again under MARK_IMAGES');

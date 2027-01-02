@@ -3,7 +3,8 @@ import {
   collection, onSnapshot, doc, query, orderBy, where, writeBatch, getDoc,
   updateDoc, deleteField,
 } from 'firebase/firestore';
-import { ref as storageRef, uploadBytes } from 'firebase/storage';
+import { ref as storageRef } from 'firebase/storage';
+import { putFile } from '../../shared/putFile';
 import { db } from '../firebase';
 import { storage } from '../firebaseAuth';
 import { deleteStoredPaths } from '../storageCleanup';
@@ -11,7 +12,7 @@ import {
   attachmentProblem, lessonAttachmentPath, lessonAttachmentsOf, type LessonAttachment,
 } from '../lessonAttachments';
 import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
-import { offerUndo, trackWrite } from '../writeStatus';
+import { offerUndo, reportWriteError, trackWrite, whenQueued } from '../writeStatus';
 import { publicLessonFields } from '../publicMirror';
 import { currentDirectorName, useCurrentDirector, currentDirectorHasRole, currentDirectorIsStaff } from '../currentDirector';
 import type { Lesson } from '../types';
@@ -194,7 +195,7 @@ export function useLessons(opts: {
     if (!db || !storage) return 'Uploads are not available right now.';
     const path = lessonAttachmentPath(l.id, file.name, Date.now());
     try {
-      await uploadBytes(storageRef(storage, path), file, {
+      await putFile(storageRef(storage, path), file, {
         contentType: file.type,
         customMetadata: { teacherEmail: l.teacherEmail },
       });
@@ -202,14 +203,20 @@ export function useLessons(opts: {
       return 'That file did not upload. Check your connection and try again.';
     }
     const entry: LessonAttachment = { name: file.name.slice(0, 200), path, contentType: file.type, size: file.size };
+    let left = false;
     try {
-      await updateDoc(doc(db, 'lessons', l.id), {
+      // Not waited for without end: with no connection the save is queued and goes up by itself.
+      await whenQueued(updateDoc(doc(db, 'lessons', l.id), {
         attachments: [...current, entry],
         updatedAt: Date.now(),
         updatedBy: currentDirectorName(),
-      });
+      }).catch(async e => {
+        await deleteStoredPaths([path]);
+        if (left) reportWriteError('Lesson attachment failed to save');
+        throw e;
+      }));
+      left = true;
     } catch {
-      await deleteStoredPaths([path]);
       return 'The file uploaded but could not be saved on the lesson. Try again.';
     }
     return null;

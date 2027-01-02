@@ -278,7 +278,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   check(bookPieces(rows).map(p => p.from).join() === '0,1,2',
     'each piece in the list knows the book entry it starts at (a double starts at its first part), so a tap opens the book there');
   check(bookCount(rows.slice(0, 1), 'concert order') === '1 piece, in concert order', 'one piece is "1 piece"');
-  check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
+  check(TACET_ROW === 'Tacet: you are not in it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
   const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
   check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
     && !/export function BookCard|dir-member-book-row/.test(books),
@@ -358,6 +358,8 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     `a fact the event does not hold is left off (${JSON.stringify(s.facts)})`);
   check(s.who === 'Marisol Vega' && s.chair === 'Flute 2 · Piccolo', `the chair is this concert's, with any double (${s.chair})`);
   check(ask(true).chair === 'Conductor' && ask(true).rows[1].mark === 'Score not posted yet' && ask(true).rows[4].mark === 'TACET', 'a conductor is never TACET for a score that is not up yet');
+  const posted = concertSheet({ org: { orgFullName: 'O' }, concert: { id: 'c', title: 'G', date: '2027-01-03' } as Parameters<typeof concertSheet>[0]['concert'], view: null, conducts: true, program: [{ title: 'Choral Pieces', tacet: true }], mineOf: () => [{ label: 'Score', chair: '' }] }).rows[0];
+  check(posted.mark === 'TACET' && !posted.plays, 'a TACET score posted on a piece the orchestra does not play is still TACET to its conductor');
   // One page, always, whatever is on it: everything after it is counted from it.
   const long = { ...ask(false, { title: 'A very long concert title '.repeat(12), dress: 'black '.repeat(80), venueAddress: '好'.repeat(200) }), rows: Array.from({ length: 60 }, (_, i) => ({ n: i, title: 'Word '.repeat(60), by: '作曲家', plays: 'Percussion\u00a01, '.repeat(20) })) };
   for (const x of [s, { ...s, rows: [] }, long, {} as typeof s]) {
@@ -386,8 +388,8 @@ check(/calledIds\(contracts, e, events\)/.test(app), 'MemberApp passes the event
 // pieceParts over the same calls, in the same events window ──
 check(/return pieceParts\(view, p, on\)/.test(app) && /parts: partsOn\(p, calls\)/.test(app) && !/partsForPlayer|concertSeats|playerSeats/.test(app),
   'My parts asks pieceParts (partAllowed\'s rule) over every call, and nothing of its own');
-check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, playing\(partsOn\(p, \[c\]\)\)\]\)\)\)/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
-  'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert)');
+check(/partBookEntries\(program\.map\(\(p, i\) => \(rows\[i\]\.mark === 'TACET' \? \{ \.\.\.p, tacet: true \} : p\)\), new Map\(program\.map\(p => \[p\.id, playing\(partsOn\(p, \[c\]\)\)\]\)\)\)/.test(app) && /const \{ rows \} = frontOf\(c\);/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
+  'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert), with a TACET page for every piece its front sheet calls TACET');
 // #concertmaster: the books a concertmaster only bows are listed, never played from.
 check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.filter\(x => !x\.bowing\);/.test(app)
     && /bowing: !!bowing,/.test(app)
@@ -426,8 +428,8 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   }
   const words = [...Object.values(PIECE_WORDS), ...Object.values(PIECE_MARK)].join(' ');
   check(!/tacet|sit out|don't play|do not play/i.test(words) && !/[—–]/.test(words), `no state guesses that the player sits the piece out, and no dashes (${words})`);
-  check(/\.filter\(x => x\.parts\.length \|\| x\.scores\.length \|\| \(rank\.has\(x\.piece\.id\) && !x\.piece\.tacet\)\)/.test(app),
-    'My parts lists every piece on the coming calls\' programs (a tacet placeholder is not repertoire), not only those with a part');
+  check(/\.filter\(x => \(x\.piece\.tacet \? x\.parts\.some\(p => p\.role !== 'score'\) : x\.parts\.length \|\| x\.scores\.length \|\| rank\.has\(x\.piece\.id\)\)\)/.test(app),
+    'My parts lists every piece on the coming calls\' programs (a tacet placeholder is not repertoire, with or without a TACET score posted on it), not only those with a part');
   check(/const mine = playing\(parts\);\s*const state = pieceState\(piece, mine\.length\);/.test(app)
     && /\{state === 'unposted' && <p className="dir-member-piece-state">\{PIECE_WORDS\.unposted\}<\/p>\}/.test(app)
     && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
@@ -1382,10 +1384,12 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
 {
   const scores = readFileSync(new URL('./ScoreBooks.tsx', import.meta.url), 'utf8');
   const library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
-  check(/concertPieces\(pieces, c\)\.flatMap\(p => \(p\.memberParts \?\? \[\]\)\.filter\(m => m\.role === 'score'\)/.test(scores)
+  check(/concertPieces\(pieces, c\)\.flatMap\(/.test(scores) && /\(p\.memberParts \?\? \[\]\)\.filter\(m => m\.role === 'score'\)/.test(scores)
     && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
     && /\{__ORG_STANDALONE__ \? null : shelf\.length > 0 && <ScoreBooks /.test(library),
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
+  check(/return posted\.length \|\| !p\.tacet \? posted : \[\{ path: '', label: 'Tacet', piece: p\.title, composer: p\.composer \}\];/.test(scores) && /const book: Book \| null = !s\.path\s*\? \{ key, bytes: await \(await import\('\.\/tacetPage'\)\)\.tacetPdf\(/.test(scores),
+    'a piece the orchestra does not play keeps its place in the score book with a TACET page, posted or not (Grant, 2027-01-02)');
   // One score at a time (#reader-phone-memory; Grant, 2026-12-20): a whole concert in one book closed iPhone Safari.
   check(/hubParts: \[s\], fetchHubPart,/.test(scores) && /items: \[\{ k: 'part' as const, path: s\.path/.test(scores)
     && /setlist: b\.scores\.map\(\(x, j\) => \(\{ title: x\.piece, by: x\.label, composer: x\.composer, here: j === at, open: j === at \? undefined : ok => open\(b, opener, j, ok\) \}\)\)/.test(scores)

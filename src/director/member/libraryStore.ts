@@ -1,5 +1,7 @@
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
-import { getBlob, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
+import { getBlob, ref as storageRef } from 'firebase/storage';
+import { orLost } from '../../shared/orLost';
+import { putFile } from '../../shared/putFile';
 import { db } from '../firebase';
 import { audioOf } from '../../shared/libraryAudio';
 import { READER_FILE_BYTES } from '../../shared/readerLimits';
@@ -87,11 +89,11 @@ export async function call<T = object>(op: string, body: object, fn = 'memberLib
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
   const user = auth?.currentUser;
   if (!projectId || !user) throw new Error('signed out');
-  const res = await fetch(`https://us-central1-${projectId}.cloudfunctions.net/${fn}`, {
+  const res = await orLost(fetch(`https://us-central1-${projectId}.cloudfunctions.net/${fn}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ op, ...body }),
-  });
+  }));
   const answer = await res.json().catch(() => null) as ({ ok?: boolean; message?: string } & T) | null;
   if (!res.ok || !answer?.ok) {
     if (res.status >= 400 && res.status < 500 && answer?.message) throw new LibraryRefused(answer.message);
@@ -128,6 +130,9 @@ export function looksLikePdf(bytes: Uint8Array): boolean {
   return false;
 }
 
+/** A file that is up, whose check the Hub never answered: the same file tried again is checked again, not added twice. */
+let unsure: { same: string; fileId: string } | null = null;
+
 /**
  * Import one PDF: the Hub makes room for it (or refuses), the bytes go to
  * Storage under the ticket it wrote, and the Hub checks what arrived. Resolves
@@ -146,13 +151,20 @@ export async function importPdf(owner: string, bytes: Uint8Array, meta: LibraryM
     return { fileId, sha256 };
   }
   if (!storage) throw new Error('no storage');
-  const { fileId } = await call<{ fileId: string }>('begin', { ...meta, size: bytes.length });
-  await new Promise<void>((resolve, reject) => {
-    const task = uploadBytesResumable(storageRef(storage!, libraryPath(owner, fileId)), bytes, { contentType: 'application/pdf' });
-    task.on('state_changed', s => onProgress(s.totalBytes ? s.bytesTransferred / s.totalBytes : 0), reject, () => resolve());
-  });
-  const { sha256 } = await call<{ sha256: string }>('commit', { fileId });
-  return { fileId, sha256 };
+  const same = `${owner}|${meta.title}|${bytes.length}`;
+  let fileId = unsure?.same === same ? unsure.fileId : '';
+  unsure = null;
+  if (!fileId) {
+    ({ fileId } = await call<{ fileId: string }>('begin', { ...meta, size: bytes.length }));
+    await putFile(storageRef(storage, libraryPath(owner, fileId)), bytes, { contentType: 'application/pdf' }, onProgress);
+  }
+  try {
+    const { sha256 } = await call<{ sha256: string }>('commit', { fileId });
+    return { fileId, sha256 };
+  } catch (e) {
+    if (!(e instanceof LibraryRefused)) unsure = { same, fileId };
+    throw e;
+  }
 }
 
 /** One file's bytes, from Storage. Only its owner is let in (storage rules). */

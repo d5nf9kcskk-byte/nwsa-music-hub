@@ -40,6 +40,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/aiso-reader-setup.md` | The reader's pens, tools and Settings follow the sign-in account: what is synced, what stays on a device, the merge | `readerSetup.ts`, `readerSettings.ts`, `PartReader.tsx` |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |
 | `.claude/rules/quiet-pages.md` | The staff side's quiet pages: one main button, More, folds, tips, Setup and tools | staff screens and shells, the quiet parts |
+| `.claude/rules/uploads.md` | Uploads that lose their connection: the one way a file goes up, when it is given up, what is kept | `putFile.ts`, `orLost.ts`, every screen that sends a file |
 
 **New invariants go in the rule file for the code you changed**, or in a new rule file with a `paths:` list if none fits. Never add an area section to this file: `scripts/claude-md.selfcheck.mjs` caps it (60,000 characters), caps every rule file at 38,000 (Claude Code hands a 200K-context session only the first 40,000 characters of an on-demand file), and fails a rule file with no `paths:` list, a path pattern that matches no tracked file, or a rule file this table does not list.
 
