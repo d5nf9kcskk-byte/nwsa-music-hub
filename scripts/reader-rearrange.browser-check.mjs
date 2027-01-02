@@ -48,7 +48,8 @@ async function run(w, h) {
   const dab = async q => { await touch('touchStart', [q]); await touch('touchEnd', []); await sleep(150); };
   const tapOn = async (find, what) => {
     const q = await ev(`(() => { const b = ${find}; if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-    if (!q) return check(false, `${at}: there is ${what}`);
+    // Nothing after a missing button means anything: a picture, and the end.
+    if (!q) { await shot('missing'); throw new Error(`${at}: there is no ${what} (${await ev(`JSON.stringify({ bars: document.querySelector('.dir-part-reader')?.dataset.bars, page: document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') })`)})`); }
     await dab(q); await sleep(450);
   };
   const tap = name => tapOn(FIND(name), `a button ${name}`);
@@ -79,8 +80,10 @@ async function run(w, h) {
     const pdf = await PDFDocument.load(Buffer.from(b64, 'base64'));
     return { name, pages: pdf.getPages().map(p => ({ w: Math.round(p.getWidth()), h: Math.round(p.getHeight()), q: p.getRotation().angle })) };
   };
-  const start = async () => {
+  /** `again`: the app was shut with the part open, and opens it by itself where it was. */
+  const start = async again => {
     await send('Page.navigate', { url: `${base}/director?role=member` });
+    if (again) { await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 40_000); return; }
     const ALL = `[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Open all my music'))`;
     await until(ALL, 40_000);
     await ev(`${ALL}.click()`);
@@ -122,7 +125,7 @@ async function run(w, h) {
   await ev(`document.querySelector('.dir-part-reader').focus()`);
   await bars(); await tap('Mark'); await sleep(600);
   const box = await ev(`(() => { const r = document.querySelector('.dir-part-reader-page canvas[role="img"]').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
-  const on = (fx, fy) => [box[0] + box[2] * fx, box[1] + box[3] * fy], pen = (type, [x, y], buttons = 1) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1, pointerType: 'pen' });
+  const on = (fx, fy) => [box[0] + box[2] * fx, h / 2 + box[3] * (fy - 0.5)], pen = (type, [x, y], buttons = 1) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1, pointerType: 'pen' });
   await pen('mousePressed', on(0.3, 0.5));
   for (let i = 1; i <= 12; i++) await pen('mouseMoved', on(0.3 + i * 0.03, 0.5 + (i % 2) * 0.01));
   await pen('mouseReleased', on(0.66, 0.5), 0); await sleep(700);
@@ -137,7 +140,7 @@ async function run(w, h) {
 
   // ── The page noted, and where in the order: the app opens again on the copy ──
   const there = await label();
-  await start();
+  await start(true);
   check(await until(`document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') === ${JSON.stringify(there)}`, 15_000), `${at}: opened again, it is at the copy it was left at (${there})`);
 
   // ── The saved copy: their order, or as posted ──
@@ -164,7 +167,7 @@ async function run(w, h) {
   await tap('Put back as posted'); await pick(1); await tap('Copy'); await tap('Done'); await sleep(900);
   const addMark = async () => { await bars(); await tap('Bookmarks'); await tap(await ev(`!!(${FIND('New bookmark')})`) ? 'New bookmark' : 'Add a bookmark'); };
   await ev(`document.querySelector('.dir-part-reader').focus()`);
-  while (!(await label()).includes('page 1 of')) await turn(-1);
+  for (let i = 0; i < 9 && !(await label()).includes('page 1 of'); i++) await turn(-1);
   await addMark(); await tap('Save bookmark'); await key('Escape');
   await turn(1); await addMark();
   check(await ev(`document.querySelector('.rd-bm-there')?.textContent ?? ''`).then(t => t.includes('The tick replaces it')), `${at}: on the second copy the card says this page has a bookmark`);
