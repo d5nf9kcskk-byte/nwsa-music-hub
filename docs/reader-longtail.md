@@ -33,7 +33,7 @@ mode stops the metronome, the tuner and automatic turns.
 A card that grows from its button and closes back into it. 5 to 360 beats a
 minute (typed, stepped by 1 or 10, slid or tapped), 1 to 16 beats in a bar
 with the first one marked and accented, up to four clicks inside a beat,
-volume, and seven sounds made in code. A switch starts and stops it, and it
+volume, and eight sounds made in code. A switch starts and stops it, and it
 keeps going with the card shut (a tap outside shuts it). Clicks are scheduled
 on the Web Audio clock, a little ahead, so they do not drift when the page is
 busy. Every tempo can be tapped, down to 5 (12 seconds a tap). Taps more than

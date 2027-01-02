@@ -4,7 +4,7 @@ import {
   CopyPlus, X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   BookOpen, Bookmark, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Shapes as ShapesIcon, Scissors, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
   ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Settings as SettingsIcon, Info, Piano,
-  Music, ArrowLeft, ArrowRight, CornerDownRight, Hand, Hash, MousePointerClick, Shrink, SquarePen } from 'lucide-react';
+  Music, ArrowLeft, ArrowRight, CornerDownRight, Hand, Hash, MousePointerClick, Shrink, SquarePen, Monitor, ArrowLeftRight, Bluetooth } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -4844,15 +4844,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {!viewOnly && onPart && <>
                 <Row Icon={Share} word="Share and export" open={menuOpen === 'share'} onClick={() => setMenuOpen(menuOpen === 'share' ? null : 'share')} />
                 {menuOpen === 'share' && <Sub>
-                  <Row word="Export to PDF" go onClick={() => { closeSheet(); if (view.bare) savePrefs(onPart, { bare: false }); void hand(savePart); }} />
+                  <Row Icon={Download} word="Export to PDF" go onClick={() => { closeSheet(); if (view.bare) savePrefs(onPart, { bare: false }); void hand(savePart); }} />
                 </Sub>}
               </>}
               <Row Icon={SettingsIcon} word="Settings" open={menuOpen === 'settings'} onClick={() => setMenuOpen(menuOpen === 'settings' ? null : 'settings')} />
               {menuOpen === 'settings' && <Sub>
-                <Row word="Display" go onClick={() => setMenuAt('display')} />
-                {WRITES && marks && <Row word="Annotations" go onClick={() => setMenuAt('annotations')} />}
-                <Row word="Page turn" go onClick={() => setMenuAt('turn')} />
-                <Row word="Bluetooth pedal" go onClick={() => setMenuAt('pedal')} />
+                <Row Icon={Monitor} word="Display" go onClick={() => setMenuAt('display')} />
+                {WRITES && marks && <Row Icon={PenLine} word="Annotations" go onClick={() => setMenuAt('annotations')} />}
+                <Row Icon={ArrowLeftRight} word="Page turn" go onClick={() => setMenuAt('turn')} />
+                <Row Icon={Bluetooth} word="Bluetooth pedal" go onClick={() => setMenuAt('pedal')} />
               </Sub>}
               <Row Icon={CircleHelp} word="Help" onClick={() => { closeSheet(); setHint(true); }} />
               {(scoreDoor || (!viewOnly && (principal || assign)) || (WRITES && onPart) || anySends || shownLayers.length > 0) && <hr />}
