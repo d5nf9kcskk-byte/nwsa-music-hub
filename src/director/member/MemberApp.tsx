@@ -1799,6 +1799,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             setlist={reading.set?.rows.map(({ mine, ...row }) => ({ ...row, here: isHere({ mine, ...row }), open: isOpen(mine) ? undefined : openOf(mine[0], row.title) }))}
             parts={reading.set?.rows.filter(isHere).flatMap(r => r.mine.map(p => ({ title: p.label, here: isOpen([p]), open: isOpen([p]) ? undefined : openOf(p, r.title) })))}
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
+            sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle } : undefined}
             {...(uid && !reading.viewOnly ? { pageImages: (path: string, sha256: string, size: PageSize) => partPages(uid, path, sha256, size) } : {})}
             startPage={reading.startPage} onTurned={page => {
               if (!uid || reading.viewOnly) return;

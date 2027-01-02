@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Ellipsis, Mic, Minus, Music, Pause, Play, Plus, Share, SlidersHorizontal, Video } from 'lucide-react';
+import { Check, CircleDot, Ellipsis, Mic, Minus, Music, Pause, Play, Plus, Share, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
@@ -237,11 +237,13 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   }, [show, last]);
   const card = show || last;
   /** In the bar as Newzik has it, and at the top of the list. On a phone the timeline has its own row, so it stays there too (#reader-sound-room). */
-  const recordBtn = (cls = 'dir-reader-record') => onRecord && canAdd && piece && <button type="button" className={cls} onClick={e => onRecord(e.currentTarget)} aria-label="Record" title="Record yourself"><Mic size={20} aria-hidden /></button>;
+  const recordBtn = (cls = '') => onRecord && canAdd && piece && <button type="button" className={`dir-reader-record ${cls}`.trim()} onClick={e => { toReader(e); onRecord(e.currentTarget); }} aria-label="Record" title="Record yourself"><CircleDot size={22} aria-hidden /></button>;
+  /** A finger's press in the bar leaves the keys with the reader, so the card gives them back to it and not to the button: a pedal's Space would press that again, and the bars would stay. */
+  const toReader = (e: MouseEvent<HTMLElement>) => { if (e.detail > 0 && e.currentTarget.closest('.dir-reader-bar')) e.currentTarget.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true }); };
   // A video's speed is set in its own window.
   const film = !!filmOf(sound), tuneName = film ? 'Repeat a passage' : 'Speed, pitch and passage';
   const tuneBtn = sound && (
-    <button type="button" aria-expanded={show === 'tune'} aria-label={tuneName} title={tuneName} onClick={() => onShow(show === 'tune' ? '' : 'tune')}><SlidersHorizontal size={20} aria-hidden /></button>
+    <button type="button" aria-expanded={show === 'tune'} aria-label={tuneName} title={tuneName} onClick={e => { toReader(e); onShow(show === 'tune' ? '' : 'tune'); }}><SlidersHorizontal size={20} aria-hidden /></button>
   );
   // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
   return bar && createPortal(

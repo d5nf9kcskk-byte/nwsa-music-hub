@@ -595,8 +595,8 @@ const inReader = async (w, h) => {
   const before = await g.ev(wide);
   await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings'));
   await g.ev(`(() => { const n = 8000 * 75, b = new DataView(new ArrayBuffer(44 + n)), t = (p, s) => [...s].forEach((c, i) => b.setUint8(p + i, c.charCodeAt(0))); t(0, 'RIFF'); b.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); t(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); const d = new DataTransfer(); d.items.add(new File([b], 'Slow practice, second half.wav', { type: 'audio/wav' })); const i = document.querySelector('[data-tool=sounds] input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await g.until(HAS('Play Slow')); await g.tap('Play Slow');
-  // The metronome was never opened here: what counts is there with the recordings (#reader-count-in).
+  await g.until(HAS('Play Slow')); await sleep(500); await g.tap('Play Slow');
+  // The metronome was never opened here: what counts is there with the recordings (#reader-count-in), 0.4 s after the list; no finger is quicker.
   check(await g.until(`document.querySelectorAll('.dir-reader-count i').length === 4`, 2000), `${name}: counted in, with the metronome never opened`);
   await g.until(`!document.querySelector('.dir-reader-count')`);
   check(await g.until(HAS('Pause Slow')), `${name}: added and played`);
