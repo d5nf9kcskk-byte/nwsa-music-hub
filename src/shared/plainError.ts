@@ -13,5 +13,7 @@ export const intoView = (n: HTMLElement | null) => n?.scrollIntoView({ block: 'n
 export function plainError(e: unknown, fallback: string): string {
   const code = (e as { code?: unknown } | null)?.code;
   if (code === 'permission-denied' || code === 'storage/unauthorized') return REFUSED;
-  return e instanceof Error && e.name === 'Error' && code === undefined && e.message ? e.message : fallback;
+  // Firestore throws its own faults as a plain Error with no code.
+  return e instanceof Error && e.name === 'Error' && code === undefined && e.message && !/INTERNAL (ASSERTION|UNHANDLED)/.test(e.message)
+    ? e.message : fallback;
 }

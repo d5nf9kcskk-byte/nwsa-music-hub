@@ -11,7 +11,7 @@ import {
 } from './rosterCsv';
 import { backdropClose } from '../../shared/backdropClose';
 import { GrowTextarea } from '../../shared/GrowTextarea';
-import { intoView, plainError } from '../../shared/plainError';
+import { intoView } from '../../shared/plainError';
 
 /**
  * Roster spreadsheet import (beta). Parses a CSV/TSV of students + parent
@@ -79,8 +79,10 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
           ensembleIds: row.ensembleIds,
           status: 'Active',
         });
+        // The save itself tells the tray and gives no id: never counted as added.
+        if (!id) throw new TypeError('not saved');
         const contact = contactFromRow(row);
-        if (id && contact) await saveContact(id, contact);
+        if (contact) await saveContact(id, contact);
         added++; setProgress(added + updated);
       }
       for (const { row, student, changes } of plan.updates) {
@@ -98,7 +100,10 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
       setReport({ added, updated, skipped: plan.unchanged + plan.ambiguous.length });
       setStatus('done');
     } catch (e) {
-      setError(plainError(e, 'The import stopped partway, so some rows may be saved. Import the same file again: students already added are matched by name.'));
+      console.error('[roster import]', e);
+      // The plan goes too: pressed again, it would add the same students twice.
+      setPlan(null);
+      setError('The import stopped partway, so some rows may be saved. Import the same file again: students already added are matched by name.');
       setStatus('idle');
     }
   }

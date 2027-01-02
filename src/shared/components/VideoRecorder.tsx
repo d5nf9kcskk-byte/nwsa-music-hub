@@ -127,8 +127,8 @@ export function VideoRecorder({
           ? 'Camera or microphone access was denied. Check your browser permissions.'
           : e.name === 'NotFoundError'
             ? 'No camera or microphone found on this device.'
-            : `Could not access camera: ${e.message}`
-        : 'Could not access camera.';
+            : 'The camera did not start. Close any other app that is using it, then try again.'
+        : 'The camera did not start. Try again.';
       setError(msg);
       setState('idle');
     }

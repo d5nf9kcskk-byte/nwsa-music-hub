@@ -1,3 +1,4 @@
+import { currentDirectorRole } from '../currentDirector';
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
@@ -142,12 +143,14 @@ export function IcsImport({ onClose }: Props) {
     if (!parsed?.length) return;
     setStatus('importing');
     try {
-      await Promise.all(fresh.map(ev => addEvent({
+      const ids = await Promise.all(fresh.map(ev => addEvent({
         ...ev,
         type: eventType,
         ensembleIds: ensembleId ? [ensembleId] : [],
         status: 'Scheduled',
       } as Omit<CalendarEvent, 'id'>)));
+      // A failed save gives no id. Nor does an assistant's, which waits for approval.
+      if (currentDirectorRole() !== 'assistant' && ids.some(id => !id)) throw new TypeError('not saved');
       setStatus('done');
     } catch (e) {
       setError(plainError(e, 'The import stopped partway. Press Import again: events already added are skipped.'));

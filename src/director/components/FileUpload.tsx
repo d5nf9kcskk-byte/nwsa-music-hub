@@ -57,7 +57,7 @@ export function FileUpload({ attachments, onChange, folder, assignmentId, single
       const next = { name: file.name, url, size: file.size };
       onChange(single ? [next] : [...attachments, next]);
     } catch (e) {
-      setError(plainError(e, 'That file did not upload. Check your connection, then try again.'));
+      setError(plainError(e, 'That file did not upload. Check your connection, then try again, or add a link instead.'));
     } finally {
       setProgress(null);
       if (inputRef.current) inputRef.current.value = '';

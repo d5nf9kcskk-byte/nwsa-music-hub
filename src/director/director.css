@@ -1210,8 +1210,6 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   flex-direction: column;
   gap: 14px;
 }
-/* A button in the drawer's column is as tall as its words: its least height let it shrink under them. */
-.dir-drawer-body > .dir-btn { flex: none; }
 /* Room around a field the keyboard scrolls into view, so its focus ring is
    not cut off by the footer (#ios-keyboard). */
 .dir-drawer-body :is(input, select, textarea) { scroll-margin-block: 12px; }

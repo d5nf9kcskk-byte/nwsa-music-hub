@@ -74,7 +74,10 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
     setError('');
     const stamp = { updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() };
     try {
-      await writeImport(dbRef, plan.people, ensembleId, concert, stamp, batch => trackWrite('Roster import', () => batch.commit()));
+      await writeImport(dbRef, plan.people, ensembleId, concert, stamp, async batch => {
+        // trackWrite tells the tray of a failure and goes on: here it stops, or the rest would read as imported.
+        if (!await trackWrite('Roster import', () => batch.commit().then(() => true))) throw new TypeError('not saved');
+      });
       const n = plan.people.length;
       const rosterOnly = n - drafts;
       setDone(`Imported ${n} ${n === 1 ? 'person' : 'people'}${drafts ? ` and ${drafts} draft ${drafts === 1 ? 'contract' : 'contracts'}` : ''}.`

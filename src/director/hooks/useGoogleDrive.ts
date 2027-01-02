@@ -140,7 +140,9 @@ async function driveFetch(token: string, path: string, init?: RequestInit) {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init?.headers },
   });
   if (!res.ok) {
-    throw new Error(`Google Drive did not do that (error ${res.status}). Try again in a moment.`);
+    throw new Error(res.status === 401 || res.status === 403
+      ? 'Google Drive did not allow that. Connect Google Drive again and allow access.'
+      : `Google Drive did not do that (error ${res.status}). Try again in a moment.`);
   }
   return res.json();
 }

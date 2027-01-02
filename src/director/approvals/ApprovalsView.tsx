@@ -11,7 +11,7 @@ import { applyPlan, COLLECTION_LABEL, OP_VERB, decodeProposalData } from '../pen
 import type { PendingAction } from '../pendingActions';
 import type { Announcement, CalendarEvent, RepertoirePiece, SignupForm } from '../types';
 import './approvals.css';
-import { plainError } from '../../shared/plainError';
+import { plainError, REFUSED } from '../../shared/plainError';
 
 /**
  * The director's sign-off queue (#approvals). Everything a Student Assistant
@@ -102,13 +102,11 @@ export function ApprovalsView() {
       await runPlan(a);
       await recordDecision(a.id, 'approved', { applied: true });
     } catch (err) {
-      await recordDecision(a.id, 'approved', {
-        applyError: plainError(err, 'It may refer to something that has since been deleted.'),
-      }).catch(() => {});
-      window.alert(
-        'That change could not be applied. It may refer to something that has since been deleted.\n\n'
-        + plainError(err, ''),
-      );
+      // It leaves the list either way, so "try again" would be no help.
+      const said = plainError(err, 'It may refer to something that has since been deleted.');
+      const why = said === REFUSED ? 'The Hub refused it. Make the change yourself, or ask for it to be sent again.' : said;
+      await recordDecision(a.id, 'approved', { applyError: why }).catch(() => {});
+      window.alert(`That change could not be applied.\n\n${why}`);
     } finally {
       setBusyId(null);
     }

@@ -553,7 +553,7 @@ function RepertoireForm({
       // A refused delete (#office-guards) says why, under the form.
       try { await onDelete(); } catch (e) {
         setSaving(false);
-        setSaveError(e instanceof Error && e.message ? e.message : 'Could not delete the piece. Try again.');
+        setSaveError(plainError(e, 'Could not delete the piece. Try again.'));
         return;
       }
     } else await onDelete();
