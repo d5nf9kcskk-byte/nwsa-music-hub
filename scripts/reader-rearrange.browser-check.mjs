@@ -175,6 +175,15 @@ async function run(w, h) {
   await start(); check(await ev(PAST_FRONT), `${at}: past the concert's own page again`); await sleep(800);
   check((await label()).includes('page 1 of'), `${at}: opened afresh it shows the first page of their order (${await label()})`);
 
+  // ...and by itself, from its own row: here the first page on screen is a page of the part. The blank is the last page now, so page 1 comes up.
+  const said1 = await label();
+  await ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.ord?.length) v.prefs.ord = [v.prefs.ord[0], { p: 2 }, { p: 1 }]; localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
+  await send('Page.navigate', { url: `${base}/director?role=member` });
+  const ROW = `[...document.querySelectorAll('details button.dir-line-item')][0]`;
+  await until(ROW, 40_000); await ev(`${ROW}.closest('details').open = true; ${ROW}.click()`);
+  await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await sleep(1500);
+  check((await label()).includes('page 1 of 2'), `${at}: a part opened from its row shows the first page of their order (${said1}, then ${await label()})`);
+
   // ── A copy with another number of pages: as posted, said, and a look at Rearrange keeps the old order ──
   await ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.ord?.length) v.prefs.ord = [{ n: 40 }, { p: 2 }, { p: 1 }]; localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
   await start(); await ev(PAST_FRONT); await sleep(1200);
