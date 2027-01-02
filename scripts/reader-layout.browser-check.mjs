@@ -322,7 +322,7 @@ const ask = async (w, h) => {
   const UP = `document.querySelector('dialog.rd-ask')?.open === true`, page = () => g.ev(`document.querySelector('.dir-part-reader-pageno').textContent.trim()`);
   const count = async () => g.ev(`Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).flatMap(d => Object.values(d.strokes ?? {})).filter(s => s && !s.x).length`);
   const counter = () => g.ev(`document.querySelector('.dir-part-reader-pageno').click()`);
-  const typed = async text => { await g.ev(`document.querySelector('.rd-ask input').select()`); await g.send('Input.insertText', { text }); };
+  const typed = async text => { await g.send('Input.insertText', { text }); };
   const was = await page();
   await counter(); await g.until(UP);
   check(await g.ev(`document.activeElement === document.querySelector('.rd-ask input')`), `${name}: the box has the keys`);
@@ -334,7 +334,7 @@ const ask = async (w, h) => {
   await sleep(200);
   check(await g.ev(`!(${UP}) && !!document.querySelector('.dir-part-reader-page canvas')`), `${name}: Escape shuts the question and not the reader`);
   await counter(); await g.until(UP); await sleep(600); await typed('3'); await g.tap('Go'); await sleep(600);
-  check(await g.ev(`!(${UP})`) && await page() !== was, `${name}: Go to page goes there (${was} to ${await page()})`);
+  check(await g.ev(`!(${UP})`) && (await page()).startsWith('3 '), `${name}: Go to page goes there (${was} to ${await page()})`);
   await g.tap('Mark'); await g.until(HAS('Done marking')); await sleep(500);
   const box = await g.ev(`(() => { const r = document.querySelector('.dir-part-reader-page canvas').getBoundingClientRect(); return [r.left + r.width * 0.3, Math.max(r.top, 0) + 200]; })()`);
   await g.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box[0], y: box[1], button: 'left', clickCount: 1 });
@@ -346,6 +346,14 @@ const ask = async (w, h) => {
   check(await count() === lines && await g.ev(`!(${UP})`), `${name}: Cancel clears nothing`);
   await g.tap('Clear page'); await g.until(UP); await sleep(600); await g.tap('Clear'); await sleep(500);
   check(await count() === 0, `${name}: Clear takes the marks off`);
+  // Settings → Close the toolbar after: it waits for the answer.
+  await g.ev(`localStorage.setItem('hub.partReader.settings', JSON.stringify({ closeAfter: 3 })); window.dispatchEvent(new Event('hub.partReader.settings'))`);
+  await g.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box[0], y: box[1], button: 'left', clickCount: 1 });
+  for (let i = 1; i <= 8; i++) await g.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box[0] + i * 10, y: box[1] + i * 4, button: 'left', buttons: 1 });
+  await g.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box[0] + 80, y: box[1] + 32, button: 'left', clickCount: 1 }); await sleep(400);
+  await g.tap('Clear page'); await g.until(UP); await sleep(4000);
+  check(await g.ev(`${HAS('Done marking')} && ${UP}`), `${name}: marking does not end under the question`);
+  await g.tap('Cancel');
   check(g.asked.length === 0, `${name}: no browser box (${g.asked.map(a => a.message)})`);
   check(!g.errors.length, `${name}: no errors ${g.errors.join()}`);
   await g.done();

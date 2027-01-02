@@ -71,7 +71,11 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   note on Send, the clear questions, removing a recording. A native modal: no key or touch in it reaches the reader, so a
   pedal turns nothing behind it; the second tap of a double tap (500 ms) answers nothing; a box that asks for typing is shown
   with `flushSync` in the tap that asked, or an iPhone raises no keyboard. A question belongs to the page or part it was asked
-  of and goes when that does (an automatic turn, another player's). `reader-layout.browser-check.mjs --only ask`.
+  of and goes when that does (an automatic turn, another player's). A Send or a Clear answers for the words and the layer
+  asked of: anything changed since, and it is asked again. Nothing on a timer runs under a question (`idleMs`). No
+  `defaultValue` on the page number, or iOS types after it. The box sits in `--vv-top`/`--vv-h` (an iPhone keyboard); an
+  Android one shrinks the page, which is not measured again while a question takes typing.
+  `reader-layout.browser-check.mjs --only ask`.
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.
 - **Every page number a person reads is the piece's own**: the page number, a bookmark's card, a bookmark's row (with

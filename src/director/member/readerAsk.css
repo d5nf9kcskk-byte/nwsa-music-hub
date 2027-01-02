@@ -1,5 +1,6 @@
-/* The reader's own question (ReaderAsk.tsx, #reader-ask). Near the top, clear of a keyboard. */
-.rd-ask { box-sizing: border-box; width: min(360px, calc(100vw - 24px)); max-height: calc(100% - 24px); margin: max(12px, 12vh) auto auto; padding: 16px; overflow-y: auto; border: 1px solid var(--dir-border, #8886); border-radius: var(--dir-radius, 14px); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 12px 40px rgb(0 0 0 / 0.4); font-size: var(--m-16, 16px); line-height: 1.4; text-align: left; }
+/* The reader's own question (ReaderAsk.tsx, #reader-ask). Near the top of what is visible, clear of a keyboard
+   (--vv-top and --vv-h, keyboardViewport.ts: set while an iPhone's is up). */
+.rd-ask { box-sizing: border-box; width: min(360px, calc(100vw - 24px)); --rd-gap: min(12vh, calc(var(--vv-h, 100dvh) * 0.12)); top: var(--vv-top, 0px); bottom: auto; height: fit-content; max-height: calc(var(--vv-h, 100dvh) - var(--rd-gap) - 8px); margin: var(--rd-gap) auto 0; padding: 16px; overflow-y: auto; border: 1px solid var(--dir-border, #8886); border-radius: var(--dir-radius, 14px); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 12px 40px rgb(0 0 0 / 0.4); font-size: var(--m-16, 16px); line-height: 1.4; text-align: left; }
 .rd-ask::backdrop { background: rgb(0 0 0 / 0.35); }
 .rd-ask h2 { margin: 0 0 8px; font-size: var(--m-18, 18px); }
 .rd-ask p { margin: 0 0 10px; }
@@ -8,3 +9,9 @@
 .rd-ask form > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .rd-ask button { min-height: 44px; padding: 0 18px; border: 1px solid var(--dir-border, #8886); border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .rd-ask button[type="submit"] { border-color: currentColor; }
+/* A phone on its side: the keyboard leaves very little. */
+@media (max-height: 500px) {
+  .rd-ask { --rd-gap: 4px; padding: 8px 12px; }
+  .rd-ask h2, .rd-ask p { margin: 0 0 4px; }
+  .rd-ask form > div { margin-top: 6px; }
+}

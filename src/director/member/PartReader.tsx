@@ -1167,7 +1167,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The groups (#reader-groups): the one panel picked, if any, and the button that opened it (focus goes back there).
   // `sheet` (below) is the panel actually on screen.
   const [picked, setSheet] = useState<Sheet | null>(null);
-  const [question, setQuestion] = useState<{ here: string | undefined } & ({ to: 'page' } | { to: 'send'; say: string } | { to: 'clear'; every: boolean; say: string } | { to: 'mine'; ref: PageRef }) | null>(null);
+  const [question, setQuestion] = useState<{ here: string | undefined } & ({ to: 'page' } | { to: 'send'; say: string } | { to: 'clear'; every: boolean; say: string; of: string } | { to: 'mine'; ref: PageRef }) | null>(null);
   /** The reader's Settings (#reader-newzik), the account's (#reader-setup). */
   const [rs, setRs] = useState(readSettings);
   /** Settings → Page turn → Next piece after last page: the next piece's opener, kept from the last render. */
@@ -1656,7 +1656,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // stay drawn for the size it no longer has.
     let asked: Box = { w: 0, h: 0 };
     const ask = (b: Box) => { asked = b; setBox(b); };
+    let wide = el.clientWidth;
     const ro = new ResizeObserver(() => {
+      // A keyboard raised for the reader's question (#reader-ask) takes height only, on Android: the music stays as it is.
+      if (el.clientWidth === wide && panel.current?.querySelector('.rd-ask[open] input')) return;
+      wide = el.clientWidth;
       fitNow();
       const next = drawBoxNow();
       clearTimeout(wait);
@@ -2247,7 +2251,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** Send: every page of THE PART ON THE PAGE that differs replaces what this writer sent before on it, with one line
    *  in their log. One part a Send, a book too: its other parts' drafts stay drafts until each is sent from its own pages. */
-  const sendLayer = async (note?: string) => {
+  const sendLayer = async (note?: string, asked?: string) => {
     const s = seat, path = onPart;
     if (!marks || !s || !path || sending) return;
     const pages = unsentOn(path), draft = drafts.get(draftPath(path, s.kind)), key = keys.current.get(path);
@@ -2255,11 +2259,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const whose = book && partName ? `“${partName}”` : 'this part';
     const others = waiting.length ? ` Your marks on ${waiting.length === 1 ? 'one other part' : `${waiting.length} other parts`} of this book are not sent with it.` : '';
     const bare = pages.filter(n => !draftLive(draft, n).length);
-    if (note === undefined) {
-      const off = bare.length ? ` This takes your ${LAYER_NAME[s.kind]} marks off ${bare.length === 1 ? 'a page' : `${bare.length} pages`} of it for everyone.` : '';
-      flushSync(() => setQuestion({ to: 'send', here: path, say: `Your ${LAYER_NAME[s.kind]} marks go to everyone with ${whose}.${off}${others}` }));
-      return;
-    }
+    const off = bare.length ? ` This takes your ${LAYER_NAME[s.kind]} marks off ${bare.length === 1 ? 'a page' : `${bare.length} pages`} of it for everyone.` : '';
+    const say = `Your ${LAYER_NAME[s.kind]} marks go to everyone with ${whose}.${off}${others}`;
+    if (note === undefined || asked !== say) { flushSync(() => setQuestion({ to: 'send', here: path, say })); return; }
     setSending(true);
     setInkNote('');
     setSaid('');
@@ -2374,7 +2376,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** Every mark the pen would write on (one's own, or a shared layer's draft), on this page or on every page of the part on
    *  it, gone with ONE Undo (#reader-trash, Newzik's Trash). Asked first, with the count. */
-  const clearMarks = (every: boolean, sure = false) => {
+  const clearMarks = (every: boolean, asked?: string) => {
     if (!marks) return;
     const mine = pageRef(marks.parts, page);
     if (!mine) return;
@@ -2387,10 +2389,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const at = penRef(mine).path, onDraft = penOn(mine.path) !== 'mine', own = liveOwn(ownOn(mine.path)), layer = own.length > 1 ? own.find(l => ownPath(mine.path, l.id) === at) : undefined;
     if (layer?.hidden) { setInkNote(`“${layer.name}” is hidden. Show it first.`); return; }
     if (!n) return;
-    if (!sure) {
-      setQuestion({ to: 'clear', here: `${onPart}|${page}`, every, say: `Clear ${n === 1 ? '1 mark' : `${n} marks`}${layer ? ` of “${layer.name}”` : ''} on ${every ? `every page of ${partSaid}` : 'this page'}? Undo brings them back${onDraft || layer ? ' while you are still writing on this layer' : ''}.` });
-      return;
-    }
+    const say = `Clear ${n === 1 ? '1 mark' : `${n} marks`}${layer ? ` of “${layer.name}”` : ''} on ${every ? `every page of ${partSaid}` : 'this page'}? Undo brings them back${onDraft || layer ? ' while you are still writing on this layer' : ''}.`;
+    // `at`: the layer it was asked of. Another layer, or another count, is another question.
+    if (asked !== `${at}\n${say}`) { setQuestion({ to: 'clear', here: `${onPart}|${page}`, every, say, of: `${at}\n${say}` }); return; }
     const now = stamp();
     for (const [ref, list] of lists) for (const sp of SPILLS) {
       const patch = Object.fromEntries(list.filter(e => e.spill === sp).map(e => [e.id, { x: now }]));
@@ -4336,8 +4337,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const a = question;
     setQuestion(null);
     if (!a) return;
-    if (a.to === 'send') void sendLayer(typed);
-    else if (a.to === 'clear') clearMarks(a.every, true);
+    if (a.to === 'send') void sendLayer(typed, a.say);
+    else if (a.to === 'clear') clearMarks(a.every, a.of);
     else if (a.to === 'mine') clearPage(a.ref, true);
     else {
       const n = Number(typed);
@@ -4392,7 +4393,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
   const quiet = rs.autoHide && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;
-  const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
+  // A question up is something open: marking must not end under it, or its Clear would land on another layer.
+  const idleMs = question ? 0 : quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
   const pressing = useRef(false);
@@ -4975,7 +4977,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && question && <ReaderAsk key={question.to} onNo={() => setQuestion(null)} onYes={answer}
-        {...(question.to === 'page' ? { title: 'Go to page', yes: 'Go', field: { label: `Page, 1 to ${pCount}`, type: 'number', inputMode: 'numeric' as const, min: 1, max: pCount, defaultValue: page - pFirst + 1 } }
+        {...(question.to === 'page' ? { title: 'Go to page', yes: 'Go', field: { label: `Page, 1 to ${pCount}`, type: 'number', inputMode: 'numeric' as const, min: 1, max: pCount, placeholder: String(page - pFirst + 1) } }
           : question.to === 'send' ? { title: 'Send to everyone', say: question.say, yes: 'Send', field: { label: 'A note for them, if you like', maxLength: 200 } }
           : { title: 'Clear marks', say: question.to === 'clear' ? question.say : 'Clear your marks on this page? Undo brings them back.', yes: 'Clear' })} />}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
