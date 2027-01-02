@@ -61,7 +61,7 @@ import { keptSplit, splitAt, splitOn, withSplit, withoutSplit, type Split } from
 import SplitLine, { type SplitGrip } from './SplitLine';
 import { SLOW_MS, markAt, scrollFirst } from './scrollFirst';
 import ScrollMark from './ScrollMark';
-import { KEPT_EVENT, SETTINGS_KEY, SETUP_KEYS, readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
+import { CAME_EVENT, KEPT_EVENT, SETTINGS_KEY, SETUP_KEYS, readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
 /**
@@ -1455,6 +1455,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setStyles(keptStyles()); setPens(keptPens()); setRecentColors(keptColors()); setEraseMode(keptErase()); setShape(keptShape());
     setStampSizes(keptJson(STAMP_SIZE_KEY, {})); setFavs(keptJson(STAMP_FAV_KEY, [])); setRecent(keptJson(STAMP_RECENT_KEY, [])); setRs(readSettings());
     window.dispatchEvent(new Event(SETTINGS_KEY));
+    window.dispatchEvent(new Event(CAME_EVENT));
   });
   useEffect(() => {
     if (__ORG_STANDALONE__ || !account) return;

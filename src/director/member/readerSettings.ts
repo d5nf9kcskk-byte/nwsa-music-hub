@@ -35,6 +35,8 @@ export function writeSettings(s: ReaderSettings) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* private mode */ }
   try { window.dispatchEvent(new Event(SETTINGS_KEY)); } catch { /* no window */ }
 }
+/** Another device's values were just put on this one (PartReader's `setupCame`): an open card reads them. */
+export const CAME_EVENT = 'hub.reader.came';
 /** A card wrote one of those keys itself (the metronome, the tuner, the piano's A): the reader sends it on. */
 export const KEPT_EVENT = 'hub.reader.kept';
 export function keptWritten() {

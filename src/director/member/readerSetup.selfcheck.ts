@@ -234,6 +234,17 @@ const set = (ls: Store, k: string, v: Record<string, unknown>) => ls.put(k, { ..
   assert.equal(b.get('metro').bpm, 200, 'and what only it has goes up');
   assert.equal(readItems(h.docs.get(ANA.uid))['metro.bpm'][1], 200);
 }
+{ // Two devices from before, each with a whole card kept though one thing was touched: neither's untouched settings cover the other's.
+  const whole = { bpm: 60, beats: 4, sub: 1, vol: 7 }, pipe = { shift: 0, ref: 69, acc: 5, tone: 'sine' };
+  for (const phoneFirst of [true, false]) {
+    const h = hub(), phone = store(), ipad = store();
+    for (const d of [phone, ipad]) { h.open(d, ANA, { online: false }).stop(); const rec = d.get('account'); delete rec.v; d.put('account', rec); }
+    phone.put('metro', { ...whole, vol: 4 }); phone.put('tuner', { ...pipe, tone: 'square' });
+    ipad.put('metro', { ...whole, bpm: 132, beats: 3 }); ipad.put('tuner', { ...pipe, shift: 2 });
+    for (const d of phoneFirst ? [phone, ipad, phone] : [ipad, phone, ipad]) h.open(d).stop();
+    for (const d of [phone, ipad]) assert.deepEqual([d.get('metro'), d.get('tuner')], [{ bpm: 132, beats: 3, sub: 1, vol: 4 }, { shift: 2, ref: 69, acc: 5, tone: 'square' }], `phone first: ${phoneFirst}`);
+  }
+}
 { // A record from before: an old app had noted another device's tempo without putting it here. That copy covers nothing.
   const h = hub(), a = store(), b = store();
   h.open(a).stop(); h.open(b).stop();

@@ -24,9 +24,12 @@ the same for every single view."
   automatic turn's seconds, one-time hints, the open part, the piano, the YouTube window's size.
 - **The metronome, the tuner and the tuner's A follow the account** (#reader-tool-settings), `metro` and `tuner` one
   field at a time. A card keeps only what was chosen (`keepChosen`) and says so (`keptWritten`), so it is sent, and an
-  untouched setting never takes a time. It reads again what another device sent (`useKeptAgain`). They joined after
+  untouched setting never takes a time. It reads again what another device sent (`useKeptAgain`, on `CAME_EVENT` only,
+  never on a card's or Settings' own write, or a failed write would put a running tempo back). They joined after
   records were kept: once per record (`v: 2`) the metro, tuner and A times are forgotten (an older app noted another
-  device's without putting it here) and what the device holds counts as the oldest.
+  device's without putting it here) and what the device holds counts as the oldest. An older app kept a whole card
+  when one thing was touched, so a metro or tuner value still at its start (`PLAIN`) is older still and covers
+  nothing. The pitch pipe's wheel moves to a note chosen elsewhere, or a nudge would write the old one back.
 - **The pens' order in the list is the bar's order**, and it is synced. To reorder is to `keepPens` the same pens in a new
   order. When only one device moved a pen since the two agreed, its order stands and what the other added goes at the end;
   when both did, the account's stands (`mergePens`).

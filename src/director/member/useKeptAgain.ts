@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent } from 'react';
-import { SETTINGS_KEY } from './readerSettings';
+import { CAME_EVENT } from './readerSettings';
 
 /** What another device chose has just been put on this one (PartReader's `setupCame`): read the kept values again. */
 export function useKeptAgain(read: () => void) {
   const again = useEffectEvent(read);
   useEffect(() => {
     const on = () => again();
-    window.addEventListener(SETTINGS_KEY, on);
-    return () => window.removeEventListener(SETTINGS_KEY, on);
+    window.addEventListener(CAME_EVENT, on);
+    return () => window.removeEventListener(CAME_EVENT, on);
   }, []);
 }

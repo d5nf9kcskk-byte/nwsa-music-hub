@@ -405,9 +405,9 @@ function Wheel({ at, onPick }: { at: number; onPick: (k: number) => void }) {
   const step = () => row.current?.querySelector('button')?.offsetWidth || 64;
   // Braces, not an arrow's value: a newer browser's scrollTo answers with a promise, which an effect must not return.
   const go = (k: number, how: ScrollBehavior) => { void row.current?.scrollTo({ left: Math.max(0, Math.min(11, k)) * step(), behavior: how }); };
-  // Where it stands when it opens; after that the scroll itself says which note is chosen.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => go(at, 'auto'), []);
+  // Where it stands when it opens; after that the scroll itself says which note is chosen. One chosen elsewhere (another device)
+  // moves it there, also on the draw that shows a shut card again, or a nudge would write the old note back.
+  useLayoutEffect(() => { const r = row.current; if (r?.offsetWidth && Math.round(r.scrollLeft / step()) !== at) go(at, 'auto'); });
   return (
     <div ref={row} className="dir-reader-wheel" role="slider" tabIndex={0} aria-label="Note" aria-valuemin={0} aria-valuemax={11} aria-valuenow={at} aria-valuetext={NOTES[at]}
       onScroll={e => { const k = Math.max(0, Math.min(11, Math.round(e.currentTarget.scrollLeft / step()))); if (k !== at) onPick(k); }}
