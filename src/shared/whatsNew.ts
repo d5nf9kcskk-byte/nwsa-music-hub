@@ -97,7 +97,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
-    id: '2027-01-02-reader-icons-block-grid',
+    id: '2027-01-02-reader-white-out-sepia',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'White-out matches the Sepia page',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['With Sepia on, white-out is now cream like the page. Turn Sepia off and it is white again, at once. Saved and printed copies stay white.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-icons-wood-block',
     personnel: true,
     date: '2027-01-02',
     title: 'A low wood block, and pictures in the reader menu',
@@ -107,15 +116,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The metronome has a low wood block beside the high one.',
       'Every row in the reader\'s "…" menu has its own small picture.',
     ],
-  }] : []),
-  ...(__ORG_PERSONNEL__ ? [{
-    id: '2027-01-02-reader-white-out-sepia',
-    personnel: true,
-    date: '2027-01-02',
-    title: 'White-out matches the Sepia page',
-    audience: 'both' as const,
-    expires: '2027-01-16',
-    bullets: ['With Sepia on, white-out is now cream like the page. Turn Sepia off and it is white again, at once. Saved and printed copies stay white.'],
   }] : []),
   {
     id: '2027-01-01-gradebook-sideways',
