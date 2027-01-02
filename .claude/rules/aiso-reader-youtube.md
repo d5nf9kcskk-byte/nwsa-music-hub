@@ -48,8 +48,8 @@ row in the piece's recordings (#reader-recordings).
     (`asks`). The large one's height is kept the same way (`asksTall`): a lower screen draws it shorter and keeps what was asked. 0 is never set, and only the handle, its keys or a pinch sets it: until then it goes with the page's width (`fullTall`).
     What went wrong, said above the video, is measured at each width tried (`more`): at today's, the window went to and fro without end.
   - **Nothing is laid out under a hand** that moves it, has the gold edge, or pinches (`lay()` leaves at once): the page under a large one moves at the lift. (Its handle moves the page as it is pulled.) So every such lift ends in `layNow` (in `rest`, before it slides), or what opened meanwhile lies under the video.
-  - The narrowest strip holds the grip, YouTube's mark, Minimize, Larger and Close, each 44 wide at least (40 under 222), and 28 tall on the smallest. While something was just said, its
-    button stands there in place of the mark, Minimize and Larger.
+  - The narrowest strip holds the grip, YouTube's mark, Minimize, Larger and Close, each 44 wide at least (40 under 222), and 28 tall on the smallest. While something was just said, Minimize
+    and Larger are away, button or no button, or the words do not fit.
   - After a change here: `node scripts/reader-sounds.browser-check.mjs --only sizes`, and two fingers in the iPad Simulator.
 - **Smaller than the smallest it is a line, and silent** (#reader-tube-line; Grant, 2027-01-02: "shrink to the size of a simple
   audio line player, essentially minimized, just showing the title"). Play, YouTube's mark, the whole name, Close. YouTube
@@ -60,8 +60,11 @@ row in the piece's recordings (#reader-recordings).
   - **Hard to do by accident** (`asksLine`): only a pinch that BEGAN at the smallest makes it; one that brings a larger window down stops at
     the smallest. The strip turns gold when letting go would do it. A key does it at the smallest, not held down. Minimize does it at any size.
   - Its size and corner are not touched: neither `size` nor `big` is written. Its name is on screen only, never stored.
-  - It stands clear of the page number, the saved sign and the floating pills too (`NUMBER`, `PILLS`), at every height.
-  - In `lay()` a local `side` is the top bar: the put-away tab is `tabbed`.
+  - It stands clear of notes, the floating pills, the page number with the saved sign (as tall as it is) and a low phone's page strip. With
+    too little room it gives them up in that order, one by one: over a pill is better than gone. Never over an arrow: on a phone it stands between them (`--line-in`).
+  - **Neither way ends with nothing on the screen**: with no room for the window Play leaves the line, with none for the line Minimize leaves
+    the window, and the strip says "No room for it now" (`tight`). The tap's play is forgotten, or the video would start by itself later.
+  - A new name given in the list reaches it through `named`.
 - **The frame is never moved in the page tree.** Moved, a frame loads again
   and stops. Another video goes into the same frame.
 - **The way to YouTube is a real link, never `window.open`** (#tube-link). In

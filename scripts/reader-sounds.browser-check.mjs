@@ -582,6 +582,10 @@ const tube = async () => {
   check(await g.until(HAS('More for A sample video that plays')) && !await g.ev(HAS('More for A video YouTube')), 'the list has the one that was kept, under the title YouTube gives it');
   await finds(); await g.tap('Play A sample video that plays, already'); await sleep(400); if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
   check(await g.until(`document.querySelector('[data-tool=sounds] li[data-now]')?.innerText.includes('A sample video that plays')`), 'its row in the list is the one that is loaded');
+  // Made a line, and its row given another name: the line has it too, and the title back with that cleared (#reader-tube-line).
+  await g.until(`!document.querySelector('.dir-reader-tube-word')`, 15_000); await g.tap('Minimize to a line'); await sleep(400); if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
+  await g.tap('More for A sample'); await renamed(g, 'My own name'); const mine = await g.until(`(${strip}).includes('My own name')`);
+  await g.tap('More for My own name'); await renamed(g, ''); check(mine && await g.until(`(${strip}).includes('A sample video that plays')`), 'renamed in the list, the line has its name, and the title back once that is cleared');
   // Closed while it is still being added, and the Hub does not answer: the list says so.
   await finds(); await hub('a.fxHub.wait = 1500; a.fxHub.dead = true;'); await g.tap('Play One that hides its views and'); await sleep(600); await g.tap('Close the video'); check(await g.ev(`!document.querySelector('.dir-reader-tube-box')`), 'Close shuts the window');
   if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
@@ -814,8 +818,37 @@ const sizeOf = async (w, h) => {
     check(gone && there && back.big && !await g.ev(HAS('Close Recordings')) && await g.ev(`/playVideo/.test(sent.at(-1))`), `${name}: put away beside a score, and Play pressed once the score is gone: the large one is back, it plays, and the list goes`);
     check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); return g.done();
   }
+  const line = () => g.ev(`(() => { const b = document.querySelector('.dir-reader-tube-box[data-away="line"]'); if (!b) return null; const q = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, f = b.querySelector('iframe'), t = b.querySelector('.dir-reader-tube-grip > span'), r = b.getBoundingClientRect();
+    const under = [...document.querySelectorAll('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-arrow, .dir-part-reader-float > *, .dir-part-reader-tools, .dir-part-reader-sheet, .dir-reader-piano')].filter(e => { const o = e.getBoundingClientRect(); return o.width && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[data-closing]') && o.x < r.right - 1 && r.x < o.right - 1 && o.y < r.bottom - 1 && r.y < o.bottom - 1; }).map(e => e.className);
+    return { ...q(b), at: b.dataset.at, out: b.hasAttribute('data-out'), grip: q(b.querySelector('.dir-reader-tube-grip')), says: t.textContent, whole: t.scrollWidth <= t.clientWidth + 1 && t.getBoundingClientRect().bottom <= r.bottom, seen: getComputedStyle(f).visibility, same: f === theFrame && !loads, has: [...b.querySelectorAll('button, a')].filter(e => e.offsetWidth).map(e => e.getAttribute('aria-label')), under }; })()`);
   await begin();
   const first = await box(), under = await page(); await sane('as it opens', first); await g.shot(`size-middle-${w}x${h}`);
+  if (h < 700) { // A small phone: the line, a short name and a long one, plain and largest words, in every corner it has, over nothing of the reader's (#reader-tube-line).
+    const LONG = 'A concert overture for full orchestra, recorded live with the score on the screen';
+    // The name as the list tells it: only the words change, the line is laid out by itself.
+    const named = t => g.ev(`document.querySelector('.dir-reader-tube-grip > span').firstChild.data = ${JSON.stringify(t)}; 0`);
+    await g.until(`!document.querySelector('.dir-reader-tube-word')`, 15_000); await bars(); await g.tap('Minimize to a line'); await sleep(450);
+    for (const [words, size] of [['A sample video that plays', ''], [LONG, ''], ['A sample video that plays', 'largest'], [LONG, 'largest']]) {
+      await g.ev(`document.documentElement.dataset.mSize = '${size}'`); await named(words); await sleep(400); const at = [];
+      for (let n = 0; n < 4; n++) { await bars(); const l = await line(); at.push(l && { at: l.at, out: l.out, h: Math.round(l.h), whole: l.whole, under: l.under }); await g.ev(`document.querySelector('.dir-reader-tube-grip').click()`); await sleep(300); }
+      await g.shot(`line-${words === LONG ? 'long' : 'short'}-${size || 'plain'}-${w}x${h}`);
+      // On a screen this low, or in the largest words, it may have to lie over a pill: never over the bars or an arrow, never gone.
+      const over = l => l.under.filter(c => !(((size || h < 330) && /pageno|saved|footright/.test(c)) || (size && words === LONG && h < 330 && /scrub/.test(c))));
+      check(at.every(l => l && !l.out && l.whole && !over(l).length), `${name}, a line, ${words.length} letters, ${size || 'plain'} words: whole, in sight, over nothing (${JSON.stringify(at)})`);
+    }
+    await g.ev(`delete document.documentElement.dataset.mSize`); await named('A sample video that plays'); await sleep(300);
+    // The piano leaves the line a place and the window none: Play says so, and the line stays.
+    await bars(); await g.tap('More'); await sleep(500); await g.ev(`[...document.querySelectorAll('button')].find(b => /^Piano/.test(b.textContent.trim())).click()`); await sleep(1000);
+    const lp = await line();
+    if (lp && !lp.out) {
+      await g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`); await sleep(450); const after = await line(), b = { ...await box(), pw: w };
+      check(after ? !after.out && after.says === 'No room for it now' && await g.ev(`document.activeElement.getAttribute('aria-label')`) === 'Play, and bring the video back' : whole(b), `${name}: Play with the piano open brings the window, or says there is no room and stays a line (${after?.says ?? 'the window'}, ${await g.ev('document.activeElement.className')})`);
+    }
+    await g.ev(`[...document.querySelectorAll('button')].find(b => /^(Close|Hide).*piano/i.test(b.getAttribute('aria-label') ?? ''))?.click()`); await sleep(700);
+    if (await line()) { await g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`); await sleep(450); }
+    check(!await line() && (await box()).w === first.w, `${name}: and with it shut, Play brings the window back (${Math.round((await box()).w)} of ${Math.round(first.w)})`);
+    if (h > 480) { check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); return g.done(); }
+  }
   if (h < 481) { // A phone on its side: between two fingers it is whole too, though its corner holds its foot.
     const a = mid(first.grip), e = mid(first.edge), seen = await two([a, e], [a, [e[0] + (e[0] - a[0]) * 0.1, e[1] + 60]]);
     check(seen.every(b => b.v.h >= 200 && Math.min(h, b.y + b.h, b.v.y + b.v.h) - Math.max(b.v.y, b.y, 0) >= 199), `${name}, at the ${first.at}: between two fingers all 200 points of the video are in sight`);
@@ -839,6 +872,9 @@ const sizeOf = async (w, h) => {
   check(small.w === 202 && small.h === 230 && small.v.w === 200 && small.v.h === 200, `${name}: the smallest is a video of 200 by 200, and little else (${small.w} by ${small.h})`); await sane('smallest', small); await g.shot(`size-small-${w}x${h}`);
   const words = async (what, at = 'smallest') => check(await g.ev(`(() => { const t = document.querySelector('.dir-reader-tube-grip > span'), g = t.parentElement.getBoundingClientRect(), q = t.getBoundingClientRect(); return !t.offsetWidth || q.right <= g.right + 1 && q.height <= g.height && t.scrollWidth <= t.clientWidth + 1; })()`), `${name}, ${at}: ${what}, what it says fits in the strip`);
   await words('its words as they are'); await g.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(150); await words('the largest words'); await g.shot(`size-words-${w}x${h}`);
+  // What was just said, with no button of its own (after Undo, or a video that was there already), in the strip as it stands then.
+  for (const t of ['Taken off this piece', 'Already with this piece', 'No room for it now']) { await g.ev(`(() => { const s = document.querySelector('.dir-reader-tube-grip > span'); s.was ??= s.firstChild.data; s.dataset.said = ''; s.firstChild.data = '${t}'; })()`); await sleep(100); await words(`“${t}”`); }
+  await g.ev(`(() => { const s = document.querySelector('.dir-reader-tube-grip > span'); delete s.dataset.said; s.firstChild.data = s.was; })()`);
   await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(150);
   await g.until(`!document.querySelector('.dir-reader-tube-word')`, 12_000);
   const strip = await g.ev(`(() => { const words = [...document.querySelectorAll('.dir-reader-tube-strip > :is(button, a)')].filter(b => b.offsetWidth).map(b => [b.getAttribute('aria-label'), b.offsetWidth, b.offsetHeight]); return words; })()`);
@@ -852,7 +888,7 @@ const sizeOf = async (w, h) => {
   await sleep(450); const o3 = await box(), g3s = mid(o3.grip), e3s = mid(o3.edge); await two([g3s, e3s], [g3s, e3s.map((v, i) => v + (g3s[i] - v) * 0.6)]); await sleep(450);
 
   // Thrown, it is the same size. Turned, and turned back, too.
-  const g1 = mid(small.grip), up = small.at[0] === 'b';
+  const g1 = mid((await box()).grip), up = small.at[0] === 'b'; // where it is now: what was said has gone from the strip
   await touch('touchStart', [g1]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[g1[0] + (small.at[1] === 'r' ? -1 : 1) * n * (w - 226) / 6, g1[1] + (up ? -1 : 1) * n * 14]]); await sleep(16); } await touch('touchEnd', []); await sleep(150);
   const thrown = await box(); check(thrown.at !== small.at && thrown.w === 202, `${name}: thrown to the ${thrown.at}, its size is its own (${Math.round(thrown.w)})`); await g.shot(`size-thrown-${w}x${h}`);
 
@@ -956,16 +992,13 @@ const sizeOf = async (w, h) => {
   check((await box()).w === left, `${name}: opened again on this device, it is as wide as it was left (${left})`);
 
   // A line with its name (#reader-tube-line): by two fingers from the smallest, by its button, by a key.
-  const line = () => g.ev(`(() => { const b = document.querySelector('.dir-reader-tube-box[data-away="line"]'); if (!b) return null; const q = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, f = b.querySelector('iframe'), t = b.querySelector('.dir-reader-tube-grip > span'), r = b.getBoundingClientRect();
-    const under = [...document.querySelectorAll('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-arrow, .dir-part-reader-float > *, .dir-part-reader-tools, .dir-part-reader-sheet, .dir-reader-piano')].filter(e => { const o = e.getBoundingClientRect(); return o.width && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[data-closing]') && o.x < r.right - 1 && r.x < o.right - 1 && o.y < r.bottom - 1 && r.y < o.bottom - 1; }).map(e => e.className);
-    return { ...q(b), at: b.dataset.at, out: b.hasAttribute('data-out'), grip: q(b.querySelector('.dir-reader-tube-grip')), says: t.textContent, whole: t.scrollWidth <= t.clientWidth + 1 && t.getBoundingClientRect().bottom <= r.bottom, seen: getComputedStyle(f).visibility, same: f === theFrame && !loads, has: [...b.querySelectorAll('button, a')].filter(e => e.offsetWidth).map(e => e.getAttribute('aria-label')), under }; })()`);
   const fine = async (what, l) => check(l && !l.out && l.h >= 44 && l.h < 140 && l.x >= 0 && l.x + l.w <= w && l.y >= 0 && l.y + l.h <= h && l.whole && l.says === 'A sample video that plays' && l.seen === 'hidden' && l.same && l.has.length === 3 && !l.under.length, `${name}, ${what}: one line, its whole name, Play and Close, no picture, over nothing of the reader's, its frame not loaded again (${JSON.stringify(l)})`);
   await stepTo(b => b.w === 202); await bars(); await sleep(450);
   const before = await box(), had = await kept('wide'), gl = [before.grip.x + 12, before.grip.y + 14], gr = [before.x + before.w - 12, before.grip.y + 14];
   await two([gl, gr], [[gl[0] + 15, gl[1]], [gr[0] - 15, gr[1]]]); check(!await line() && (await box()).w === 202, `${name}: fingers that close a little on the smallest leave it`); await sleep(450);
   await two([gl, gr], [[gl[0] + 60, gl[1]], [gr[0] - 60, gr[1]]]); await sleep(450); await bars();
   const l1 = await line(); await fine('pinched in from the smallest', l1); await g.shot(`line-${w}x${h}`); check(await kept('wide') === had, `${name}: and its size is kept (${had})`);
-  await g.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(300); await fine('the largest words', await line()); await g.shot(`line-words-${w}x${h}`); await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(300);
+  await g.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(700); await fine('the largest words', await line()); await g.shot(`line-words-${w}x${h}`); await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(300);
   if (l1) {
     const p = mid(l1.grip), to = [p[0], l1.at[0] === 'b' ? h * 0.25 : h * 0.75];
     await touch('touchStart', [p]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[p[0], p[1] + (to[1] - p[1]) * n / 6]]); await sleep(16); } await touch('touchEnd', []); await sleep(600); await bars();
@@ -1058,7 +1091,7 @@ const sizeOf = async (w, h) => {
   }
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
 };
-const sizes = async () => { for (const some of [[[834, 1194], [1194, 834], [744, 1133], [375, 812], [667, 375]], [[1133, 744]]]) await Promise.all(some.filter(([w, h]) => !arg('--size') || arg('--size') === `${w}x${h}`).map(([w, h]) => sizeOf(w, h))); };
+const sizes = async () => { for (const some of [[[834, 1194], [1194, 834], [744, 1133], [375, 812], [667, 375]], [[1133, 744], [320, 568], [568, 320], [375, 667], [844, 390]]]) await Promise.all(some.filter(([w, h]) => !arg('--size') || arg('--size') === `${w}x${h}`).map(([w, h]) => sizeOf(w, h))); };
 
 const readers = async () => { for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h))); };
 

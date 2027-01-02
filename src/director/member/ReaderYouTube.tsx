@@ -33,6 +33,8 @@ import './readerYouTube.css';
 export interface YouTubeDoor {
   /** A kept video, ready to play in the window; `tell` as it goes. Never plays by itself. `name`: what the line says. null: the person has not agreed to YouTube. */
   open(video: string, tell: (v: VideoView) => void, name: string): Promise<VideoPlayer | null>;
+  /** The video in the window has another name now: the line says it. */
+  named(name: string): void;
   /** The search sheet. */
   search(): void;
   /** Who is told of a video that was not added, or not taken off, once nothing here is left to say it: the list of recordings. */
@@ -65,8 +67,8 @@ const TOGETHER_MS = 120, NEAR = 100;
 const apart = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.max(40, Math.hypot(p.x - q.x, p.y - q.y));
 /** The pills over the page strip take this much, and count from this height of the reader on. */
 const PILLS = 56, TALL = 900;
-/** And the page number with the saved sign, under the top bar. */
-const NUMBER = 42;
+/** And the page number with the saved sign, under the top bar, and the page strip: a line alone keeps off those on a phone. */
+const NUMBER = 42, SCRUB = 51;
 /** From this width on, between a phone's notches, the window and the list of recordings stand side by side. */
 const WIDE = 840;
 /** A phone held sideways (readerYouTube.css has the same number), and the most a small one is there: a wider one is taller too. */
@@ -138,7 +140,7 @@ function Agree({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
 }
 
 /** `off`: what went wrong was the Undo. `refused`: the Hub said no, and trying again changes nothing. */
-type Adding = { step: '' | 'busy' | 'added' | 'had' | 'undone' } | { step: 'wrong'; off: boolean; why: string; refused: boolean };
+type Adding = { step: '' | 'busy' | 'added' | 'had' | 'undone' | 'tight' } | { step: 'wrong'; off: boolean; why: string; refused: boolean };
 /** Those being taken off, or just taken off, by the recording's id: a list that has not heard yet still has them. */
 const leaving = new Map<string, Promise<void>>();
 /** A video added to a piece with nothing asked, and taken off again. Both doors use it: a tap on a result, whose word is in the window, and the plus, whose word is under the result. */
@@ -173,13 +175,15 @@ function useAdding(owner: string, missed: (what: string) => void) {
   return {
     now, add,
     /** What is said on this piece: a page turned to another takes the words and the Undo with it, but never what went wrong. */
-    on: (key: string): Adding => (now.step === 'wrong' || of === key ? now : { step: '' }),
+    on: (key: string): Adding => (now.step === 'wrong' || now.step === 'tight' || of === key ? now : { step: '' }),
     again: () => { if (now.step === 'wrong' && now.off) undo(); else if (last.current) add(last.current.v, last.current.piece); },
     undo,
+    /** Asked to be a window or a line where there is no place for it: it stays what it was, and says so. */
+    tight: () => setNow({ step: 'tight' }),
     clear: () => { turn.current++; setNow({ step: '' }); },
   };
 }
-const SAID = { '': '', busy: 'One moment…', added: 'Added to this piece', had: 'Already with this piece', undone: 'Taken off this piece' };
+const SAID = { '': '', busy: 'One moment…', added: 'Added to this piece', had: 'Already with this piece', undone: 'Taken off this piece', tight: 'No room for it now' };
 /** What went wrong is short: on the smallest phone, in the largest words, it shares one line with Try again. */
 const saidOf = (a: Adding) => (a.step !== 'wrong' ? SAID[a.step] : a.off ? 'Not taken off' : 'Not added');
 
@@ -258,7 +262,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const missed = (what: string) => list.current(what);
   /** The recordings take a video just found, so their bar drives it; until they ask for it, it plays by itself. */
   const bar = useRef<(v: { id: string; title: string }, open: (to: (v: VideoView) => void) => VideoPlayer) => void>((_, open) => open(() => {}).play());
-  const { now, on, add, again, undo, clear } = useAdding(owner, missed);
+  const { now, on, add, again, undo, tight, clear } = useAdding(owner, missed);
   const adding = on(piece.key);
   const layer = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
   const [sheet, setSheet] = useState<'' | 'agree' | 'search'>('');
@@ -422,13 +426,14 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     open: async (id, to, called) => (await mayI() ? drive(id, to, called) : null),
     // At once: the question's own step back in the history and this sheet's step forward cancel out only in one go.
     async search() { if (await mayI()) flushSync(() => setSheet('search')); },
+    named: setName,
     missed(say) { list.current = say; },
     found(play) { bar.current = play; },
   };
   // One handle for as long as it is on screen, always with today's answers: the reader may keep it in its state.
   const doorNow = useRef(door);
   useEffect(() => { doorNow.current = door; });
-  useImperativeHandle(ref, () => ({ open: (id, to, called) => doorNow.current.open(id, to, called), search: () => doorNow.current.search(), missed: say => doorNow.current.missed(say), found: play => doorNow.current.found(play) }), []);
+  useImperativeHandle(ref, () => ({ open: (id, to, called) => doorNow.current.open(id, to, called), search: () => doorNow.current.search(), named: setName, missed: say => doorNow.current.missed(say), found: play => doorNow.current.found(play) }), []);
 
   // ── What it keeps clear of ──
   /** The reader as it stands: its bars, the marking tools, the piano, the open cards. By class name, from the reader itself. */
@@ -479,12 +484,15 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       else if (r.y + r.h / 2 > page / 2) low = Math.min(low, r.y);
       else tools = Math.max(tools, r.y + r.h);
     }
-    // A line is small enough to stand clear of them on any screen, and of the page number at the top: by their being there, not by where, since they may be away with the bars.
-    if (line && page < TALL && pills?.childElementCount && low === foot) low -= PILLS;
-    const number = line && own('dir-part-reader-float[data-at="top"]')?.childElementCount ? NUMBER : 0;
+    // A line is small enough to stand clear of them, of the page strip, and of the page number and the saved sign: by their being there, since they may be away with the bars.
+    const numbers = [...own('dir-part-reader-float[data-at="top"]')?.children ?? []] as HTMLElement[];
+    const number = line && numbers.length ? Math.max(NUMBER, ...numbers.map(n => n.offsetTop + n.offsetHeight)) : 0;
+    const strip = line && low === foot && page <= LOW && own('dir-part-reader-scrub') ? SCRUB : 0, pill = line && low === foot && page < TALL && pills?.childElementCount ? PILLS : 0;
     if (turned) { reader.dataset.bars = 'off'; void reader.offsetHeight; for (const b of bars) if (b) b.style.transition = ''; }
     // The camera's side of a phone held sideways (#reader-notch), from the reader itself: marking, there is no bar to ask.
     const look = getComputedStyle(reader), left = parseFloat(look.getPropertyValue('--rd-l')) || 0, right = parseFloat(look.getPropertyValue('--rd-r')) || 0;
+    // Past the page's arrows on a phone (readerYouTube.css).
+    const side = (line && parseFloat(getComputedStyle(el).getPropertyValue('--line-in'))) || 12;
     const cropping = !!own('crop-mode');
     const most = mostWide(wide - 24 - left - right, page, start), want = heldTo(size, most);
     // Above the video: the strip, what went wrong, and a line at the top and the foot. What went wrong takes more lines in a narrower
@@ -496,27 +504,27 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       trouble.style.cssText = '';
       return h;
     };
-    /** Where it stands, this wide, with the page's room beginning at `from`. */
-    const put = (from: number, w: number) => {
+    /** Where it stands, this wide, with the page's room beginning at `from`, and this much more kept free at the top and the foot. */
+    const put = (from: number, w: number, above = 0, below = 0) => {
       const h = line ? el.offsetHeight : more(w) + highOf(w); // a line is as tall as its words
-      const high = Math.max(from, tools) + number;
-      const at = (c: Corner): Box => ({ x: c[1] === 'l' ? 12 + left : wide - 12 - right - w, y: Math.max(0, c[0] === 't' ? Math.min(high + 8, page - h) : low - 8 - h), w, h });
+      const high = Math.max(from, tools) + above, end = low - below;
+      const at = (c: Corner): Box => ({ x: c[1] === 'l' ? side + left : wide - side - right - w, y: Math.max(0, c[0] === 't' ? Math.min(high + 8, page - h) : end - 8 - h), w, h });
       const largeAt: Box = { x: 0, y: from, w: wide, h: Math.max(SHORTEST, start + tallAt(asked || fullTall(wide), page, start) - from) };
       // Put away, its tab keeps off what is open too.
       const tab: Box = { x: away === 'left' ? 0 : wide - 46 - right, y: corner[0] === 't' ? high + 40 : low - 130, w: 46 + (away === 'left' ? left : right), h: 90 };
       // The tools or the piano, dragged to the middle of a phone, may leave too little at either end.
       // And a video taller than it must be never goes over a bar.
-      const squeezed = (line || high > top || low < foot || highOf(w) > LEAST) && low - high < h + 8;
+      const squeezed = (line || high > top || low < foot || highOf(w) > LEAST) && end - high < h + 8;
       const stands = cropping ? '' : tabbed ? standsAt(corner, () => tab, over.map(o => ({ ...o, gives: false }))) : large ? (clearAtTop(largeAt, over) ? corner : '') : squeezed ? '' : standsAt(corner, at, over);
-      return { stands, top: large ? from : high, now: large ? largeAt : at(stands || corner) };
+      return { stands, top: large ? from : high, end, now: large ? largeAt : at(stands || corner) };
     };
-    // Clear of a note where it can be, and a large one of the foot too. No video goes for a note: with no place left it lies over it.
-    const place = (w0: number) => { const w = line ? el.offsetWidth : w0, noted = put(Math.max(top, notes), w); return noted.stands && (!large || noted.now.y + noted.now.h <= foot) ? noted : put(top, w); };
+    // A line clear of all that floats, or of as much as there is room for: over a pill is better than gone. Clear of a note where it can be, and a large one of the foot too. No video goes for a note: with no place left it lies over it.
+    const place = (w0: number) => { const w = line ? el.offsetWidth : w0, from = Math.max(top, notes), free = line && [[from, number, strip + pill], [top, number, strip + pill], [top, number, strip], [top, 0, strip]].map(([y, above, below]) => put(y, w, above, below)).find(p => p.stands); if (free) return free; const noted = put(from, w); return noted.stands && (!large || noted.now.y + noted.now.h <= foot) ? noted : put(top, w); };
     // With no free corner at its own size it is drawn smaller, and has its size back when there is room (#reader-tube-size).
-    const drawn = (!large && !away && widest(want, w => place(w).stands !== '')) || want, { stands, now, top: from } = place(drawn);
+    const drawn = (!large && !away && widest(want, w => place(w).stands !== '')) || want, { stands, now, top: from, end } = place(drawn);
     // A tool's card under a window at the top is as tall as what is left there, and scrolls.
     const caps = stands && !tabbed && (large || stands[0] === 't') ? over.filter(o => o.gives && o.x < now.x + now.w && now.x < o.x + o.w).map(o => cardRoom(now, o)) : [];
-    const next: Room = { top: from, bottom: page - (large ? foot : low), start, ...bare, page, full: wide, stands, two: twoUp(reader), wide: drawn, most, cap: caps.length ? Math.min(...caps) : 0 };
+    const next: Room = { top: from, bottom: page - (large ? foot : end), start, ...bare, page, full: wide, stands, two: twoUp(reader), wide: drawn, most, cap: caps.length ? Math.min(...caps) : 0 };
     if ((Object.keys(next) as (keyof Room)[]).some(k => next[k] !== room[k])) setRoom(next);
   };
   const layNow = useRef(lay);
@@ -634,13 +642,26 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (l.away) putAway();
     rest(l.corner, l.away || (line ? away : ''));
   };
-  const nextCorner = (e: MouseEvent) => { if (dragged.current && e.detail) { dragged.current = false; return; } if (!large) rest(CORNERS[(CORNERS.indexOf(at) + 1) % CORNERS.length], line ? away : ''); };
+  const nextCorner = (e: MouseEvent) => {
+    if (dragged.current && e.detail) { dragged.current = false; return; }
+    if (large) return;
+    // A line from side to side has two places, not four.
+    const full = line && box.current!.offsetWidth > layer.current!.clientWidth - 80;
+    rest(full ? `${at[0] === 't' ? 'b' : 't'}${at[1]}` as Corner : CORNERS[(CORNERS.indexOf(at) + 1) % CORNERS.length], line ? away : '');
+  };
   // A key pressed it: the keys go on to what took its place. A finger's go to the reader, or a pedal would press what it touched.
   const keysOn = (byKey: boolean) => { if (byKey) box.current?.querySelector('button')?.focus(); else toReader(); };
-  /** A line with its name (#reader-tube-line). YouTube allows no sound without its picture, so it pauses. */
-  const toLine = (byKey: boolean) => { putAway(); rest(corner, 'line'); keysOn(byKey); };
-  /** And the window again, where it was and as large. `go`: to play, whatever it did before. */
-  const fromAway = (byKey: boolean, go = false) => { if (go) goOn.current = true; clearTheWay(); rest(corner, ''); back(); keysOn(byKey); };
+  /** A line with its name (#reader-tube-line). YouTube allows no sound without its picture, so it pauses. With no place for the line it stays a window. */
+  const toLine = (byKey: boolean) => { putAway(); rest(corner, 'line'); if (outNow.current) { rest(corner, ''); back(); tight(); } keysOn(byKey); };
+  /** And the window again, where it was and as large. `go`: to play, whatever it did before.
+   *  A line with no place for the window stays a line, or the tap would leave nothing on the screen, and the video would start by itself later. */
+  const fromAway = (byKey: boolean, go = false) => {
+    const went = goOn.current;
+    if (go) goOn.current = true;
+    clearTheWay(); rest(corner, ''); back();
+    if (line && outNow.current) { goOn.current = went; rest(corner, 'line'); tight(); }
+    keysOn(byKey);
+  };
 
   // ── Sized (#reader-tube-size) ──
   /** Drawn this wide while a hand is on it. */

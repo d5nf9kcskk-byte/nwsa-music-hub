@@ -39,6 +39,8 @@ export type SoundCard = '' | 'list' | 'tune';
 export interface VideoWith {
   /** Opens a video in its window and gives back the way to drive it; null: the person said not now. The window says its own troubles, and `closed` when its own button shut it. */
   open: (video: string, tell: (v: PlayerView & { closed?: true }) => void, name: string) => Promise<Player | null>;
+  /** The video in the window is called this now. */
+  named?: (name: string) => void;
   /** Opens the search for one, to add to this piece. */
   search: () => void;
   /** Who hears of a video that was not added when its window and its sheet are gone: the list says it. */
@@ -276,7 +278,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
               </PitchCard>
             : <List {...{ owner, piece, title, canAdd, editing }} onFind={() => { void find(); }} onAny={setAny} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
               onPick={r => { void pick(r); }} onGone={r => { if (isIt(r, loaded.current)) stop(); }}
-              onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); }} onNote={setNote}>
+              onNamed={(key, name) => { if (loaded.current !== key || sound?.name === name) return; setSound(s => s && { ...s, name }); titled(name); if (film) videoNow.current?.named?.(name); }} onNote={setNote}>
               {adding && <p role="status">Adding “{adding.name}”{adding.of > 1 ? `, ${adding.n} of ${adding.of}` : ''}… {Math.round(adding.done * 100)}%</p>}
               {added && <p role="status">{added}</p>}
               {note && <p role="alert" className="dir-reader-sounds-note">{note}</p>}
