@@ -33,6 +33,8 @@
    drawn for it. Not while they mark: then the card stays a card, and the marking bar is the one at the foot.
    Recording: the bars and pills are away, the strip of pages stays, and the card lies on the foot as a red clock, REC and Stop. */
 .dir-part-reader:not([data-draw]):has(.dir-reader-rec[data-phase="on"]:not([hidden])) > :is(.dir-part-reader-head, .dir-part-reader-float, .dir-part-reader-tip, .dir-part-reader-hint) { visibility: hidden; }
+/* But while the metronome clicks its pill stays, or only Stop would silence it. */
+.dir-part-reader:has(.dir-reader-rec[data-phase="on"]) .dir-part-reader-footright:has([role="switch"][aria-checked="true"]) { visibility: visible; }
 .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) { left: 0; right: 0; bottom: 0; }
 .dir-part-reader:not([data-draw]) .dir-part-reader-changes-at[data-tool="takes"]:has(.dir-reader-rec[data-phase="on"]) > .dir-part-reader-changes {
   box-sizing: border-box; width: 100%; max-height: none; min-height: var(--foot-h, 56px); justify-content: center; animation: none;

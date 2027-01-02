@@ -173,7 +173,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       if (wait === 0) { back(); return; }
       if (wait !== null) goBack.current = window.setTimeout(back, wait);
       // The metronome goes with it, where that is on, and begins its bar again where the music does: Repeat, or the timeline at its start.
-      beat.now?.music(v.playing, v.at < at && v.at <= (part.current ?? v).from);
+      beat.now?.music(v.playing && !v.waits, v.at < at && v.at <= (part.current ?? v).from);
       at = place.current = v.at;
       setView(was => viewKept(was, v));
     };
@@ -243,6 +243,9 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     return () => window.clearTimeout(id);
   }, [show, last]);
   const card = show || last;
+  // Its card goes with what was loaded (a video closed by its own X): what is left on it would do nothing.
+  const bare = useEffectEvent(() => { if (show === 'tune' && !sound) onShow(''); });
+  useEffect(() => { bare(); }, [show, sound]);
   /** In the bar as Newzik has it, and at the top of the list. On a phone the timeline has its own row, so it stays there too (#reader-sound-room). */
   const recordBtn = (cls = '') => onRecord && canAdd && piece && <button type="button" className={`dir-reader-record ${cls}`.trim()} onClick={e => { toReader(e); onRecord(e.currentTarget); }} aria-label="Record" title="Record yourself"><CircleDot size={22} aria-hidden /></button>;
   /** A finger's press in the bar leaves the keys with the reader, so the card gives them back to it and not to the button: a pedal's Space would press that again, and the bars would stay. */
@@ -397,7 +400,8 @@ function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, wa
   const choosing = sharing ? here.find(r => r.file?.id === sharing) ?? elsewhere.find(r => r.file?.id === sharing) : undefined;
   // What is loaded keeps the name its row has now, in the bar and on the lock screen: changed here, on another device, or told late.
   const nowNamed = playing ? [...here, ...given, ...elsewhere].find(r => isIt(r, playing))?.name : undefined;
-  const any = here.length + elsewhere.length > 0, sayAny = useEffectEvent(() => onAny(any));
+  const any = !choosing && here.length + elsewhere.length > 0, // in the chooser a Done in the card's head would share nothing
+     sayAny = useEffectEvent(() => onAny(any));
   useEffect(() => { sayAny(); }, [any]);
   const rename = useEffectEvent(() => { if (nowNamed) onNamed(playing, nowNamed); });
   useEffect(() => { rename(); }, [nowNamed, playing]);

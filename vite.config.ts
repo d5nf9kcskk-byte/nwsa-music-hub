@@ -417,7 +417,7 @@ function orgStatics(): Plugin {
         for (const asset of [...other.assets, ...(other.buildOnlyAssets ?? [])]) {
           if (ORG.assets.includes(asset)) continue; // shared asset
           const p = resolve(ROOT, 'dist', asset);
-          if (existsSync(p)) rmSync(p);
+          if (existsSync(p)) rmSync(p, { recursive: true });
         }
       }
     },

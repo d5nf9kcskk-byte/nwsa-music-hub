@@ -79,7 +79,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   shown?: boolean;
   onClose: () => void;
   /** Save was tapped. */
-  onSaved?: () => void;
+  onSaved?: (piece: string) => void;
   /** A recording was begun: keep this card, whatever else opens or shuts, until `onClose`. How it ended is said here and nowhere else. */
   onBegun?: () => void;
   /** A recording is going on now, or no longer. */
@@ -203,7 +203,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
         <div className="dir-reader-rec-rows">
           <button type="button" className="dir-reader-rec-drop" onClick={() => { void drop(); }}><Trash2 size={20} aria-hidden /> Delete</button>
           <button type="button" onClick={redo}><RotateCcw size={20} aria-hidden /> Redo</button>
-          <button type="button" onClick={() => { onClose(); onSaved?.(); }}><Save size={20} aria-hidden /> Save</button>
+          <button type="button" onClick={() => { onClose(); onSaved?.(take.piece); }}><Save size={20} aria-hidden /> Save</button>
         </div>
       </> : <>
         <div className="dir-reader-rec-now">

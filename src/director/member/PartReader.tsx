@@ -645,11 +645,15 @@ function TuningFork() {
 const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: ToolsUnavailable })));
 /** What a tap that would end a recording says instead (#reader-takes). */
 const STOP_FIRST = 'You are recording. Tap Stop first.';
+/** And what would take away a finished take's card, where alone it says how it ended. */
+const SAVE_FIRST = 'Save or delete your recording first.';
+/** Save, where the list would not show the take: another piece is on the page by now. */
+const SAVED_THERE = 'Saved. It is with the recordings of the piece you began it on.';
 /** A bookmark the store would not take (#reader-bookmarks). */
 const BOOKMARK_LOST = 'Your bookmark was not saved. Check your internet and try again.';
-/** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST, and
+/** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST and its two beside it, and
  *  what is said of one of the player's own layers. */
-const liesOver = (n: string) => n === STOP_FIRST || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
+const liesOver = (n: string) => n === STOP_FIRST || n === SAVE_FIRST || n === SAVED_THERE || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
 /** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
  *  nothing is drawn again. Hidden, it keeps the last height. */
 const measureFoot = (foot: HTMLDivElement | null) => {
@@ -4046,6 +4050,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useEffect(() => { const t = trip; return () => { t.current++; }; }, []);
   const travel = (s: SetlistRow) => s.here && going ? callOff : s.open && (() => {
     if (recording) { setInkNote(STOP_FIRST); return; }
+    // A finished take's card goes with this part, and what it says with it. The dim stops a tap; a pedal it does not.
+    if (panel.current?.querySelector('.dir-part-reader-changes-at:not([data-closing]) .dir-reader-rec[data-phase="took"]')) { setInkNote(SAVE_FIRST); return; }
     // A second tap on what is on its way waits for it. The lit row, where they are, calls it off.
     if (going?.title === s.title) return;
     const id = ++trip.current;
@@ -4100,6 +4106,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Crop (#reader-crop), once this part's crops are in hand: a list saved over one not read yet would lose what it held. */
   function openCrop() {
     if (!onPart) return;
+    if (recording) { setInkNote(STOP_FIRST); return; } // it would lie over Stop, and three fingers open it from the page
     if (cropsKnown.has(onPart)) { setAuto(false); stillPage(); setCropping(true); }
     else setInkNote('Your saved crops have not loaded yet. Open this part once with internet, then crop it.');
   }
@@ -4158,6 +4165,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const placingOn = placing && spanOf(placing.path);
   /** The one door to both screens, once the part's list is in hand: one saved over a list not read yet would lose what it held. */
   const place = (kind: 'jump' | 'smart', at: { path: string; page: number }) => {
+    if (recording) { closeSheet(); setInkNote(STOP_FIRST); return; }
     closeSheet();
     if (!spotsKnown.has(at.path)) { setInkNote(`Your saved ${kind === 'jump' ? 'jumps' : 'smart buttons'} have not loaded yet. Open this part once with internet, then add one.`); return; }
     setAuto(false); setLanding(null); stillPage(); setPlacing({ kind, path: at.path, page: at.page });
@@ -4524,6 +4532,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (e.key === 'Escape' && draw && !concert && !(changes || toolBox || sheet || tray || selNow)) { e.stopPropagation(); toggleDraw(); panel.current?.focus({ preventScroll: true }); return; }
         // Never the part while it records: only Stop and Close end a recording.
         if (e.key === 'Escape' && recording && !concert && !(changes || sheet || tray || selNow || (toolBox && toolBox !== 'takes'))) { e.stopPropagation(); return; }
+        // The recorder's card stays up whatever shuts, so Escape presses its own Close, wherever the keys are: a press on Play gives them back to the reader.
+        const shut = e.key === 'Escape' && !concert && !(changes || sheet || tray || selNow) && panel.current?.querySelector<HTMLElement>('.dir-part-reader-changes-at[data-tool="takes"]:not([hidden], [data-closing]) .dir-reader-head button');
+        if (shut) { e.stopPropagation(); shut.click(); return; }
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
         if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow || soundCard)) return;
         e.stopPropagation();
@@ -4794,7 +4805,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} onBpm={setBpm} onTone={setToneOn} recording={recording} cue={cue} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
-            takes={WRITES && heard && !__ORG_STANDALONE__ ? { piece: heard.piece, onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
+            takes={WRITES && heard && !__ORG_STANDALONE__ ? { piece: heard.piece, onSaved: of => { if (of !== heard.piece) setInkNote(SAVED_THERE); else if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
