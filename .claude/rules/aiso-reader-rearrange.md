@@ -35,9 +35,10 @@ paths:
   a corrected copy with as many pages, where the page they took out because it was blank has music. On any other copy, and where
   the order does not say its copy, the part is shown as posted, a note says so (on Save, Print and "Save all my parts" too, for any part
   of a book), and Rearrange offers the old order again (`fittedOrder`): new pages at the end, gone ones out. No music is ever missing without a word.
-- **Undo changes nothing on a page that is out** (`lastShown`): the step stays in the list, and works again once the page is back. One
+- **Undo changes nothing on a page that is out** (`lastShown`): the step stays in the list, and works again once the page is back. Steps before it
+  that reached the same page wait with it, or they would be undone the wrong way round. One
   that also reached a page in sight ("Clear every page") is taken whole.
-- **A half turn line is used only with the page turned as it was then** (`q` in `hs`), or it lies in other music. Else the part's own line, or the middle.
+- **A half turn line is used only with the page turned as it was then** (`halfSplit.ts`: each way up keeps its own), or it lies in other music. Else the part's own line, or the middle.
 - **What was sent to a page that is out** is told in Changes by its number in the posted part: it has none in their order.
 - **Nothing is saved before Done, nor before this part's own list has come** (`whenKnown` with `ord`), or a list saved over one
   not read yet would put it out. Two devices: the last save wins whole, as for bookmarks.

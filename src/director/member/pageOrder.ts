@@ -89,13 +89,16 @@ export function placeOf(order: Order | null, raw: number, near = 1): number {
   order.rows.forEach((r, i) => { if (r.raw === raw && (!best || Math.abs(i + 1 - near) < Math.abs(best - near))) best = i + 1; });
   return best;
 }
-/** The last of these steps (Undo's) that changed a page which is shown, or -1. One on a page that is taken out would change it unseen: it
- *  waits for the page to come back. `path`: a part's own, or one of its layers'. `parts`: as posted. */
-export const lastShown = (steps: readonly (readonly { path: string; page: number }[])[], order: Order | null, parts: readonly PartSpan[]): number =>
-  (order ? steps.findLastIndex(step => step.some(({ path, page }) => {
-    const on = parts.filter(s => path === s.path || path.startsWith(`${s.path}#`));
-    return !on.length || on.some(s => placeOf(order, s.start + page - 1));
-  })) : steps.length - 1);
+/** The step Undo takes next, or -1: the last one that changed a page which is shown. One on a page that is taken out would change it
+ *  unseen: it waits for the page to come back, and so does every step before it that reached the same page, or the two would be
+ *  undone the wrong way round. `path`: a part's own, or one of its layers'. `parts`: as posted. */
+export function lastShown(steps: readonly (readonly { path: string; page: number }[])[], order: Order | null, parts: readonly PartSpan[]): number {
+  const waits = new Set<string>(), key = (w: { path: string; page: number }) => `${w.path}|${w.page}`;
+  const out = ({ path, page }: { path: string; page: number }) => { const on = parts.filter(s => path === s.path || path.startsWith(`${s.path}#`)); return !!on.length && !on.some(s => placeOf(order, s.start + page - 1)); };
+  let i = steps.length - 1;
+  if (order) for (; i >= 0 && (steps[i].every(out) || steps[i].some(w => waits.has(key(w)))); i--) for (const w of steps[i]) waits.add(key(w));
+  return i;
+}
 /** ...and the open document's page behind a reader's page: for a blank one, the page before it. */
 export function rawOf(order: Order | null, n: number): number {
   if (!order) return n;

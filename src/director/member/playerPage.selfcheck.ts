@@ -1110,7 +1110,7 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   // The marking bar holds the page arrows, Undo and Redo, and Done. Reading, Undo shows once there is something to undo.
   && /<span className="dir-part-reader-nav">\s*<button type="button" onClick=\{\(\) => \{ setSheet\(null\); setTray\(false\); turn\(-1\); \}\}/.test(reader)
   && /<button type="button" onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader) && /<button type="button" onClick=\{redoLast\} disabled=\{!canRedo\} aria-label="Redo"/.test(reader)
-  && /\{!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ const last = undo\.current\.length <= 1; undoLast\(\); if \(last\) panel\.current\?\.focus\(/.test(reader)
+  && /\{!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ undoLast\(\); if \(shownStep\(undo\.current\) < 0\) panel\.current\?\.focus\(/.test(reader)
   && /setDraw\(!draw\);\s*setTool\(t\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with Done in plain sight; while marking the bar holds the page arrows, Undo, Redo and Done, and reading, Undo shows once there is something to undo');
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
@@ -1692,6 +1692,8 @@ check(/if \(same\) return on;\s*other \?\?= u;/.test(reader) && /if \(!dead\) bo
 // The copy is as the player has the pages (#reader-rearrange, arrangedPdf.ts): by the POSTED page, the marks laid on first, and never half done without a word.
 check(/const own = \(path\?: string\) => \{ const p = path && prefs\.get\(path\); return p && !p\.asis \? p : undefined; \};/.test(reader)
   && /const laid = __ORG_STANDALONE__ \? null : layOrder\(postedMarks\.parts, posted\.numPages, path => own\(path\)\?\.ord\);/.test(reader) && /const mine = !__ORG_STANDALONE__ && \(!!laid \|\| seen\.some\(s => s\.crop\)\);/.test(reader)
+  && /\.\.\.\(c\?\.q \? \{ q: c\.q \} : \{\}\) \}\);/.test(reader) && /u\.r === on\.r && u\.q === on\.q/.test(reader) && /splitAt\(at, line\.cut, line\.tall\), quarterAt\(page\)\)/.test(reader) && (reader.match(/, ref\.page, quarterAt\(n\)\) : undefined; \};/g) ?? []).length === 2
+  && /const at = s\.pages\.filter\(n => n <= countOf\(span\)\)/.test(reader) && /\{s\.out\.length > 0 && <span>\{`Not in your page order: page/.test(reader)
   && /const off = !__ORG_STANDALONE__ && postedMarks\.parts\.some\(p => isOff\(p\.path, own\(p\.path\)\?\.ord\)\);/.test(reader) && /const orderOff = posted && onPart && isOff\(/.test(reader)
   && /catch \{ whole = false; \}/.test(reader) && /const short = \[missing && PICTURE_LEFT_OUT, !whole \? PAGES_LEFT_OUT : off && ORDER_LEFT_OUT\]\.filter\(Boolean\)\.join\(' '\);[^]{0,120}if \(short\) setInkNote\(short\);/.test(reader) && /word="Save and Print with my crop and page order" sw=\{!view\.asis\}/.test(reader),
   'Save and Print hand over the pages cropped, straightened and in the player\'s own order, unless the part is set to go as posted; a copy that could not be made so says so and is kept for the next tap only');

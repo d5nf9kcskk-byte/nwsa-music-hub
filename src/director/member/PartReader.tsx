@@ -1541,7 +1541,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const isOff = (path: string, ord: Ord | undefined) => { const s = postedMarks?.parts.find(p => p.path === path); return !!s && !!ord?.length && !orderFor(ord, countOf(s), s.sha256); };
   const orderOff = posted && onPart && isOff(onPart, prefs.get(onPart)?.ord) ? onPart : '';
   const saidOff = useRef(new Set<string>());
-  useEffect(() => { if (orderOff && !saidOff.current.has(orderOff)) { saidOff.current.add(orderOff); setInkNote(ORDER_OFF); } }, [orderOff]);
+  useEffect(() => { if (orderOff && !saidOff.current.has(orderOff)) { saidOff.current.add(orderOff); setInkNote(ORDER_OFF); } else setInkNote(n => (n === ORDER_OFF ? '' : n)); }, [orderOff]);
   // The setup follows the account (#reader-setup, readerSetup.ts), whichever door opened this reader. What another device
   // changed is put on here while no hand is on the page, and never in concert mode.
   const setup = useRef<ReturnType<typeof keepSetup> | null>(null);
@@ -2472,7 +2472,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  rest of a book, newest first in each. A send is one's own by that part's seat. `on`: its pages and where they are now; `out`: those taken out (#reader-rearrange). */
   const sendLines = !changes ? [] : (postedMarks?.parts ?? []).flatMap(span => layerSends(layers.get(span.path) ?? NO_DOCS)
     .map(s => {
-      const at = s.pages.filter(n => n <= span.count).map(n => [n, placeOf(order, span.start + n - 1, page)] as const);
+      const at = s.pages.filter(n => n <= countOf(span)).map(n => [n, placeOf(order, span.start + n - 1, page)] as const);
       return { ...s, span, on: at.filter(([, to]) => to), out: at.flatMap(([n, to]) => (to ? [] : [n])), fresh: s.at > (changes.get(span.path) ?? 0) && s.by !== seatFor(marks, span.path)?.by };
     }))
     .sort((a, b) => Number(b.span.path === onPart) - Number(a.span.path === onPart) || b.at - a.at);
@@ -4605,7 +4605,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const keepOrder = (path: string, span: PartSpan, list: readonly OrderPage[]) => {
     const ord = packOrder(list, countOf(span), span.sha256);
     savePrefs(path, { ord }, () => setInkNote('Your page order was not saved. Open Rearrange and try again.'));
-    setInkNote(n => (n === ORDER_OFF ? '' : n));
+    setInkNote(n => (n.includes(ORDER_LEFT_OUT) ? '' : n));
     setArranging(null);
     setSaid(ord.length ? 'Page order saved' : 'The pages are as posted');
   };
@@ -5047,7 +5047,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </button>}
         {/* Reading: Mark, the one filled button (the way to write is plain), and Undo once there is something to undo (a Pencil
             writes without Mark). */}
-        {!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style={action} onClick={() => { const last = undo.current.length <= 1; undoLast(); if (last) panel.current?.focus({ preventScroll: true }); }} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>}
+        {!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style={action} onClick={() => { undoLast(); if (shownStep(undo.current) < 0) panel.current?.focus({ preventScroll: true }); }} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>}
         {!concert && sendDoor}
         {!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn dir-part-reader-icon" style={action} onClick={() => toggleMark()} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>{draw ? <span>Done</span> : <ToolIcon size={18} aria-hidden />}</button>}
         {/* Reading, the top right is Newzik's (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at
