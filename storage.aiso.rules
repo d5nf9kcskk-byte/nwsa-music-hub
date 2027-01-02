@@ -162,13 +162,14 @@ service firebase.storage {
     }
 
     // AISO only (#aiso-roles; added by scripts/gate-rules.mjs): the
-    // Librarian reads the posted parts. Writing them stays the ingest's.
-    function isLibrarian() {
+    // Librarian and the Executive Director (#executive-view) read the posted
+    // parts. Writing them stays the ingest's.
+    function readsParts() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && firestore.exists(/databases/(default)/documents/directors/$(request.auth.token.email))
         && honouredSignIn()
-        && hasRole('librarian');
+        && (hasRole('librarian') || hasRole('executive'));
     }
 
     // ponytail: Storage paths don't encode ensemble — Firestore doc writes
@@ -434,11 +435,11 @@ service firebase.storage {
     // NOTHING here is public: rental and copyrighted parts never sit on a
     // world-readable path or behind a download token.
     match /members/part-pages/{sha256}/{file} {
-      allow read: if isStaff() || isLibrarian();
+      allow read: if isStaff() || readsParts();
       allow write: if false;
     }
     match /members/parts/{pieceId}/{file} {
-      allow read: if isStaff() || isLibrarian();
+      allow read: if isStaff() || readsParts();
       allow write: if false;
     }
 

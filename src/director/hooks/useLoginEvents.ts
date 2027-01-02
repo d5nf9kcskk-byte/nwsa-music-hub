@@ -3,6 +3,18 @@ import { addDoc, collection, limit, onSnapshot, orderBy, query } from 'firebase/
 import { db } from '../firebase';
 import type { DirectorRole } from './useDirectors';
 import { clipLogText, LOG_NAME_MAX } from '../logText';
+import { noteQueued } from '../writeStatus';
+
+declare const __ORG_PERSONNEL__: boolean;
+
+/** A personnel org's Owner reads this log to trace a problem (#history), so a
+ *  refused entry is said, once a session, and never swallowed as it was. */
+let told = false;
+export function logRefused(e: unknown) {
+  console.error('history: an action was not recorded', (e as { code?: unknown } | null)?.code ?? 'unknown');
+  if (!told) noteQueued('The Hub could not record what you just did in its history. Your work is saved. Tell the office.');
+  told = true;
+}
 
 /**
  * Sign-in log (#login-history): one receipt per staff sign-in, so the Owner
@@ -41,7 +53,7 @@ export function recordLogin(entry: { email: string; name?: string; role: Directo
     ...(entry.name ? { name: clipLogText(entry.name, LOG_NAME_MAX) } : {}),
     role: entry.role,
     at: Date.now(),
-  }).catch(() => { /* audit trail is best-effort */ });
+  }).catch(__ORG_PERSONNEL__ ? logRefused : () => { /* audit trail is best-effort */ });
 }
 
 /** Live recent sign-ins, newest first. Owner-only per firestore.rules —

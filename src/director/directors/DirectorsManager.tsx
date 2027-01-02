@@ -421,8 +421,8 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
 
         {/* Activity log (#activity-log): Owner-only record of notable actions
             (opened Schedule, opened Roster, saved a rehearsal note, …) — not
-            just sign-in. */}
-        <button
+            just sign-in. AISO has the History screen for it (#history). */}
+        {!__ORG_PERSONNEL__ && <button
           className="dir-btn dir-btn-ghost"
           style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 }}
           onClick={() => setShowActivity(s => !s)}
@@ -430,7 +430,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
         >
           <Activity size={15} /> Activity log
           {showActivity ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
+        </button>}
         {showActivity && <ActivityHistory />}
       </div>
 
@@ -680,7 +680,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         )}
         <div className="dir-field">
           <label className="dir-label">Name</label>
-          <LineBox className="dir-input" value={name} placeholder={__ORG_PERSONNEL__ ? 'Filled in the first time they sign in' : 'First captured automatically when they sign in'} onChange={e => setName(e.target.value)} />
+          <LineBox className="dir-input" value={name} placeholder={__ORG_PERSONNEL__ ? ((roles as string[]).includes('executive') ? 'Type their name: this level cannot fill it in' : 'Filled in the first time they sign in') : 'First captured automatically when they sign in'} onChange={e => setName(e.target.value)} />
         </div>
         <div className="dir-field">
           <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
@@ -706,7 +706,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           <div className="dir-checkbox-group">
             {__ORG_PERSONNEL__ ? (
               <>
-                {/* Admin includes both smaller levels: ticking it clears them,
+                {/* Admin includes the smaller levels: ticking it clears them,
                     and an unticked one stays greyed while Admin is ticked. The
                     boxes always show what is stored, so an older entry holding
                     both shows both (and either can still be unticked). */}
@@ -717,11 +717,15 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                   }} />
                   <UserCog size={14} /> Admin
                 </label>
-                {/* The two scoped roles (#aiso-roles): stored as plain strings. */}
+                {/* The scoped roles (#aiso-roles): stored as plain strings. Executive Director is view only, so it is held by
+                    itself (#executive-view): beside a level that changes things it would mean nothing. */}
                 {SCOPED_ROLES.map(r => (
                   <label key={r} className={`dir-checkbox-tag ${(roles as string[]).includes(r) ? 'checked' : ''}`} style={hasDirector && !(roles as string[]).includes(r) ? { opacity: 0.5 } : undefined}>
-                    <input type="checkbox" className="tick" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
-                    {r === 'personnel' ? <Users size={14} /> : <Music size={14} />} {SCOPED_ROLE_LABEL[r]}
+                    <input type="checkbox" className="tick" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => {
+                      toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>);
+                      if (!(roles as string[]).includes(r)) setRoles(cur => cur.filter(x => (x as string) === r || ((x as string) !== 'executive' && r !== 'executive') || !(SCOPED_ROLES as readonly string[]).includes(x)));
+                    }} />
+                    {r === 'personnel' ? <Users size={14} /> : r === 'executive' ? <Eye size={14} /> : <Music size={14} />} {SCOPED_ROLE_LABEL[r]}
                   </label>
                 ))}
               </>
@@ -750,7 +754,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           </div>
           <div className="dir-field-hint">
             {__ORG_PERSONNEL__
-              ? (isOwnerRow ? 'Owner already has full Hub access.' : hasDirector ? 'Admin already includes Personnel and Librarian.' : 'At least one level is required.')
+              ? (isOwnerRow ? 'Owner already has full Hub access.' : hasDirector ? 'Admin already includes the levels beside it.' : 'At least one level is required.')
               : isOwnerRow
               ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
               : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}

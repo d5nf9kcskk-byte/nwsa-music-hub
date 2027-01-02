@@ -39,6 +39,38 @@ export function formBase(
   return { ...event, pieceIds: [...new Set([...(event.pieceIds ?? []), ...viaPieces])] };
 }
 
+/** A piece records the concerts it is on. A rehearsal's program lives on the
+ *  rehearsal alone. */
+const onPieceToo = (type: CalendarEvent['type']) => type === 'Concert' || type === 'Event';
+
+/** What the piece form opens with under "Programmed for": the piece's own
+ *  links and every concert that lists it. Never a rehearsal that lists it: the
+ *  form saves this list onto the piece (#piece-unlink). */
+export const programmedFor = (
+  piece: Pick<RepertoirePiece, 'id' | 'eventIds'>,
+  events: Pick<CalendarEvent, 'id' | 'type' | 'pieceIds'>[],
+): string[] => [...new Set([
+  ...(piece.eventIds ?? []),
+  ...events.filter(e => onPieceToo(e.type) && (e.pieceIds ?? []).includes(piece.id)).map(e => e.id),
+])];
+
+/** The piece side of saving an event (#piece-unlink). Every reader takes the
+ *  union of `event.pieceIds` and `piece.eventIds`, so a piece taken off ANY
+ *  event must lose its own link too, or it comes straight back. Only a concert
+ *  is ever added. */
+export function pieceLinkWrites(
+  data: Pick<CalendarEvent, 'type' | 'pieceIds'>,
+  eventId: string,
+  pieces: Pick<RepertoirePiece, 'id' | 'eventIds'>[],
+): { id: string; eventIds: string[] }[] {
+  const wanted = new Set(data.pieceIds ?? []);
+  return pieces.flatMap(p => {
+    const own = p.eventIds ?? [];
+    if (wanted.has(p.id)) return onPieceToo(data.type) && !own.includes(eventId) ? [{ id: p.id, eventIds: [...own, eventId] }] : [];
+    return own.includes(eventId) ? [{ id: p.id, eventIds: own.filter(id => id !== eventId) }] : [];
+  });
+}
+
 /** Every contract that names this call, Void ones included: a contract is a
  *  record, and its printed list of calls must not lose one. */
 export const contractsNaming = (contracts: Pick<Contract, 'eventIds'>[], eventId: string) =>

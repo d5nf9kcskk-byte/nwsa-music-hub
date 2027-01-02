@@ -197,6 +197,45 @@ async function run(w, h, short = false) {
   await key('Escape');
   check(await ev(`!!document.querySelector('.dir-part-reader') && !document.querySelector('.dir-bm')`), `${at}: Escape after the red minus shuts the panel, never the part`);
 
+  // ── A row swiped shows Delete, and Undo brings it back (#reader-swipe) ──
+  await open();
+  const ROW = `document.querySelector('.rd-bm-rows li.rd-swipe')`, coda = JSON.stringify((await kept())[partOne]);
+  const [l, r, y] = await ev(`(() => { const b = ${ROW}.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; })()`);
+  await touch('touchStart', [[r - 60, y]]); for (let x = r - 60; x > l + 8; x -= 20) { await touch('touchMove', [[x, y]]); await sleep(8); } await touch('touchEnd', []); await sleep(700);
+  const slid = await ev(`${ROW}.scrollLeft`);
+  await shot('swiped');
+  check(slid > 60 && JSON.stringify((await kept())[partOne]) === coda && await ev(`!!document.querySelector('.dir-bm')`), `${at}: a row swiped shows Delete, and nothing is done yet (${slid})`);
+  await tap('Swiped: delete Coda');
+  check(!(await kept())[partOne] && await ev(`document.querySelector('.dir-bm .rd-undo > span')?.innerText === 'Deleted Coda.'`), `${at}: Delete takes it off and says so, with no box`);
+  await shot('deleted');
+  await tapOn(`document.querySelector('.dir-bm .rd-undo button')`, 'Undo');
+  check(JSON.stringify((await kept())[partOne]) === coda && await ev(`!document.querySelector('.dir-bm .rd-undo button')`), `${at}: Undo puts it back, page, name and colour (${JSON.stringify((await kept())[partOne])})`);
+  // Two deletes, the Undo still in sight on a short panel, and each one back, the last first.
+  const sorted = async () => JSON.stringify(Object.entries(await kept()).sort()), had2 = await sorted(), DEL = `${ROW}.querySelector('.rd-swipe-del')`, UNDO = `document.querySelector('.dir-bm .rd-undo button')`;
+  await ev(`document.querySelector('.dir-bm').style.maxHeight = '150px'`);
+  await tapOn(DEL, 'Delete'); await tapOn(DEL, 'Delete');
+  await ev(`document.querySelector('.dir-bm').scrollTop = 0`); await sleep(200);
+  check(!Object.keys(await kept()).length && await ev(`(() => { const b = ${UNDO}, r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`), `${at}: two deleted, and Undo is in sight on a short panel`);
+  await tapOn(UNDO, 'Undo'); await tapOn(UNDO, 'Undo');
+  check(await sorted() === had2, `${at}: Undo twice brings both back (${await sorted()})`);
+  await ev(`document.querySelector('.dir-bm').style.maxHeight = ''`);
+  // Its page has a new bookmark by now: Undo does not lay the old one over it.
+  await tapOn(`${ROW}.querySelector('.rd-bm-go')`, 'a bookmark'); await open();
+  await tapOn(`document.querySelector('.rd-bm-go[aria-current]').parentElement.querySelector('.rd-swipe-del')`, 'Delete');
+  await tap('New bookmark'); await sleep(500); await tap('Save bookmark'); await sleep(500);
+  check(await ev(`!document.querySelector('.rd-bm[data-card]') && !${UNDO}`), `${at}: with a new one on that page, Undo offers nothing to lay over it`);
+  await key('Escape');
+  check(await ev(`!!document.querySelector('.dir-part-reader') && !document.querySelector('.dir-bm')`), `${at}: Escape after Undo shuts the panel, never the part`);
+
+  // The only bookmark, deleted from the front page, which is no part's: the panel stays, with its Undo.
+  await open(); for (let n = Object.values(await kept()).flat().length; n > 1; n--) await tapOn(DEL, 'Delete'); await key('Escape');
+  const only = await sorted(), front = () => ev(`/ page 1 of 1$/.test(document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? '')`);
+  for (let n = 0; n < 40 && !await front(); n++) { await ev(`document.querySelector('.dir-part-reader-arrow[data-to="back"]')?.click()`); await sleep(400); }
+  check(await front() && Object.values(await kept()).flat().length === 1, `${at}: on the front page, with one bookmark`);
+  await open(); await tapOn(DEL, 'Delete');
+  check(!Object.keys(await kept()).length && await ev(`!!${UNDO}`), `${at}: the only bookmark deleted from the front page, and Undo is there`);
+  await shot('front-undo'); await tapOn(UNDO, 'Undo'); check(await sorted() === only, `${at}: and Undo brings it back (${await sorted()})`); await key('Escape');
+
   await raw('Target.disposeBrowserContext', { browserContextId });
 }
 

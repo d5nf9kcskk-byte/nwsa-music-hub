@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, keptTurn, pairOf, reaches, upright, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
+  shapePts, cutLine, cutsPart, sameLine, snapDrawn, markBox, boxOf, inPoly, lassoed, keptTurn, pairOf, reaches, upright, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, MAX_TYPED, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_START, BAR_THROW, BAR_VERSION, barArea, barAt, barEdge, barKeep, barKept, barLand, barPlace, barPlaceOf, barRoom,
@@ -207,6 +207,10 @@ const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k',
     'forward: through the piece, its lone last page, then the next piece\'s first two');
   check(turnLands(4, 8, -1, true, [1, 4]) === 3 && turnLands(3, 8, -1, true, [1, 4]) === 1 && turnLands(6, 8, -1, true, [1, 4]) === 4,
     'back: lands on the earlier piece\'s own spread start');
+  // One page at a time (#reader-single): pieces 1 to 3, 4, and 5 to 8.
+  const go = (n: number, by: 1 | -1) => turnLands(n, 8, by, true, [1, 4, 5], true), walk = (n: number, by: 1 | -1) => { const out = [n]; for (let i = 0; i < 9; i++) { const to = go(out.at(-1)!, by); if (to === out.at(-1)) break; out.push(to); } return out; };
+  check(same(walk(1, 1), [1, 2, 4, 5, 6, 7]) && same(walk(7, -1), [7, 6, 5, 4, 2, 1]), 'one page at a time: every pair, no page shown alone that need not be, and back by the same steps');
+  check(turnLands(3, 8, 1, false, [1, 4], true) === 4 && turnLands(4, 8, -1, false, [1, 4], true) === 3, 'with one page showing it changes nothing');
   const sides = [{ id: 'L', x0: 0, x1: 0.5, y0: 0, y1: 1 }, { id: 'R', x0: 0.5, x1: 1, y0: 0, y1: 1 }];
   check(regionAt(sides, 0.2, 0.5)?.id === 'L' && regionAt(sides, 0.8, 0.9)?.id === 'R' && regionAt(sides, 0.5, 0.5)?.id === 'L' && regionAt(sides, 1, 0.5)?.id === 'R',
     'a point is on the left page or the right one');
@@ -394,7 +398,8 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   const t = makeText('  ritard.   poco\n a poco ', 'r', 40, 50, 9);
   check(t?.tool === 'tx' && t.s === 'ritard. poco a poco' && t.pts.length === 6 && isStroke(t), 'typed text is one line, trimmed, kept as one entry with one point');
   check(makeText('   ', 'k', 1, 1, 1) === null, 'no words, no mark');
-  check(makeText('x'.repeat(200), 'k', 1, 1, 1)?.s?.length === MAX_TEXT, 'a line of text has a length');
+  check(makeText('x'.repeat(200), 'k', 1, 1, 1)?.s?.length === MAX_TYPED, 'a line of text has a length');
+  check(isStroke({ ...t, s: 'y'.repeat(MAX_TEXT) }) && isStroke({ ...t, s: 'two\nlines' }) && isStroke({ ...t, a: 0.05 }), 'longer words and fainter marks than can be made yet are kept and sent (#reader-wider-marks)');
   check(!isStroke({ ...t, s: '' }) && !isStroke({ ...t, s: 5 }) && !isStroke({ ...t, s: 'y'.repeat(MAX_TEXT + 1) }) && !isStroke({ ...t, pts: 'AAAAAAAAAAAA' }),
     'text another build or another account wrote is drawn only when it is a short string at one point');
   check(!!t && hitsStroke(t, 41, 50, 0) && hitsStroke(t, 40 + 18 * 12 * 0.5, 52, 0) && !hitsStroke(t, 30, 50, 0) && !hitsStroke(t, 41, 70, 0), 'the eraser takes text anywhere along its line');
@@ -681,7 +686,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(makeStroke('pen', 'k', [1, 1], 1, undefined, 0.333).a === 0.33 && makeStroke('pen', 'k', [1, 1], 1, undefined, 0).a === MIN_ALPHA && makeStamp('p', 'k', 1, 1, 1, undefined, 0.5).a === 0.5,
     'a picked opacity is kept in hundredths, never below the least');
   check(makeStroke('wo', 'k', [1, 1], 1, undefined, 0.2).a === undefined && keptAlpha('wo', 0.5) === undefined && alphaOf({ tool: 'wo', a: 0.2 }) === 1, 'white-out is always solid');
-  for (const a of [0, 0.05, 1.5, '0.5']) check(!isStroke({ ...makeStroke('pen', 'k', [1, 1], 1), a }), `not an opacity: ${a}`);
+  for (const a of [0, 0.04, 1.5, '0.5']) check(!isStroke({ ...makeStroke('pen', 'k', [1, 1], 1), a }), `not an opacity: ${a}`);
   const seen: number[] = [];
   const ctx = new Proxy({} as Record<string, unknown>, {
     get: (o, k: string) => (k in o ? o[k] : () => { if (k === 'stroke' || k === 'fill' || k === 'fillText') seen.push(o.globalAlpha as number); }),

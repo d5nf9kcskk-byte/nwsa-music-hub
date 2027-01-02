@@ -11,7 +11,7 @@ paths:
 # Crop, page by page (#reader-crop, AISO)
 
 - **The frame stays still and the music moves in it**, as in Newzik: two fingers size and move it, one moves it. The frame
-  keeps the shape of the cut it began with. No handles. The stage has `touch-action: none`, or an iPad takes the fingers away.
+  keeps the shape of the cut it began with. No handles. The grid shows while two fingers are on the music, or a finger on the slider. The stage has `touch-action: none`, or an iPad takes the fingers away.
 - **Nothing is saved before Done.** What was done is kept in the screen, by part and by page, so leaving a page keeps its
   crop and Cancel puts everything back. Done hands over only the pages that were touched. Cancel stays on the page the
   reader was on.
@@ -67,6 +67,8 @@ paths:
   first: once it left Crop with all that was not saved.
 - **A touch beside the menu shuts it on the click, never on `pointerdown`.** An iPad sends the click after the lift, to what is
   there by then: with the menu gone that was Cancel, and every crop was lost. Look in the iPad Simulator.
+- **Another page comes up under the reader's page curl** (`curlPage`, once it is drawn), none with Animation off. The page
+  arrows lie over it.
 - After a change here run `node scripts/reader-crop.browser-check.mjs` (about five minutes, by hand).
 
 Pinned in `layers.selfcheck.ts` and `pagePoints.selfcheck.ts`.

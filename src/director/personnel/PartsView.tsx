@@ -43,7 +43,8 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
   /** Players whose contract for this concert is still a Draft: they do not see their parts yet. */
   draftIds: Set<string>;
   nameOf: (id: string) => string;
-  onSave: (change: PartChange) => Promise<void>;
+  /** Absent: looked at, never changed (#executive-view). */
+  onSave?: (change: PartChange) => Promise<void>;
   /** Each player's record of the parts their device was handed, by roster id. Absent: not readable, say nothing. */
   fetches?: Map<string, unknown>;
   /** A piece to show open from the start: the one on the page in the reader's Assign panel (#office-assign). */
@@ -100,13 +101,13 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
             {v.vanished.map(h => (
               <div key={h.label} className="pm-parts-warn">
                 A change for “{h.label}”, a part this piece no longer has.
-                <button className="pm-add" onClick={() => void onSave({ pieceId: piece.id, label: h.label, ids: null }).catch(refused)}>Remove</button>
+                {onSave && <button className="pm-add" onClick={() => void onSave({ pieceId: piece.id, label: h.label, ids: null }).catch(refused)}>Remove</button>}
               </div>
             ))}
             {v.books.map(h => (
               <div key={h.label} className="pm-parts-warn">
                 A change for the whole “{h.label}” book: {h.personnelIds.length ? h.personnelIds.map(id => displayName(nameOf(id))).join(', ') : 'nobody'}. It applies to each of its chairs without a change of its own.
-                <button className="pm-add" onClick={() => void onSave({ pieceId: piece.id, label: h.label, ids: null }).catch(refused)}>Remove</button>
+                {onSave && <button className="pm-add" onClick={() => void onSave({ pieceId: piece.id, label: h.label, ids: null }).catch(refused)}>Remove</button>}
               </div>
             ))}
             <ol className="chair-rows">
@@ -134,7 +135,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
                         return { id: p.id, name: displayName(p.name), note: [sheetSeat(p), ...(other.length ? [`plays ${other.join(', ')}`] : [])].join(' · '), match: (q: string) => sheetMatches(p, plays, q) };
                       }),
                     ]}
-                    onSave={async ids => {
+                    onSave={onSave && (async ids => {
                       // Under a whole-file change, "Back to the usual" stores the usual players for this chair.
                       const save = onSave(row.book
                         ? { pieceId: piece.id, label: row.chair, ids: ids ?? usual, usualIds: null }
@@ -142,7 +143,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
                       // Online the save answers within PART_SAVE_MS, and a refusal keeps the editor open with the
                       // reason. Offline it is queued: the editor closes, and a late refusal goes to the save tray.
                       if (await whenQueued(save, PART_SAVE_MS + 2500) === 'queued') void save.catch(refused);
-                    }} />
+                    })} />
                 );
               })}
             </ol>

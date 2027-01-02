@@ -40,13 +40,29 @@ const jobs = [
   ] },
 ];
 
-// AISO's two scoped staff roles (#aiso-roles, W3r; Grant, 2026-11-23):
+// AISO's two scoped staff roles that write (#aiso-roles, W3r; Grant, 2026-11-23):
 // Personnel (paid roster, contacts, contracts, pay, roll) and Librarian
 // (repertoire, concert programs, parts; no pay, no contacts). AISO only: the
 // school's rules know neither role, so an entry holding one gets nothing
 // there. Every edit is ADDITIVE (an Owner/Admin keeps exactly what it had)
 // and must land the exact number of times written here, or this script
 // fails rather than ship a half-applied rule.
+//
+// A third one only looks (#executive-view; Grant, 2027-01-01): the Executive
+// Director (stored 'executive') reads the roster, contacts, contracts, pay,
+// roll, a concert's setup and every posted part, and changes nothing. It is in
+// no helper that a write asks (never isPayroll(), isStaff() or isKnownRole()):
+// each read that lets it in says so itself. Roles are read ONCE in each, since
+// a chain of hasRole() calls runs past the 1000-expression budget. The tests
+// are written out here and not added as rules functions: one scope may hold
+// only so many.
+const ROLES = `myDirectorDoc().get('roles', [myDirectorDoc().get('role', 'director')])`;
+const SEES_PAY = `signedIn() && ${ROLES}.hasAny(['owner', 'director', 'personnel', 'executive'])`;
+// An entry that is the Executive Director's and no other level's: a doubled word
+// or one the rules do not know adds nothing. Held together with a level that
+// writes, it has that level's powers.
+const notViewOnly = roles => `${roles}.toSet().intersection(['executive', 'owner', 'director', 'personnel', 'librarian', 'member', 'teacher', 'classroom', 'assistant', 'chaperone'].toSet()) != ['executive'].toSet()`;
+const NOT_VIEW_ONLY = notViewOnly(ROLES);
 const STAFF_FN = `    function isStaff() {
       return hasRole('owner') || hasRole('director');
     }
@@ -101,49 +117,89 @@ const firestoreRoles = [
         || (isLibrarianRole()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pieceIds', 'updatedAt', 'updatedBy']))
         || (isAssistantRole()`, 1],
-  // 4. both roles leave a sign-in receipt (role claim still checked against the entry).
-  //    First in the list: nine hasRole() chains in a row exceed the rules' per-request
+  // 4. the three roles leave a sign-in receipt (role claim still checked against the entry).
+  //    One read of the roles: nine hasRole() chains in a row exceed the rules' per-request
   //    expression budget and the create is refused.
   ['allow create: if (isKnownRole() || isChaperoneRole())',
-   'allow create: if (isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole())', 1],
+   `allow create: if signedIn() && ${ROLES}.hasAny(['owner', 'director', 'personnel', 'librarian', 'executive', 'teacher', 'classroom', 'assistant', 'chaperone'])`, 1],
+  // 4b. (#history) Every staff level's own line in the action log, whatever it is called: the claim is checked against
+  //     the entry by roleClaimValid(), one read. The school's list of five refused Personnel and the Librarian without a
+  //     word, so nothing they opened was ever recorded. `ref` is the record the line is about.
+  [`      allow create: if ((request.resource.data.role == 'member' && isMember())
+          || (request.resource.data.role in ['owner', 'director', 'teacher', 'classroom', 'assistant']
+              && hasRole(request.resource.data.role)))
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at'])
+`, `      // AISO (#history; changed by scripts/gate-rules.mjs): any level the entry holds, and the record it is about.
+      // A view-only level says only what it can do: opened, printed, saved a file, copied, shared, wrote a mail, signed out.
+      allow create: if signedIn() && (${NOT_VIEW_ONLY} || request.resource.data.action.matches('[a-z]+[.]open|print|export|copy|share|mail|sign-out'))
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at', 'ref'])
+        && (!('ref' in request.resource.data) || (request.resource.data.ref is string && request.resource.data.ref.size() <= 300))
+`, 1],
+  // 4c. (#history) The history itself, and the note a save carries to say whose it is (src/director/historyStamp.ts).
+  [`    // ── Concert check-in / check-out (#concert-checkin) ─
+`, `    // AISO only (#history; added by scripts/gate-rules.mjs): who did what, when, and what it said before. Written by
+    // functions/src/history.ts alone. The Owner reads it, and nobody, the Owner included, changes or removes a row.
+    match /history/{id} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+    // The note saved in the same commit as a change. An account signs as itself and as nobody else, at the
+    // server's own time, and once. A view-only level saves nothing, so it has nothing to sign.
+    match /historyWho/{id} {
+      allow read, update, delete: if false;
+      allow create: if signedIn() && ${NOT_VIEW_ONLY}
+        && request.resource.data.keys().hasAll(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
+        && request.resource.data.keys().hasOnly(['email', 'uid', 'at', 'tapped', 'paths', 'gone'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.tapped is int
+        && request.resource.data.paths is list && request.resource.data.paths.size() > 0
+        && request.resource.data.paths.size() <= 1000
+        && request.resource.data.gone is list && request.resource.data.gone.size() <= 1000;
+    }
+
+    // ── Concert check-in / check-out (#concert-checkin) ─
+`, 1],
   // 6. the writes the school takes with no sign-in (#members-gate). AISO's
   //    public pages sit behind MembersGate, so everyone who can reach these
   //    forms is signed in: the office's contact form ("Website form") and a
   //    response to an open form need an honoured sign-in here too, and
   //    calendarViews (no feeds are built for AISO) is staff only. The
   //    student-anchored creates (sign-up time slots, absence reports, copy
-  //    requests, video submissions, online tests) need a sign-in too.
+  //    requests, video submissions, online tests) need a sign-in too. The
+  //    Executive Director sends none of them (#executive-view).
   [`    match /parentMessages/{doc} {`, `    match /parentMessages/{doc} {
       // AISO (#members-gate): signedIn() added by scripts/gate-rules.mjs.`, 1],
   [`      allow create: if request.resource.data.keys().hasOnly(
             ['parentName', 'email',`,
-   `      allow create: if signedIn() && request.resource.data.keys().hasOnly(
+   `      allow create: if signedIn() && ${NOT_VIEW_ONLY} && request.resource.data.keys().hasOnly(
             ['parentName', 'email',`, 1],
   [`      allow create: if request.resource.data.keys().hasOnly([
             'formId', 'studentId',`,
-   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+   `      allow create: if signedIn() && ${NOT_VIEW_ONLY} && request.resource.data.keys().hasOnly([
             'formId', 'studentId',`, 1],
   [`      allow create, update: if request.resource.data.keys().hasOnly(
             ['ensembleIds', 'school', 'types', 'attendance', 'label', 'updatedAt'])`,
    `      allow create, update: if isStaff() && request.resource.data.keys().hasOnly(
             ['ensembleIds', 'school', 'types', 'attendance', 'label', 'updatedAt'])`, 1],
   [`      allow create: if !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))`,
-   `      allow create: if signedIn() && !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))`, 1],
+   `      allow create: if signedIn() && ${NOT_VIEW_ONLY} && !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))`, 1],
   [`      allow create: if request.resource.data.keys().hasOnly([
             'studentId', 'studentName', 'date', 'reason',`,
-   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+   `      allow create: if signedIn() && ${NOT_VIEW_ONLY} && request.resource.data.keys().hasOnly([
             'studentId', 'studentName', 'date', 'reason',`, 1],
   [`      allow create: if request.resource.data.keys().hasOnly([
             'studentId', 'studentName', 'ensembleId', 'pieceId',`,
-   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+   `      allow create: if signedIn() && ${NOT_VIEW_ONLY} && request.resource.data.keys().hasOnly([
             'studentId', 'studentName', 'ensembleId', 'pieceId',`, 1],
   [`      allow create: if request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'status',`,
-   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+   `      allow create: if signedIn() && ${NOT_VIEW_ONLY} && request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'status',`, 1],
   [`      allow create: if request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'answersJson',`,
-   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+   `      allow create: if signedIn() && ${NOT_VIEW_ONLY} && request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'answersJson',`, 1],
   // 7. (#roster-ended; owner's call, Dec 2026) An archived player is out the
   //    moment staff archive them: a player whose roster row is Inactive, or
@@ -191,6 +247,14 @@ const firestoreRoles = [
     // AISO only (#messages; added by scripts/gate-rules.mjs): the day's ONE
     // mail count, memberMailCaps/<UTC day> (functions/src/memberMail.ts).
     match /memberMailCaps/{day}  { allow read: if isStaff(); allow write: if false; }
+`, 1],
+  // 9a. the Executive Director changes nothing, their own entry included
+  //     (#executive-view): no name, and none of the school's self-service lists.
+  [`            && !isMemberEntry(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys()
+`, `            && !isMemberEntry(resource.data)
+            && ${notViewOnly("resource.data.get('roles', [resource.data.get('role', '')])")}
+            && request.resource.data.diff(resource.data).affectedKeys()
 `, 1],
   // 9b. a player's sign-in that is IN USE is the Owner's alone to remove
   //     (Grant, 2026-12-14, after the reader's security review). The server
@@ -379,7 +443,7 @@ const firestoreRoles = [
     // only that account's own reader ever reads back.
     match /readerSetup/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
-      allow create, update: if readerOpen() && signedIn() && request.auth.uid == uid
+      allow create, update: if readerOpen() && signedIn() && ${NOT_VIEW_ONLY} && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['v'])
         && request.resource.data.v is string && request.resource.data.v.size() <= 60000;
       allow list, delete: if false;
@@ -539,6 +603,13 @@ function aisoRoles(s) {
     if (got !== 1) throw new Error(`gate-rules (#office-assign): expected 1 of ${JSON.stringify(from.slice(0, 60))}, found ${got}`);
     s = s.split(from).join(to);
   }
+  // 5c. (#executive-view) The Executive Director reads the paid roster and pay. The contract templates stay the pay
+  //     tier's: they are the office's drafts, on no screen this role has. Every write above still asks isPayroll().
+  for (const coll of ['personnel/{doc}', 'personnelContacts/{doc}', 'contracts/{doc}', 'serviceAttendance/{doc}', 'payments/{doc}', 'paymentLog/{logId}']) {
+    const at = s.indexOf(`    match /${coll} {`), read = '      allow read: if isPayroll();', line = s.indexOf(read, at);
+    if (at < 0 || line < 0 || s.slice(at + 5, line).includes('\n    match /')) throw new Error(`gate-rules (#executive-view): no pay-tier read in ${coll}`);
+    s = s.slice(0, line) + `      allow read: if ${SEES_PAY};` + s.slice(line + read.length);
+  }
   return s;
 }
 const OFFICE_ASSIGN = [
@@ -546,7 +617,7 @@ const OFFICE_ASSIGN = [
   // role helpers, each with its own sign-in checks, and a player's read ran past the 1000-expression budget.
   [`    match /concertPersonnel/{eventId} {
       allow read: if isPayroll();`, `    match /concertPersonnel/{eventId} {
-      allow read: if concertDesk();`],
+      allow read: if signedIn() && deskRoles().hasAny(['owner', 'director', 'personnel', 'librarian', 'executive']);`],
   [`      allow create, update: if isPayroll() ? (exists(/databases/$(database)/documents/events/$(eventId))`,
    `      allow create, update: if concertDesk() ? (deskRoles().hasAny(['owner', 'director', 'personnel']) ? (exists(/databases/$(database)/documents/events/$(eventId))`],
   [`            || (request.resource.data.copiedFrom is string && request.resource.data.copiedFrom.size() <= 128))) : false;`,
@@ -555,7 +626,7 @@ const OFFICE_ASSIGN = [
    `      // AISO only (#office-assign; added by scripts/gate-rules.mjs): a Librarian changes who plays a part on this
       // concert (savePartHolder's transaction), and nothing else here: on a new doc only partHolders and the stamps,
       // on an existing one only those keys may change. A player's session is no Librarian, so it ends false.
-      // The Owner, an Admin, Personnel or a Librarian, signed in: who may read a concert's setup.
+      // The Owner, an Admin, Personnel or a Librarian, signed in: who may read a concert's setup and change some of it.
       function concertDesk() {
         return signedIn() && deskRoles().hasAny(['owner', 'director', 'personnel', 'librarian']);
       }
@@ -588,24 +659,25 @@ const STORAGE_FN = `    function isStaff() {
 const storageRoles = [
   [STORAGE_FN, STORAGE_FN + `
     // AISO only (#aiso-roles; added by scripts/gate-rules.mjs): the
-    // Librarian reads the posted parts. Writing them stays the ingest's.
-    function isLibrarian() {
+    // Librarian and the Executive Director (#executive-view) read the posted
+    // parts. Writing them stays the ingest's.
+    function readsParts() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && firestore.exists(/databases/(default)/documents/directors/$(request.auth.token.email))
         && honouredSignIn()
-        && hasRole('librarian');
+        && (hasRole('librarian') || hasRole('executive'));
     }
 `, 1],
   // (#reader-phone-memory) The office reads a posted part's page pictures as it reads the part: without them its
   // reader drew a long score with pdf.js and closed iPhone Safari. Players still get theirs only from memberPart.
   [`    match /members/parts/{pieceId}/{file} {
       allow read: if isStaff();`, `    match /members/part-pages/{sha256}/{file} {
-      allow read: if isStaff() || isLibrarian();
+      allow read: if isStaff() || readsParts();
       allow write: if false;
     }
     match /members/parts/{pieceId}/{file} {
-      allow read: if isStaff() || isLibrarian();`, 1],
+      allow read: if isStaff() || readsParts();`, 1],
   // (#roster-ended) The members-only files stop for an archived player too:
   // the roster row is the second (and last) document a Storage rule may read.
   [`        && honouredSignIn()

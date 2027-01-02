@@ -76,8 +76,9 @@ A card with two tabs and a settings page.
   outside the card shuts it, and on the page does nothing else.
 - **Settings**: the standard pitch, typed from 300 to 600 Hz with 415, 432,
   440 and 442 as buttons (one saved A for the whole reader, `A4_KEY`);
-  transposition; in tune within 2, 5 or 10 cents (5 to start); the pipe's
-  tone, one of four waves.
+  transposition, by key and instrument (`member/tunerKeys.ts`; every step from
+  an octave down to an octave up stays in the list); in tune within 2, 5 or 10
+  cents (5 to start); the pipe's tone, one of four waves.
 
 The pitch is found on the device from the microphone (autocorrelation, through a
 Fourier transform so that it does not hold up the pen, in `member/practice.ts`,
@@ -371,8 +372,8 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
 `.claude/rules/aiso-reader-youtube.md`.
 
 - **The window** (`ReaderYouTube.tsx`, `youtubePlayer.ts`): up to 400 points
-  wide, in a corner, with a strip above it that holds the grip, Larger and
-  Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
+  wide, in a corner, with a strip above it that holds the grip, YouTube's
+  mark, Larger and Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
   Pushed off a side it pauses and leaves a tab that brings it back. Larger, it
   spans the top of the page and a handle sets its height; the reader is told
   how much room it takes (`onRoom`). It begins at the lower right, on a phone at
@@ -413,6 +414,17 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
   allow it, removed or private, offline, did not load. YouTube gives a removed
   video the same number as a refused one, so those words cover both. Every one
   but "offline" links to YouTube.
+- **To YouTube and back** (#tube-link, 2027-01-01). The strip has YouTube's
+  mark: a real link to the same video at the same second, which pauses the
+  window. It must stay a link. YouTube's own "Watch on YouTube" opens a window
+  by script, and in a Home Screen app iPadOS hands the address to the YouTube
+  app and leaves that window blank over the reader (WebKit bug 199029, open
+  since 2019). The X at its top left closes it, and the reader is under it as
+  it was. Shown on an iPad Simulator with Maps in YouTube's place: a link came
+  back clean, `window.open` came back blank from the page and from a frame,
+  with `noopener` and with a sandbox too. The Hub cannot close YouTube's window:
+  only who opened it has hold of it, and YouTube's own buttons stay on the
+  video.
 - **Only an iPad can show** whether its sound mixes with the metronome, and how
   a page-turn pedal does after a touch on the video.
 

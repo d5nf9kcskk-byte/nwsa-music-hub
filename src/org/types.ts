@@ -301,6 +301,8 @@ export interface OrgConfig {
     campusMap: boolean;
     /** ScheduleView's "seed 2026-27 NWSA/MDCPS calendar" buttons — NWSA-only. */
     calendarSeed: boolean;
+    /** The reader's grand piano is a recording (#reader-piano-grand): the org ships `public/piano/` and asks for it. */
+    recordedPiano?: boolean;
     /** Public parent→admin contact form + director Messages inbox. */
     contactForm: boolean;
     /**

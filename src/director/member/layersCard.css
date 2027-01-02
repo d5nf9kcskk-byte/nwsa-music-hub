@@ -35,10 +35,15 @@
 .dir-layers .dir-layers-red { color: var(--red); }
 .dir-layers li > .dir-layers-name { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: inherit; text-align: left; }
 .dir-layers-name > span { min-width: 0; overflow-wrap: break-word; }
+/* A row that can be swiped (#reader-swipe): its name, gear and eye fill it, and Delete waits past them. */
+.dir-layers li.rd-swipe { padding-right: 0; scroll-padding-left: 8px; } /* or the snap rests 8px along, with a red edge showing */
+.dir-layers li.rd-swipe > .dir-layers-name { flex: 0 0 calc(100% - 96px); }
+.dir-layers li.rd-swipe > button:nth-of-type(3) { margin-right: 8px; }
+.dir-layers li > textarea.dir-layers-rename { flex: 1; width: auto; min-width: 0; margin: 4px 6px; }
 /* Hidden: the name goes gray, and the eye has its line through it. */
 .dir-layers li[data-hidden] > .dir-layers-name { color: var(--dir-text-muted); }
 .dir-layers li[data-on] { background: var(--blue); color: var(--blue-ink); }
-.dir-layers li[data-on] > :is(button, .dir-layers-name) { color: inherit; }
+.dir-layers li[data-on] > :is(button:not(.rd-swipe-del), .dir-layers-name) { color: inherit; }
 /* A shared layer's shape has its colour inline, which the blue would swallow. */
 .dir-layers li[data-on] > .dir-layers-name > svg { color: inherit !important; }
 .dir-layers li[data-on][data-hidden] .dir-layers-name > span { opacity: 0.75; font-style: italic; }

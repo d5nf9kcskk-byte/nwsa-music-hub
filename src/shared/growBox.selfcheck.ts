@@ -19,7 +19,8 @@
  *   4. the drag corner: `textarea { resize: vertical }` in base.css, and no
  *      stylesheet hides it, turns it sideways, or sizes a box by its content;
  *      on an iPhone or iPad, which draw none, a drawn corner a finger drags;
- *   5. Android: the viewport keeps `interactive-widget=resizes-content`.
+ *   5. Android: the viewport keeps `interactive-widget=resizes-content`
+ *      (keyboardViewport.ts takes it back on iOS).
  */
 import { pressSubmit } from './pressSubmit.ts';
 import { readFileSync, readdirSync, statSync } from 'node:fs';

@@ -26,6 +26,7 @@
       "node --experimental-strip-types \"$RESOURCE_DIR/src/memberContractAccept.selfcheck.ts\"",
       "node --experimental-strip-types \"$RESOURCE_DIR/src/contractNames.selfcheck.ts\"",
       "npx tsx --import ./scripts/vite-defines-shim.mjs functions/src/memberFeed.selfcheck.ts",
+      "npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/history.selfcheck.ts",
       "node \"$RESOURCE_DIR/build-org.mjs\" aiso"
     ]
   },

@@ -67,7 +67,9 @@ const emOf = (g: unknown, size: number): number =>
 /** Words on a stamp are this share of its size. */
 const WORDS = 0.8;
 /** Typed text: one line, this long at most. */
-export const MAX_TEXT = 80;
+export const MAX_TYPED = 80;
+/** What a mark may hold, here and in the function that sends a copy (#reader-wider-marks): more than can be made yet, so that it is live before the reader makes it. */
+export const MAX_TEXT = 1000, LEAST_ALPHA = 0.05;
 export interface Stroke {
   tool: Tool;
   color: Color;
@@ -403,7 +405,7 @@ export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: numbe
 
 /** A line of typed text, ready to store; null when there is nothing to keep. */
 export const makeText = (text: string, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke | null => {
-  const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+  const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TYPED);
   return s ? withAlpha({ tool: 'tx', s, color: keptColor('tx', color), w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
 };
 
@@ -435,7 +437,7 @@ export function isStroke(v: unknown): v is Stroke {
     && isColor(s.color)
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
     && (s.r === undefined || (typeof s.r === 'number' && Number.isFinite(s.r)))
-    && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
+    && (s.a === undefined || (typeof s.a === 'number' && s.a >= LEAST_ALPHA && s.a <= 1))
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
@@ -994,12 +996,15 @@ export function pageRef(spans: readonly PartSpan[], n: number): PageRef | null {
 export const spreadPages = (n: number, pages: number, two: boolean, starts: readonly number[] = []): number[] => (two && n < pages && !starts.includes(n + 1) ? [n, n + 1] : [n]);
 /** Where a turn `by` lands from page `n`: a page, or with two showing two pages. Never before page 1; forward from the last spread stays.
  *  `starts` are the pages pieces begin on: a spread never crosses one (the last page of a piece shows alone), and a turn back lands on the
- *  piece's own spread start (pairs count from the piece's first page). */
-export const turnLands = (n: number, pages: number, by: 1 | -1, two: boolean, starts: readonly number[] = []): number => {
-  if (by > 0) { const to = (spreadPages(n, pages, two, starts).at(-1) ?? n) + 1; return to <= pages ? to : n; }
+ *  piece's own spread start (pairs count from the piece's first page). `single`: one page a turn, back by the same steps as forward. */
+export const turnLands = (n: number, pages: number, by: 1 | -1, two: boolean, starts: readonly number[] = [], single = false): number => {
+  const last = spreadPages(n, pages, two, starts).at(-1) ?? n;
+  // One of the two at a time: the right page becomes the left one, until the piece's last page shows at the right.
+  if (by > 0) return last >= pages ? n : single && !starts.includes(last + 1) ? n + 1 : last + 1;
   if (n <= 1) return 1;
-  if (!two) return n - 1;
+  if (!two || (single && !starts.includes(n))) return n - 1;
   const p = n - 1, s = starts.reduce((c, x) => (x <= p && x > c ? x : c), 1);
+  if (single) return Math.max(s, p - 1);
   return s + Math.floor((p - s) / 2) * 2;
 };
 /** A share of the page canvas: columns `x0`..`x1` (all of it when absent) and rows `y0`..`y1`, as 0..1 of its width and height. */

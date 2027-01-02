@@ -4,6 +4,8 @@ paths:
   - "src/director/member/ownLayers.selfcheck.ts"
   - "src/director/member/LayersCard.tsx"
   - "src/director/member/layersCard.css"
+  - "src/director/member/SwipeDelete.tsx"
+  - "src/director/member/typingUndo.ts"
   - "src/director/member/layers.ts"
   - "src/director/member/markStore.ts"
   - "scripts/reader-layers.browser-check.mjs"
@@ -39,6 +41,11 @@ for the player's own marks. The shared Section and Orchestra layers are `aiso-pl
   browser's own Print included (`onSheet`: painted again in full colour as the print begins, one row of pixels taller, for Chrome prints a hole where a canvas is cleared at its own size). Only `paintInk` names the bright layer to `drawMarks`. Run
   `node scripts/reader-layers.browser-check.mjs` after a change to the card or the gray.
 - **`MAX_OWN` (8) limits adding, never showing.** One too many from a second device is still drawn.
+- **No browser box in the card** (#reader-swipe): a new layer's name has a page of its own, Edit renames in the row, and
+  a delete is done at once with Undo (it only sets `x`). The pen goes back to a layer put back only once the list in hand
+  says it is there: moved sooner, the reader takes it for one deleted on another device and moves the pen off it again.
+  Undo leaves a hidden layer hidden (`putBackOwn(…, true)`); Edit's Put back shows it. A name box keeps its own
+  Cmd/Ctrl+Z (`typingUndo.ts`), or the reader takes a pen stroke off the page for it.
 - **The card saves nothing itself** and its motion is in `layersCard.css`, with none for reduced motion.
 
 Pinned in `ownLayers.selfcheck.ts`; the data is proved in `scripts/layers.emulator-check.mjs` and

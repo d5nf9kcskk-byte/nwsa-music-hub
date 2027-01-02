@@ -139,7 +139,9 @@
 /* The staff Player view: while a part is open, the view's own bar leaves the
    tab order. The reader covers it, and the page under the reader is inert. */
 :root:has(.dir-part-reader) .dir-musician-bar { visibility: hidden; }
-.dir-musician-bar > .dir-musician-exit { min-height: 44px; font-family: inherit; color: #0f172a; }
+/* Ground and words together: this bar is dark in both themes, and the stock
+   button's --dir-surface goes dark with the theme under dark words. */
+.dir-musician-bar > .dir-tool-btn.dir-musician-exit { min-height: 44px; font-family: inherit; background: #fff; color: #0f172a; }
 
 /* ── Sections: a panel with an edge, a heading that names it ──
    Grant, 2026-12-19: "not enough visible division between areas... what is
@@ -1514,7 +1516,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-foot > .dir-part-reader-cat { min-height: 44px; gap: 0; padding: 2px 8px; }
 /* A phone on its side has its camera at one end (#reader-notch): the bars and the notes keep their words and buttons clear of
    it, in their own colour, and the arrows too. The page runs on under it. An edge, since the bars set their own padding. */
-.dir-part-reader-over > .dir-part-reader-note, .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-note, .dir-part-reader-hint, .dir-part-reader-tip, .dir-part-reader-where, .dir-part-reader-scrub, .dir-part-reader-foot) { border-left: var(--rd-l) solid transparent; border-right: var(--rd-r) solid transparent; }
+.dir-part-reader-over > .dir-part-reader-note, .dir-part-reader-leaving > *, .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-note, .dir-part-reader-hint, .dir-part-reader-tip, .dir-part-reader-where, .dir-part-reader-scrub, .dir-part-reader-foot) { border-left: var(--rd-l) solid transparent; border-right: var(--rd-r) solid transparent; }
 .dir-part-reader-arrow { margin-left: var(--rd-l); margin-right: var(--rd-r); }
 /* With the score at the left, that is what lies by the camera there, and the part begins in the middle. */
 @media (orientation: landscape) {

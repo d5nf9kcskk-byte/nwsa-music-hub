@@ -19,13 +19,13 @@ import { GroupPicker } from '../components/GroupPicker';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { createPortal } from 'react-dom';
-import { callsUsingPiece } from '../schedule/formGuards';
+import { callsUsingPiece, programmedFor } from '../schedule/formGuards';
 import { partFileName, sha256Hex } from '../member/partStore';
 import { staffOwnerId, wholePart, type ReaderMarks } from '../member/markings';
 import { useCurrentDirector } from '../currentDirector';
 import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
-import { assignsParts, writesOrchestraLayer } from '../scopedRoles';
+import { assignsParts, looksOnly, writesOrchestraLayer } from '../scopedRoles';
 import { useSetAndScore } from './postedPartsReader';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -60,6 +60,9 @@ const pieceOnConcert = (p: RepertoirePiece, c: CalendarEvent) =>
   (p.eventIds ?? []).includes(c.id) || (c.pieceIds ?? []).includes(p.id);
 
 export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Props) {
+  // The Executive Director looks and changes nothing (#executive-view): no pencil, no Add, no Edit. A constant on the school's build.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const views = __ORG_PERSONNEL__ ? looksOnly(useCurrentDirector()) : false;
   const { pieces, addPiece, updatePiece, deletePiece } = useRepertoire();
   const { ensembles } = useEnsembles();
   const { events, updateEvent } = useEvents();
@@ -172,7 +175,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
       <PieceView
         piece={live}
         concerts={events.filter(e => (e.pieceIds ?? []).includes(live.id))}
-        onEdit={() => { setViewing(null); setEditing(live); }}
+        onEdit={views ? undefined : () => { setViewing(null); setEditing(live); }}
         onBack={() => setViewing(null)}
       />
     );
@@ -198,9 +201,9 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
       ) : __ORG_PERSONNEL__ && p.tacet ? (
         <span className="dir-rep-parts" title="The orchestra does not play it: off players' lists, a TACET page in their part books.">Tacet</span>
       ) : null}
-      <button className="dir-icon-btn" onClick={e => { e.stopPropagation(); setEditing(p); }} aria-label="Edit">
+      {__ORG_PERSONNEL__ && views ? null : <button className="dir-icon-btn" onClick={e => { e.stopPropagation(); setEditing(p); }} aria-label="Edit">
         <Pencil size={16} />
-      </button>
+      </button>}
     </div>
   );
 
@@ -219,7 +222,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           of its own inner box. .dir-page-body is the tab equivalent. */}
       <div className={asTab ? 'dir-page-body' : 'dir-drawer-body'}>
         {shown.length === 0 ? (
-          <div className="dir-empty-inline">No repertoire yet. Add a piece below.</div>
+          <div className="dir-empty-inline">{__ORG_PERSONNEL__ && views ? 'No repertoire yet.' : 'No repertoire yet. Add a piece below.'}</div>
         ) : (
           groups.map(g => {
             // A concert heading opens that concert, so "the order is wrong
@@ -255,11 +258,11 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           })
         )}
       </div>
-      <div className="dir-drawer-footer">
+      {__ORG_PERSONNEL__ && views ? null : <div className="dir-drawer-footer">
         <button className="dir-btn dir-btn-primary" onClick={() => setEditing('new')}>
           <Plus size={16} style={{ verticalAlign: '-3px' }} /> Add Piece
         </button>
-      </div>
+      </div>}
     </>
   );
 
@@ -342,13 +345,9 @@ function RepertoireForm({
   const [partKeys, setPartKeys] = useState<number[]>(() => (piece?.partsLinks ?? []).map((_, i) => i + 1000));
   const rowSeq = useRef(2000);
   const [notes, setNotes] = useState(piece?.notes ?? '');
-  const [eventIds, setEventIds] = useState<string[]>(() => {
-    // Union of the piece's own eventIds and any concert that already lists this
-    // piece (linked from the concert view), so both show as checked.
-    const own = piece?.eventIds ?? [];
-    const viaEvents = piece ? events.filter(e => (e.pieceIds ?? []).includes(piece.id)).map(e => e.id) : [];
-    return [...new Set([...own, ...viaEvents])];
-  });
+  // Union of the piece's own eventIds and any concert that already lists this
+  // piece (linked from the concert view), so both show as checked.
+  const [eventIds, setEventIds] = useState<string[]>(() => (piece ? programmedFor(piece, events) : []));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -1034,9 +1033,11 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
   const [err, setErr] = useState('');
   // `marks`: staff write on a part too, and their marks are their own, kept
   // under their own account (#reader-markings), never a player's.
-  const [reading, setReading] = useState<{ bytes: Uint8Array; label: string; opener: HTMLElement; marks?: ReaderMarks; title?: string } | null>(null);
+  const [reading, setReading] = useState<{ bytes: Uint8Array; label: string; opener: HTMLElement; path: string; marks?: ReaderMarks; title?: string } | null>(null);
   // An Owner, Admin or Librarian also writes the part's Orchestra layer (#reader-layers), which every player with that part sees once it is sent.
   const me = useCurrentDirector();
+  // The Executive Director reads and writes nothing, so the reader opens view only, as a player's study score does (#executive-view).
+  const views = looksOnly(me);
   // The Setlist and Score buttons (#same-reader), personnel builds only: the school's build folds this away.
   // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
   const setAndScore = __ORG_PERSONNEL__ ? useSetAndScore() : undefined;
@@ -1050,7 +1051,7 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const uid = auth?.currentUser?.uid;
       const layer = uid && writesOrchestraLayer(me) ? { kind: 'o' as const, by: staffOwnerId(uid), name: me?.name && !me.name.includes('@') ? me.name : '' } : undefined; // never an email: every player reads this name
-      setReading({ bytes, label, opener, marks: uid ? { ownerId: staffOwnerId(uid), parts: wholePart(path, await sha256Hex(bytes)), layer } : undefined });
+      setReading({ bytes, label, opener, path, marks: uid && !views ? { ownerId: staffOwnerId(uid), parts: wholePart(path, await sha256Hex(bytes)), layer } : undefined });
     } catch {
       setErr('Could not open that part. Check your connection and try again.');
     }
@@ -1073,10 +1074,10 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       {reading && PartReader ? createPortal(
         <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as React.CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader bytes={reading.bytes} title={__ORG_PERSONNEL__ && reading.title ? `${reading.title}: ${reading.label}` : `${title}: ${reading.label}`} fileName={__ORG_PERSONNEL__ && reading.title ? partFileName(reading.title, reading.label) : partFileName(title, reading.label)} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)}
-              {...(__ORG_PERSONNEL__ && setAndScore && reading.marks ? {
+            <PartReader bytes={reading.bytes} title={__ORG_PERSONNEL__ && reading.title ? `${reading.title}: ${reading.label}` : `${title}: ${reading.label}`} fileName={__ORG_PERSONNEL__ && reading.title ? partFileName(reading.title, reading.label) : partFileName(title, reading.label)} opener={reading.opener} marks={reading.marks} viewOnly={views} onClose={() => setReading(null)}
+              {...(__ORG_PERSONNEL__ && setAndScore && (reading.marks || views) ? {
                 scoreFor: setAndScore.scoreFor,
-                setlist: setAndScore.setlistFor(reading.marks.parts[0]?.path ?? '', reading.label, (path, label, pieceTitle) => {
+                setlist: setAndScore.setlistFor(reading.path, reading.label, (path, label, pieceTitle) => {
                   // A fresh reader for the other piece (it is keyed by nothing here): close, then open.
                   const at = reading.opener;
                   setReading(null);
@@ -1104,7 +1105,8 @@ function proofWords(proof: string): string {
 function PieceView({ piece, concerts, onEdit, onBack }: {
   piece: RepertoirePiece;
   concerts: CalendarEvent[];
-  onEdit: () => void;
+  /** Absent for someone who only looks (#executive-view). */
+  onEdit?: () => void;
   onBack: () => void;
 }) {
   const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
@@ -1116,9 +1118,9 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{piece.title}</span>
           <ShareButton className="dir-link-btn" url={publicLink(`/piece/${piece.id}`)} title={piece.title} />
-          <button className="dir-link-btn" onClick={onEdit} type="button">
+          {onEdit && <button className="dir-link-btn" onClick={onEdit} type="button">
             <Pencil size={14} style={{ verticalAlign: '-2px', marginRight: 4 }} />Edit
-          </button>
+          </button>}
           <button className="dir-drawer-close" onClick={onBack} aria-label="Close">×</button>
         </div>
         <div className="dir-drawer-body">

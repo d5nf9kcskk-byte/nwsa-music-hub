@@ -29,7 +29,7 @@ export const NEW_NAME = 'Layer';
 export const MAX_OWN = 8;
 /** The most a part ever holds, deleted ones too. The functions clear no more than this, so no more are made. */
 export const MAX_EVER = 200;
-const MAX_NAME = 40;
+export const MAX_NAME = 40;
 const OWN_ID = /^[a-z0-9]{8}$/;
 
 export interface OwnLayer {
@@ -90,8 +90,8 @@ export function moveOwn(all: readonly OwnLayer[], id: string, by: -1 | 1): OwnPa
 export const hideOwn = (id: string, hidden: boolean): OwnPatch => ({ [id]: { h: hidden } });
 /** Patch: delete a layer. Null for the first, which stays. */
 export const dropOwn = (id: string, now = Date.now()): OwnPatch | null => (id === FIRST ? null : { [id]: { x: now } });
-/** Patch: a deleted layer back, shown, with every mark it had. Null when the part can hold no more. */
-export const putBackOwn = (all: readonly OwnLayer[], id: string): OwnPatch | null => (ownFull(all) ? null : { [id]: { x: 0, h: false } });
+/** Patch: a deleted layer back with every mark it had, shown unless Undo says it was hidden. Null when the part can hold no more. */
+export const putBackOwn = (all: readonly OwnLayer[], id: string, hidden = false): OwnPatch | null => (ownFull(all) ? null : { [id]: { x: 0, h: hidden } });
 
 /** `prefs.own` AS STORED (never readOwn's list) with a patch on it, as the Hub's merge leaves it: for a reader that may not save (`!WRITES`) and the fixtures. */
 export const mergeOwn = (was: unknown, patch: OwnPatch): Record<string, unknown> => {

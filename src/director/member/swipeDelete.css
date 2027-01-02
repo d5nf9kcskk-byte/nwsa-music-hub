@@ -1,0 +1,17 @@
+/* A row that slides left to its Delete (#reader-swipe): it scrolls sideways and stops at one end or the other. */
+.dir-part-reader .rd-swipe { overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y; }
+.dir-part-reader .rd-swipe::-webkit-scrollbar { display: none; }
+/* While marking, everything in the marking tools takes no gesture of the browser's (member.css): these rows must. */
+.dir-part-reader[data-draw] .dir-part-reader-tools .rd-swipe, .dir-part-reader[data-draw] .dir-part-reader-tools .rd-swipe * { touch-action: pan-x pan-y; }
+.rd-swipe > :first-child { scroll-snap-align: start; }
+/* The row cuts a ring drawn round its buttons, so it goes inside, in the words' own colour: the blue and the filled row would swallow ours. */
+.dir-part-reader .rd-swipe > button:focus-visible { outline-color: currentColor; outline-offset: -2px; }
+.dir-part-reader .rd-swipe > .rd-swipe-del { flex: 0 0 auto; align-self: stretch; scroll-snap-align: end; min-width: 88px; padding: 0 16px; border: 0; border-radius: 0; background: #c81e1e; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.rd-undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* At the foot of what shows, however far the card is scrolled. */
+.rd-undo:not(:empty) { position: sticky; bottom: 0; z-index: 1; padding: 6px 12px; background: var(--dir-bg, #fff); font-size: var(--m-13, 13px); }
+.dir-bm .rd-undo { bottom: -8px; }
+/* What is scrolled to, by a key or a finger's own scroll into view, stops above that line and not under it. */
+.dir-bm, .dir-layers-list { scroll-padding-bottom: 64px; }
+.rd-undo > span { min-width: 0; overflow-wrap: break-word; }
+.rd-undo > button { flex: none; min-width: 64px; min-height: 44px; border: 0; border-radius: 999px; background: var(--rd-tile); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }

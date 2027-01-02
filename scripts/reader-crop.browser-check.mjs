@@ -104,6 +104,10 @@ async function sizes(w, h) {
 async function pages() {
   let g = await open(834, 1194), f = await g.frame();
   check(await says(g) === 'Page 6 of 11 | Two fingers size and move the music.', 'the page is said as the reader says it');
+  await g.ev(`new MutationObserver(r => r.forEach(m => m.addedNodes.forEach(n => { if (n.className === 'dir-part-reader-curl') window.curled = true; }))).observe(document.querySelector('.crop-stage'), { childList: true })`);
+  await g.press('Next page'); await g.ready(); await sleep(100);
+  check(await g.ev('!!window.curled'), 'another page comes up under the page curl');
+  await g.press('Previous page'); await g.ready(); await sleep(400);
   await g.slide([at(f, 0.3, 0.3), at(f, 0.7, 0.7)], [at(f, 0.2, 0.2), at(f, 0.8, 0.8)]);
   const seven = (await g.frame()).cut;
   await g.tap('.crop-next'); await g.ready();
@@ -130,10 +134,16 @@ async function pages() {
   // A second finger on and off, in the middle of a move; and a page turned under a finger.
   g = await open(834, 1194); f = await g.frame();
   await g.touch('touchStart', [at(f, 0.5, 0.5)]); await g.touch('touchMove', [at(f, 0.51, 0.51)]); await g.touch('touchMove', [at(f, 0.52, 0.52)]);
+  const grid = () => g.ev(`document.querySelector('.crop-frame').hasAttribute('data-grid')`), lone = await grid();
   const held = (await g.frame()).cut; await g.touch('touchStart', [at(f, 0.52, 0.52), at(f, 0.8, 0.8)]); await sleep(40);
-  const two = (await g.frame()).cut; await g.touch('touchEnd', [at(f, 0.52, 0.52)]); await sleep(40);
+  const pair = await grid(), two = (await g.frame()).cut; await g.touch('touchEnd', [at(f, 0.52, 0.52)]); await sleep(40);
+  check(!lone && pair && !await grid(), 'the grid shows while two fingers are on the music, and only then');
   check(near(held, two) && near(two, (await g.frame()).cut), 'a finger that joins or leaves moves nothing');
-  await g.touch('touchEnd', []); await g.done();
+  await g.touch('touchEnd', []);
+  await g.ev(`document.querySelector('.crop-turn input').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+  await g.touch('touchStart', [at(f, 0.5, 0.5)]); await g.touch('touchEnd', []); await sleep(80);
+  check(await grid(), 'a finger that rests and lifts leaves the grid while the slider is held');
+  await g.done();
   g = await open(834, 1194, '?page=3'); f = await g.frame();
   await g.slide([at(f, 0.5, 0.5)], [at(f, 0.502, 0.502)]); await g.press('Done');
   check((await g.ev('window.t.saved')).length === 0, 'a finger laid on the page and lifted crops nothing');

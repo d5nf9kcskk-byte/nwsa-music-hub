@@ -41,7 +41,7 @@ import { addPart } from './partAdd.ts';
 import type { EntryLock } from './entryLock.ts';
 import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
 import { rowId } from './memberRows.ts';
-import { MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, privacyLink, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
+import { FIRST_SIGN_IN_PAGE, MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, privacyLink, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
 let failures = 0;
 function check(cond: unknown, msg: string) {
@@ -277,6 +277,14 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
 {
   const link = setupLink('https://example.org/hub/', 'abc_DEF-123456789012345', 'pat+x@school.test');
   check(link.startsWith('https://example.org/hub/director#') && !link.split('#')[0].includes('abc_'), 'the token rides after the #, never in the path or query');
+  // An invitation opens its own address (#first-sign-in); a link a person asks for keeps the one they know.
+  const invitation = setupLink('https://example.org/hub/', 'abc_DEF-123456789012345', 'pat+x@school.test', true);
+  check(FIRST_SIGN_IN_PAGE === 'first-sign-in.html' && invitation === link.replace('/director#', '/first-sign-in.html#'), 'an invitation opens /first-sign-in.html, a published address');
+  const site = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
+  check(site('vite.config.ts').includes(String.raw`/\/[^/?]+\.[a-z0-9]+(\?|$)/i`) && /copyFileSync\(indexPath, resolve\(ROOT, 'dist', FIRST_SIGN_IN_PAGE\)\)/.test(site('vite.config.ts')) && site('vite.config.ts').includes('[FIRST_SIGN_IN_PAGE] : []'),
+    'the build writes that page as a real file, never precached, and the service worker leaves addresses with a file ending to the network');
+  check(site('src/main.tsx').includes(`path: '/${FIRST_SIGN_IN_PAGE}'`) && /if \(u\) navigate\(`\/director\$\{window\.location\.hash\}`, \{ replace: true \}\)/.test(site('src/director/PersonnelEntry.tsx')),
+    'the site answers that address, and moves on to the ordinary page once signed in');
   const back = readSetupLink(new URL(link).hash);
   check(back?.token === 'abc_DEF-123456789012345' && back.email === 'pat+x@school.test', 'and the page reads the same link back');
   check(readSetupLink('') === null && readSetupLink('#setup=short') === null && readSetupLink('#setup=has spaces in it, quite long') === null, 'anything that is not a token is not a link');
@@ -666,11 +674,13 @@ for (const [label, existing] of [
     && mail.message.text.indexOf('bookmark') < mail.message.text.indexOf('Home Screen') && /An iPhone needs that icon to buzz you/.test(mail.message.html)
     && !/tap Share|square/.test(mail.message.text) && !/Home Screen|bookmark/.test(buildSetupMail(PAT, 'x', EXAMPLE_ORG).message.text),
   'an invitation says a bookmark is enough, before the optional Home Screen icon, and names no menu button (#phone-setup); a reset says neither');
+  check(mail.message.text.includes('/first-sign-in.html#setup=') && mail.message.html.includes('/first-sign-in.html#setup=') && !/director/.test(mail.message.text + mail.message.html), 'an invitation opens the first sign-in page and never says "director" (#first-sign-in)');
   check(await staffSendLink(h.deps, 'nobody@school.test') === 'not-listed', 'an address that is not listed is not sent anything');
   const invited = h.links()[h.links().length - 1].message.text;
   const inviteToken = readSetupLink(invited.slice(invited.indexOf('#')).split('\n')[0])!.token;
   await requestSetup(h.deps, PAT, '1.1.1.1');
   const asked = [...h.tokens.values()].filter(r => !r.invite);
+  check(h.links()[h.links().length - 1].message.text.includes('/director#setup='), 'a link someone asks for opens the sign-in page as before');
   check(h.tokens.size === 2 && asked.length === 1 && asked[0].expiresAt - h.deps.now() <= LINK_LIFETIME_MS,
     'a link someone asks for lasts one hour and leaves the unused invitation working beside it');
   await requestSetup(h.deps, PAT, '1.1.1.2');
@@ -798,7 +808,7 @@ for (const [label, existing] of [
       'servePages answers only behind the part\'s guard and hire rights, and checks the size before it downloads');
   }
   // Every HTTPS function personnelIndex.ts defines is capped (bindGoogle and pushTestAlert are the school's, re-exported).
-  check(/const capped = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && !/= https\.onRequest\(/.test(index)
+  check(/const limited = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && /const capped = \{ onRequest: \([^=]*=> void \| Promise<void>\) => limited\.onRequest\(/.test(index) && !/= https\.onRequest\(/.test(index)
     && (index.match(/= capped\.onRequest\(/g) ?? []).length === 7
     && /\? runWith\(\{ maxInstances: MAX_INSTANCES, secrets: \['YOUTUBE_API_KEY'\] \}\)\.https\.onRequest\(/.test(index)
     && (index.match(/\.https\.onRequest\(/g) ?? []).length === 2

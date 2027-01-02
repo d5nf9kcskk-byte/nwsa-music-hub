@@ -878,6 +878,11 @@ runs:
       run: node --experimental-strip-types functions/src/sheetDoorbell.selfcheck.ts
       shell: bash
 
+    # The screen test (#screen-test): stays on the device, keeps no typed word.
+    - name: Check the screen test
+      run: node --experimental-strip-types src/director/office/returnLog.selfcheck.ts
+      shell: bash
+
     - name: Check the messages screens' small rules
       run: node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
       shell: bash
@@ -906,6 +911,12 @@ runs:
     # late, and an answer older than the page takes no newer mark off it.
     - name: Check that fast marks stay on the page
       run: node --experimental-strip-types src/director/member/markStore.selfcheck.ts
+      shell: bash
+
+    # The saved sign (#reader-saved): "Saved" only when nothing waits, in this
+    # tab, another one or an earlier visit, and nothing was refused.
+    - name: Check that the reader says Saved only when it is
+      run: node --experimental-strip-types src/director/member/saved.selfcheck.ts
       shell: bash
 
     # The reader's setup follows the account (#reader-setup): two devices
@@ -989,6 +1000,12 @@ runs:
     # and names no note for silence or noise, and the limits hold.
     - name: Check the reader's metronome and tuner numbers
       run: node --experimental-strip-types src/director/member/practice.selfcheck.ts
+      shell: bash
+
+    # The tuner's instruments, by key and name (#reader-practice): each step's
+    # key is the one a player reads as C, and every step is still in the list.
+    - name: Check the tuner's instruments by key
+      run: node --experimental-strip-types src/director/member/tunerKeys.selfcheck.ts
       shell: bash
 
     # A player's own takes (#reader-takes): the pitch sum, the file format,
@@ -1292,4 +1309,11 @@ runs:
     # short, but for the previews named in scripts/cut-words.mjs.
     - name: Cut words self-check
       run: node scripts/cut-words.selfcheck.mjs
+      shell: bash
+
+    # AISO's history (#history): every collection is recorded or named with the
+    # reason it is not, no save goes around the name that rides with it, every
+    # print says so, and no row keeps a secret or the words of a message.
+    - name: History self-check
+      run: npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/history.selfcheck.ts
       shell: bash

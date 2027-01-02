@@ -8,6 +8,8 @@ import { offerUndo, trackWrite } from '../writeStatus';
 import { currentDirectorName } from '../currentDirector';
 import type { ContractTemplate } from '../types';
 import { usePersonnelGate } from './personnelGate';
+import { looksOnly } from '../scopedRoles';
+import { useCurrentDirector } from '../currentDirector';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_CONTRACT_TEMPLATES } from './fixturesAdult';
 
@@ -29,18 +31,20 @@ export function useContractTemplates() {
   // Derived, not set synchronously in the effect (react-hooks lint) — see
   // usePersonnel for the reasoning.
   const [settled, setSettled] = useState(false);
+  // The Executive Director reads no templates (#executive-view): the rules refuse, so nothing is asked.
+  const views = looksOnly(useCurrentDirector());
   const gate = usePersonnelGate();
-  const loading = Boolean(db) && gate !== 'blocked' && !settled;
+  const loading = Boolean(db) && gate !== 'blocked' && !views && !settled;
 
   useEffect(() => {
-    if (!db || gate !== 'open') return;
+    if (!db || gate !== 'open' || views) return;
     const dbRef = db;
     return watchCollection(query(collection(dbRef, 'contractTemplates')), 'contractTemplates', snap => {
       const rows = snap.docs.map(d => ({ id: d.id, ...d.data() } as ContractTemplate));
       rows.sort((a, b) => a.name.localeCompare(b.name));
       setTemplates(rows);
     }, () => setSettled(true));
-  }, [gate]);
+  }, [gate, views]);
 
   function stamps() {
     return { updatedAt: Date.now(), updatedBy: currentDirectorName() };

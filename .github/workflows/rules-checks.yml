@@ -68,6 +68,11 @@ on:
       - 'scripts/messages-rules.emulator-check.mjs'
       - 'scripts/trip-arrivals.emulator-check.mjs'
       - 'scripts/gate-rules.mjs'
+      - 'scripts/history.emulator-check.mjs'
+      - 'functions/src/history*.ts'
+      - 'functions/src/personnelIndex.ts'
+      - 'src/shared/history.ts'
+      - 'src/director/historyStamp.ts'
       - 'scripts/aiso-roles.emulator-check.mjs'
       - 'scripts/members-gate.emulator-check.mjs'
       - 'firebase.emulators.aiso.json'
@@ -446,6 +451,20 @@ jobs:
           npm --prefix functions ci
           node functions/build-org.mjs reader
           npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.emulators.reader.json --only auth,firestore,storage,functions --project demo-reader-signin "node scripts/reader-signin.emulator-check.mjs"
+
+      # AISO's history (#history): the app's own saves, AISO's generated rules
+      # and the real functions. One row for each change, with who did it and
+      # what it said before, deletes included; nobody forges, changes or
+      # deletes a row; only the Owner reads them; a lost row is said.
+      - name: Prove every change leaves its row in the history
+        env:
+          VITE_ORG: aiso
+        run: |
+          npm --prefix functions ci
+          node functions/build-org.mjs aiso
+          printf 'YOUTUBE_API_KEY=demo\n' > functions/.secret.local
+          npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.emulators.aiso.json --only auth,firestore,functions --project demo-aiso-history "npx tsx --import ./scripts/vite-defines-shim.mjs scripts/history.emulator-check.mjs"
+          rm functions/.secret.local
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

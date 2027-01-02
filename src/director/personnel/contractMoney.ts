@@ -91,8 +91,10 @@ export const takesPayment = (c: Pick<Contract, 'status'>): boolean =>
   c.status === 'Signed' || c.status === 'Countersigned';
 
 /** What the Pay tab and the contract sheet say instead of "Mark paid". */
-export function noPaymentNote(c: Pick<Contract, 'status'>): string | null {
+export function noPaymentNote(c: Pick<Contract, 'status'>, pays = true): string | null {
   if (takesPayment(c)) return null;
+  // For someone who only looks (#executive-view) the fact, without the button they do not have.
+  if (!pays) return c.status === 'Void' ? 'This contract is void, so it takes no payment.' : c.status === 'Draft' ? 'Not sent yet, so it takes no payment.' : 'Not signed yet, so it takes no payment.';
   if (c.status === 'Draft') return 'A Draft is not sent yet, so it takes no payment. Mark paid appears once it is sent and signed.';
   if (c.status === 'Sent') return 'Not signed yet, so it takes no payment. Mark paid appears once it is signed.';
   return 'This contract is void, so it takes no payment.';
