@@ -2930,7 +2930,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const startInk = (e: ReactPointerEvent): boolean => {
     const p = onPage(e);
     // On a TACET page (a page, but no part's): nothing is written, and the reader says why.
-    if (!p?.g.ref) { if (p && draw && onPart) setInkNote(TACET_NOTE); /* the page beside this one */ else if (p) setTacetTry(page); return false; }
+    if (!p?.g.ref) { if (p && draw && onPart) { setInkNote(TACET_NOTE); offAtLift.current = false; } /* the page beside this one */ else if (p) setTacetTry(page); return false; }
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
@@ -2975,9 +2975,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  the pen is now. */
   const sayElsewhere = (space: string) => {
     const part = marks?.parts.find(p => space === p.path || space.startsWith(`${p.path}#`))?.path;
-    if (!draw || !marks || !part || part === onPart || pageRef(marks.parts, page + 1)?.path !== part) return;
+    if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;
     const own = ownOn(part).find(l => ownPath(part, l.id) === space), name = own?.name ?? `${LAYER_NAME[space.endsWith('#o') ? 'o' : 's']} layer`;
-    if (name !== nameOn(onPart)) setInkNote(`${ELSEWHERE} on “${name}” there. ${own ? 'Only you see it.' : 'Everyone with that part sees it once you send it.'}`);
+    // Never over word of marks that are lost, or may be.
+    if (name !== nameOn(onPart)) setInkNote(n => ([PAGE_FULL, NOT_LOADED, NOT_SENT, NOT_SAVING].includes(n) ? n : `${ELSEWHERE} on “${name}” there. ${own ? 'Only you see it.' : 'Everyone with that part sees it once you send it.'}`));
   };
   /** A new mark (a stroke or a stamp) is kept: stored in the page's doc with room, and one Undo. */
   const keepMark = (on: Under, s: Stroke, now: number): { id: string; spill: Spill } | null => {
@@ -3077,8 +3078,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       out.push({ id, spill: place.spill, s });
       now += 1;
     }
+    if (out.length) sayElsewhere(ref.path); // before `send`, whose own word of a hidden or deleted layer comes first
     for (const [spill, patch] of fwd) send(ref, spill, patch, ref.sha256);
-    if (out.length) sayElsewhere(ref.path);
     if (back.size) remember([...back].map(([spill, patch]) => ({ path: ref.path, page: ref.page, spill, patch })));
     return out;
   };

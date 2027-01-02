@@ -197,6 +197,13 @@ const join2 = async () => {
   await g.tap('Done marking'); await sleep(300); await g.tap('Mark'); await g.until(g.FIND('Done marking')); await sleep(300); await seat();
   await g.pen(g.on(0.2, 0.25), g.on(0.5, 0.25)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and after Done and Mark again (${await said()})`); if (shots) await g.shot('two-parts');
   await g.tap('Eraser'); await g.pen(g.on(0.3, 0.17), g.on(0.3, 0.23)); await sleep(200); check((await said()).startsWith('That page is another part'), `${name}: and for what the eraser takes there (${await said()})`);
+  // Words still being typed as they turn back are kept on the part they left: nothing is said of a page no longer up.
+  await g.ev(`localStorage.removeItem('hub.partReader.half')`); await g.ev('location.reload()'); await sleep(1500); await g.start();
+  for (let i = 0; i < 12 && !await seat(); i++) { await g.tap('Next page'); await sleep(600); }
+  for (let i = 0; i < 12; i++) { await g.tap('Previous page'); await sleep(600); if (!await seat()) { await g.tap('Next page'); await sleep(600); break; } }
+  check(await seat() && (await label()).startsWith('Section layer'), `${name}: the first page of a part of theirs, on its Section layer`);
+  await g.tap('Text'); await g.pen(g.on(0.3, 0.3), g.on(0.3, 0.3)); await sleep(300); await g.send('Input.insertText', { text: 'solo' }); await g.tap('Previous page'); await sleep(800);
+  check(!(await said()).includes('That page is another part'), `${name}: typed words kept after a turn back say nothing of the page they left (${await said()})`);
   await g.done();
 };
 

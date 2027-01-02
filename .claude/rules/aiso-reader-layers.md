@@ -20,7 +20,7 @@ for the player's own marks. The shared Section and Orchestra layers are `aiso-pl
 - **The marking bar alone says which layer the pen is on** (#reader-layer-name; Grant, 2027-01-01: "Only have it show in the
   marking bar ... not in that top bar at the top"). No row and no standing line over the page, for anyone. What keeps people
   from writing on everyone's copy by mistake, so none of it may go: marking always opens on their own marks; the name is on
-  the bar in whole words at every width and is `sticky`, so it never scrolls away; a shared layer has its shape, fills the button and
+  the bar at every width, never cut (it wraps between words; only a word wider than the button breaks), and is `sticky`, so it never scrolls away; a shared layer has its shape, fills the button and
   frames the page in its colour; each row of the card says who sees it (`sees`); and a screen reader hears each change.
 - **What is said about it lies over the page** (`liesOver`) until the next touch, and only when it matters: the pen put back on
   their own (`OWN_AGAIN`), a mark made, pasted or rubbed out on another part than the bar names, where the pen is on another layer

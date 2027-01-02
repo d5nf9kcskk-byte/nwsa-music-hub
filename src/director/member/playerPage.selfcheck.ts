@@ -1405,7 +1405,7 @@ check(/const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo
 check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
   && /const stopDraw = \(\) => \{ letSettle\(\); aim\('mine'\); setInkNote\(n => \(n === OWN_AGAIN \? '' : n\)\); setDraw\(false\); setTool\(wrote\.current\); setHeld\(null\); \};/.test(reader),
   'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
-check(/const p = onPage\(e\);\s*\/\/[^\n]*\n\s*if \(!p\?\.g\.ref\) \{ if \(p && draw && onPart\) setInkNote\(TACET_NOTE\);[^\n]*else if \(p\) setTacetTry\(page\); return false; \}/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
+check(/const p = onPage\(e\);\s*\/\/[^\n]*\n\s*if \(!p\?\.g\.ref\) \{ if \(p && draw && onPart\) \{ setInkNote\(TACET_NOTE\); offAtLift\.current = false; \}[^\n]*else if \(p\) setTacetTry\(page\); return false; \}/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
 check(/marks here were made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
   && /for \(const on of ownRefs\(ref\)\) for \(const sp of SPILLS\) if \(store\.current\.get\(on\.path\)\?\.has\(pageDocId\(ref\.page, sp\)\)\) send\(on, sp, \{\}, ref\.sha256\);/.test(reader),
@@ -1744,7 +1744,7 @@ check(/const nowhere = draw && !onPart && tacetTry === page \? /.test(reader) &&
   const say = at('const sayElsewhere = (', '\n  };');
   check(reader.includes('const nameOn = (path: string | undefined): string => { const t = penOn(path), id = ownIdOn(path); return t === \'mine\' ? liveOwn(ownOn(path)).find(l => l.id === id)!.name : `${LAYER_NAME[t]} layer`; };'),
     'the name on the bar is the layer the pen is on: a shared one by its own name');
-  check(say.includes("if (!draw || !marks || !part || part === onPart || pageRef(marks.parts, page + 1)?.path !== part) return;") && say.includes('if (name !== nameOn(onPart)) setInkNote(`${ELSEWHERE} on “${name}” there.') && /n\.startsWith\(ELSEWHERE\)/.test(reader)
+  check(say.includes("if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;") && say.includes('if (name !== nameOn(onPart)) setInkNote(n => ([PAGE_FULL, NOT_LOADED, NOT_SENT, NOT_SAVING].includes(n) ? n : `${ELSEWHERE} on “${name}” there.') && /n\.startsWith\(ELSEWHERE\)/.test(reader)
     && /sayElsewhere\(ref\.path\);\s*send\(/.test(at('const keepMark = (', '\n  };')) && at('const keepMany = (', '\n  };').includes('if (out.length) sayElsewhere(ref.path);') && reader.includes('{ remember(back); sayElsewhere(g.on.ref.path); }') && reader.includes('{ remember(back); sayElsewhere(ink.on.ref.path); }'),
     'a mark made, pasted or taken on another part than the bar names, where the pen is on another layer, is said each time');
   check(/const seatLost = draw && !!onPart && target !== 'mine' && pen === 'mine';\s*(?:\/\/[^\n]*\n\s*)?useEffect\(\(\) => \{ if \(seatLost\) onSeat\(\); \}, \[seatLost\]\);/.test(reader) && /const onSeat = useEffectEvent\(\(\) => \{ aim\('mine'\); setInkNote\(OWN_AGAIN\); \}\);/.test(reader),
