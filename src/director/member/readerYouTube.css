@@ -27,7 +27,7 @@
 .dir-reader-tube-box[data-big] > iframe { flex: 1; min-height: 200px; }
 
 .dir-reader-tube-strip { flex: none; display: flex; align-items: stretch; height: 44px; }
-.dir-reader-tube-strip > button { flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.dir-reader-tube-strip > :is(button, a) { flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .dir-reader-tube-strip > .dir-reader-tube-grip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 0 0 12px; touch-action: none; cursor: grab; }
 .dir-reader-tube-strip > .dir-reader-tube-word { width: auto; padding: 0 8px; color: #e2b257; font-size: var(--m-15, 15px); font-weight: 700; text-decoration: underline; white-space: nowrap; }
 /* Heard, not seen: the strip shows it, inside a button with a name of its own. */
