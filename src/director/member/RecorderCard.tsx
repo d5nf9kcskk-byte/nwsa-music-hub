@@ -79,7 +79,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   shown?: boolean;
   onClose: () => void;
   /** Save was tapped. */
-  onSaved?: () => void;
+  onSaved?: (piece: string) => void;
   /** A recording was begun: keep this card, whatever else opens or shuts, until `onClose`. How it ended is said here and nowhere else. */
   onBegun?: () => void;
   /** A recording is going on now, or no longer. */
@@ -192,7 +192,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   const n = since < 0 ? countAt(0) : countAt(since);
   if (!can) return <div className="dir-reader-tool" hidden={!shown}><p role="alert">{uid ? 'There is no music on this page to record.' : 'Sign in again to record.'}</p></div>;
   return (
-    <div ref={root} tabIndex={-1} className="dir-reader-tool dir-reader-rec" hidden={!shown} onKeyDown={e => { if (e.key === 'Escape' && phase === 'took') { e.stopPropagation(); onClose(); } }}>
+    <div ref={root} tabIndex={-1} className="dir-reader-tool dir-reader-rec" hidden={!shown} data-phase={running ? 'on' : phase} onKeyDown={e => { if (e.key === 'Escape' && phase === 'took') { e.stopPropagation(); onClose(); } }}>
       {phase === 'took' && take ? <>
         <TakeNameBox key={take.at} take={take} onName={name => setTake({ ...take, name })} onFail={() => setSaid('This device did not keep the name. Type it again.')} />
         <PlayerBar name="the recording" player={player} view={view}
@@ -203,7 +203,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
         <div className="dir-reader-rec-rows">
           <button type="button" className="dir-reader-rec-drop" onClick={() => { void drop(); }}><Trash2 size={20} aria-hidden /> Delete</button>
           <button type="button" onClick={redo}><RotateCcw size={20} aria-hidden /> Redo</button>
-          <button type="button" onClick={() => { onClose(); onSaved?.(); }}><Save size={20} aria-hidden /> Save</button>
+          <button type="button" onClick={() => { onClose(); onSaved?.(take.piece); }}><Save size={20} aria-hidden /> Save</button>
         </div>
       </> : <>
         <div className="dir-reader-rec-now">
@@ -211,10 +211,11 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
           <span className="dir-reader-tool-big" aria-hidden data-count={(phase === 'on' && n > 0) || undefined}>
             {phase === 'on' && n > 0 ? n : clock(phase === 'on' || phase === 'keeping' ? since - COUNT_MS : 0)}
           </span>
+          {running && <span className="dir-reader-rec-word" aria-hidden>REC</span>}
           {phase === 'on' || phase === 'keeping' || phase === 'ready' || phase === 'asking'
             ? <button type="button" className="dir-reader-rec-go" data-on={phase === 'on' || undefined} disabled={phase === 'keeping' || phase === 'asking'}
                 onClick={phase === 'on' ? stop : go} aria-label={phase === 'on' || phase === 'keeping' ? 'Stop recording' : 'Record'}><i aria-hidden /></button>
-            : <button type="button" className="dir-reader-tool-go" onClick={() => { void ask(); }}>Try again</button>}
+            : <button type="button" className="dir-reader-tool-go" onClick={() => { setSaid(''); void ask(); }}>Try again</button>}
         </div>
         <p role="status">{phase === 'asking' ? 'Opening the microphone…' : phase === 'refused' ? REFUSED : phase === 'taken' ? TAKEN : phase === 'none' ? (said ? '' : NONE)
           : phase === 'keeping' ? 'Keeping it…' : phase === 'on' ? (n > 0 ? 'Get ready.' : 'Recording.') : 'Tap the red button. It counts 3, 2, 1, then you play.'}</p>

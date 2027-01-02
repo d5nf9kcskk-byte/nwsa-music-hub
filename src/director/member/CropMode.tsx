@@ -201,18 +201,17 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
         <button type="button" className="crop-more" aria-label="More" title="More" aria-haspopup="dialog" aria-expanded={menu} disabled={!on} onClick={() => { go(page); setMenu(true); }}><Ellipsis size={24} aria-hidden /></button>
         <button type="button" className="crop-text crop-done" onClick={() => onDone([...edits.values()], page)}>Done</button>
       </header>
-      {menu && <>
-        {/* Shut on the click, never before: gone by then, an iPad gives that click to what is under it, and Cancel lost every crop. */}
-        <div className="crop-beside" onPointerDown={e => e.preventDefault()} onClick={() => setMenu(false)} />
-        <div ref={card} className="crop-menu" role="dialog" aria-label="More" tabIndex={-1}>
-          {row('Apply to all pages', Copy, () => apply('all'), unread)}
-          {some('odd') && row('Apply to odd pages', Copy, () => apply('odd'), unread)}
-          {some('even') && row('Apply to even pages', Copy, () => apply('even'), unread)}
-          <hr />
-          {row('Reset this page', RotateCcw, () => reset(false))}
-          {row('Reset all pages', RotateCcw, () => reset(true))}
-        </div>
-      </>}
+      {/* Shut on the click, never before: gone by then, an iPad gives that click to what is under it, and Cancel lost every crop. */}
+      {menu && <div className="crop-beside" onPointerDown={e => e.preventDefault()} onClick={() => setMenu(false)} />}
+      {/* Shut, it stays in the page so that it can shrink back into its button. */}
+      <div ref={card} className="crop-menu" role="dialog" aria-label="More" tabIndex={-1} data-off={!menu || undefined} inert={!menu}>
+        {row('Apply to all pages', Copy, () => apply('all'), unread)}
+        {some('odd') && row('Apply to odd pages', Copy, () => apply('odd'), unread)}
+        {some('even') && row('Apply to even pages', Copy, () => apply('even'), unread)}
+        <hr />
+        {row('Reset this page', RotateCcw, () => reset(false))}
+        {row('Reset all pages', RotateCcw, () => reset(true))}
+      </div>
       <div className="crop-turn">
         <input type="range" aria-label="Straighten" aria-valuetext={`${r} degrees`} min={1 - TURNS.length} max={TURNS.length - 1} step={1} value={placeOf(r)} disabled={!can} onChange={e => turn(turnAt(Number(e.target.value)))} {...hold} />
         <button type="button" aria-label={`Turned ${r} degrees. Back to 0`} title="Back to 0" disabled={!can || !r} onClick={() => turn(0)}>{r}°</button>
