@@ -367,6 +367,8 @@ copy to draw from at once and with no signal.
 - Two devices that change different things keep both. The later change of
   one thing stands. Pens made on both are all kept, and a pen taken off on
   one is gone from the other.
+- A pen thicker than 8 points is thinned to 8 on every device when a tab open
+  since before January 2, 2027 changes its pens. Accepted.
 - A device that had pens of its own the first time it meets the account adds
   them to the list.
 - What came from another device waits until the hand is off the page, and

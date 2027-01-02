@@ -662,11 +662,11 @@ const SAVE_FIRST = 'Save or delete your recording first.', CLOSE_FIRST = 'Close 
 const SAVED_THERE = 'Saved. It is with the recordings of the piece you began it on.';
 /** A bookmark the store would not take (#reader-bookmarks). */
 const BOOKMARK_LOST = 'Your bookmark was not saved. Check your internet and try again.';
-/** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST and those beside it,
- *  and what is said of one of the player's own layers. What is said of the page or the pen has a place of its own (`otherPart`). */
 /** A note as it is read: once a Pencil has been on the page a finger's tap there turns it or does nothing, so what waits for Paste
  *  asks for the Pencil. */
 const noteSaid = (n: string, pencil: boolean) => (pencil ? n.replace('Tap the music where', 'Tap the music with the Pencil where') : n);
+/** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST and those beside it,
+ *  and what is said of one of the player's own layers. What is said of the page or the pen has a place of its own (`otherPart`). */
 const liesOver = (n: string) => [STOP_FIRST, SAVE_FIRST, CLOSE_FIRST, SAVED_THERE, PHOTO_READY].includes(n) || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
 /** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
  *  nothing is drawn again. Hidden, it keeps the last height. */
@@ -3571,7 +3571,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // Cmd/Ctrl+P prints the part itself, not the screen.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); if (!viewOnly) void hand(printOrShare); return; }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && WRITES && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
+    // In a box to type in, Cmd/Ctrl+Z is the box's own.
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input:not([type="range"], [type="color"], [type="checkbox"]), textarea, [contenteditable]'))) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // The Select tool's keys, on a keyboard (#reader-select): Delete, and Cmd/Ctrl with C, X, V and D. Never in a box to type in.
     // A shape held after it is drawn takes them too. The arrows always turn the page: a pedal sends those.
     if (draw && (tool === 'sel' || tool === 'sh' || tool === 'tx') && WRITES && marks && !(e.target instanceof Element && e.target.closest('input, textarea, select'))) {
@@ -3587,7 +3588,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // A letter key by its letter. A letter of another script (Cyrillic, Greek...) by where it sits (`KeyP` and so on);
       // never punctuation or a Latin letter with a mark, which sit where letters do on Dvorak, Colemak or BÉPO.
       const t = KEY_TOOL[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^\p{L}$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key) && e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : ''];
-      if (t) { e.preventDefault(); setSheet(null); setTray(false); pick(t); return; }
+      if (t) { e.preventDefault(); setSheet(null); setTray(false); setPenPick(-1); pick(t); return; }
     }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
@@ -5393,7 +5394,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   <button key={i} ref={on ? inRow : undefined} type="button" data-new={i >= pens.length || undefined} aria-pressed={on} aria-expanded={on ? sheet === 'style' : undefined}
                     aria-label={`${penWords(p)}${i >= pens.length ? ', not saved' : ''}`} title={`${penWords(p)}${on ? '. Tap it again for its colour, size and opacity' : ''}. Hold it and drag to move it along the bar`}
                     onClick={e => {
-                      if (on) { openSheet('style', e.currentTarget); return; }
+                      if (on) { if (i < pens.length) setPenPick(i); openSheet('style', e.currentTarget); return; }
                       setSheet(null); setTray(false);
                       setPenPick(i);
                       restyle(p.t, { c: p.c, w: p.w, a: p.a }); pick(p.t);
