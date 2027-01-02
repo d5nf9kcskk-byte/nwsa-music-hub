@@ -48,6 +48,27 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-31',
     bullets: ['The row about layers at the top of the page is gone. The marking bar names the layer you are writing on. Tap the name to change it. A layer everyone sees fills the button with its color.'],
   }] : []),
+  {
+    id: '2027-01-01-gradebook-sideways',
+    date: '2027-01-01',
+    title: 'Gradebook: it shows when there is more to the right',
+    audience: 'staff',
+    expires: '2027-01-15',
+    bullets: [
+      'When the table has more columns than fit, its right edge is shaded and a line above it says to swipe.',
+      'On a phone, the student\'s name stays in view while you swipe.',
+    ],
+  },
+  // Long email addresses (#no-cut-words). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-long-emails',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Long email addresses are easier to read',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address.'],
+  }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-piano-cards',
@@ -630,6 +651,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
+    id: '2027-01-01-reader-youtube-size',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Make the YouTube window any size',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Pinch with two fingers to make the video very small or large. Put the first finger on the dark strip above the video or on its gold edge.',
+      'You can also drag the gold edge with one finger, or tap the arrows for small, middle and large.',
+      'It stays the size you leave it on this device.',
+    ],
+  }, {
     id: '2026-12-31-reader-youtube-tap',
     personnel: true,
     date: '2026-12-31',

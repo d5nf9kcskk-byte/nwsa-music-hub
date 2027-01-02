@@ -19,3 +19,6 @@
   background: rgba(255,255,255,0.18); color: #fff; font-size: 12.5px; font-weight: 800; cursor: pointer;
 }
 .dir-tray-x { border: none; background: none; color: rgba(255,255,255,0.7); cursor: pointer; flex-shrink: 0; }
+/* "A new version is ready" waits while the tray shows, so the two never lie over each other. A refresh would also lose
+   a failed save's Retry. */
+body:has(.dir-tray) #nwsa-update-toast { display: none !important; }

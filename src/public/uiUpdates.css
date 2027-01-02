@@ -906,7 +906,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--pub-purple); ou
 .app-status-strip.error { background: #7f1d1d; color: #fee2e2; }
 .app-status-strip svg { flex-shrink: 0; }
 .app-status-dismiss {
-  margin-left: auto; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; margin-left: auto; display: flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; border: none; border-radius: 50%;
   background: rgba(255, 255, 255, 0.15); color: inherit; cursor: pointer;
 }
