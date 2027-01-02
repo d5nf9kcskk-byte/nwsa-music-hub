@@ -9,7 +9,7 @@ import '../signups/signups.css'; // the printed contract's sheet and its off-scr
 import { createPortal } from 'react-dom';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Download, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
+import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Download, Check, Bell, Megaphone, Timer, AudioLines, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -127,9 +127,12 @@ function ReaderUnavailable({ title, onClose }: { title: string; onClose: () => v
 }
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+declare const __ORG_STANDALONE__: boolean;
 /** The reader add-on is in this build (#reader-addon): on or read-only. Off, a part is handed over as a file (PartFile) and no marks code ships. */
 const READS = __ORG_READER__ !== 'off';
 const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFile')).catch(() => ({ default: ReaderUnavailable })));
+/** The metronome and the tuner with no part open (#reader-home-tools). */
+const HomeTools = lazy(() => (READS ? import('./HomeTools') : Promise.reject(new Error('no reader'))).catch(() => ({ default: (): null => null })));
 /** Rename a part (#part-rename): asked for only in Player view, by those who may; a player's page never loads it. */
 const RenamePart = lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.RenamePart })));
 /** My library (#reader-library): its code loads when the page shows it, never with the page. A failed load shows nothing. It is the reader's: no reader, no library. */
@@ -431,6 +434,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
   const callsReady = !!view && !previewLoading && !eventsLoading;
   const partsReady = callsReady && !piecesLoading;
   const [opening, setOpening] = useState('');
+  const [homeTool, setHomeTool] = useState<'metro' | 'tuner' | null>(null);
   // The share of the part downloaded so far, while it comes in (readPart).
   const [progress, setProgress] = useState<number | undefined>();
   // Shown where the player tapped: My parts, or a part request.
@@ -1417,6 +1421,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
 
   // In the office's Player view this page sits in a box that scrolls, and an iPhone crops a full-screen reader to that
   // box (#phone-office), so there it opens from <body>, as the office's own two doors open it.
+  if (reading && homeTool) setHomeTool(null);
   const overPage = (reader: ReactNode) => preview
     ? createPortal(<div className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'contents' }}>{reader}</div>, document.body)
     : reader;
@@ -1649,6 +1654,11 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
             {/* ══ Music: my parts, the program, my library ══ */}
             <div className="dir-member-group">
             <h2 className="dir-member-group-title" id="g-music">Music</h2>
+            {/* A part shuts it: the reader has its own. */}
+            {READS && !__ORG_STANDALONE__ && <p className="dir-member-more">
+              <button type="button" className="dir-btn dir-btn-ghost" onClick={() => setHomeTool('metro')}><Timer size={16} aria-hidden /> Metronome</button>
+              <button type="button" className="dir-btn dir-btn-ghost" onClick={() => setHomeTool('tuner')}><AudioLines size={16} aria-hidden /> Tuner</button>
+            </p>}
 
             {/* ── My parts: one list per concert (Grant, 2026-12-19: "Just put it all under the concert order") ── */}
             <section aria-labelledby="m-parts">
@@ -1888,6 +1898,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
           </main>
         </div>
       </div>
+      {homeTool && !reading && overPage(<Suspense fallback={null}><HomeTools tool={homeTool} onClose={() => setHomeTool(null)} /></Suspense>)}
       {reading && overPage(
         <Suspense fallback={null}>
           <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} saveAll={reading.saveAll}

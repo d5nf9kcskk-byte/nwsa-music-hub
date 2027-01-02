@@ -74,3 +74,5 @@ paths:
 - After a change here run `node scripts/reader-crop.browser-check.mjs` (about five minutes, by hand).
 
 Pinned in `layers.selfcheck.ts` and `pagePoints.selfcheck.ts`.
+- **Done and Cancel fade** (`shrinkBack.ts` on the screen): what is shown for the fifth of a second is the screen React
+  has already let go of. It is inert, and nothing waits on it: the save is at the press. Reduced motion shuts it at once.

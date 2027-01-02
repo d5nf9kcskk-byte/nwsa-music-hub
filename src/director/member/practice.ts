@@ -23,7 +23,8 @@ export const VOL_MAX = 10;
 /** The sounds a click can have: a pitch for the first beat of the bar, one for the rest, and the wave. */
 export const SOUNDS = [
   { id: 'click', name: 'Click', hi: 1568, lo: 1047, wave: 'sine' },
-  { id: 'wood', name: 'Wood block', hi: 1200, lo: 800, wave: 'triangle' },
+  { id: 'wood', name: 'Wood block, high', hi: 1200, lo: 800, wave: 'triangle' },
+  { id: 'woodlow', name: 'Wood block, low', hi: 800, lo: 540, wave: 'triangle' },
   { id: 'beep', name: 'Beep', hi: 1760, lo: 880, wave: 'square' },
   { id: 'low', name: 'Low tick', hi: 600, lo: 400, wave: 'triangle' },
   { id: 'claves', name: 'Claves', hi: 2600, lo: 2200, wave: 'sine' },

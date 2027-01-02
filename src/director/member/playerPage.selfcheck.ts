@@ -892,6 +892,8 @@ check(/e\.target !== closeRef\.current && !e\.target\.matches\('input\[type="col
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /className="dir-part-reader-pageno" onClick=\{goTo\}/.test(reader),
   'Home, End, and a page number typed from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
+check(reader.includes(`e.key.toLowerCase() === 'z' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input:not([type="range"], [type="color"], [type="checkbox"], [type="radio"]), textarea, [contenteditable]'))`), 'Cmd/Ctrl+Z in a box to type in is that box\'s own, not a pen stroke off the page');
+check(reader.includes('setPenPick(at => (at === OFF_BAR ? -1 : at)); pick(t); return;'), 'a tool picked by its letter drops only a place off the bar, so a lit copy of a pen stays the one changed');
 check(/aria-live="polite">\{pages \? `\$\{pc >= 0 && page === pFirst \? `\$\{pieces\[pc\]\.title\}\. ` : ''\}\$\{lastOn > page \? `Pages \$\{page - pFirst \+ 1\} and \$\{lastOn - pFirst \+ 1\}` : `Page \$\{page - pFirst \+ 1\}`\} of \$\{pCount\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3" (in score view "Pages 1 and 2 of 3"), by the piece in a book, which is named as it begins, and the page has a name');
 // pdf.js loads inside the reader, so a phone that cannot load or run it
 // (iOS before 16.4) gets the reader's own message, never the crash screen.
@@ -1010,7 +1012,7 @@ check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reade
   && /\.dir-part-reader-arrow \{ position: absolute;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
   && !/data-bars="off"\][^{]*dir-part-reader-arrow/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
   'a visible previous and next arrow on every reader view but concert mode, one turn a tap, still there when the bars hide');
-check(/const by = e\.key === 'Enter' \? 0 : pedalBy\(rs\.pedal, e\.key\);\s*if \(by\) \{/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/const by = e\.key === 'Enter' \? 0 : pedalBy\(rs\.pedal, e\.key\);\s*if \(by\) \{/.test(reader) && /useAwake\(\);/.test(reader) && /useAwake\(\);/.test(readFileSync(new URL('./HomeTools.tsx', import.meta.url), 'utf8')) && /navigator\.wakeLock\.request\('screen'\)/.test(readFileSync(new URL('./useAwake.ts', import.meta.url), 'utf8')),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/=> box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\);/.test(reader) && /\(byWidth \? room\.w \/ pg\.width : Math\.min\(room\.w \/ pg\.width, room\.h \/ pg\.height\)\);/.test(reader) && /const SHORT_AREA = 450;/.test(reader),
@@ -1305,7 +1307,7 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   && /t0: was\?\.kind === 'one' \? was\.t : was\?\.kind === 'ink' \? was\.t0 : -Infinity \};/.test(reader)
   && /if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember\(back\);/.test(reader)
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) \{ if \(was\.touch\) letGo\(was, e\.timeStamp\); else endLine\(was, e\); \}/.test(reader)
-  && /if \(!n \|\| !window\.confirm\(`Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\}\$\{layer \? ` of “\$\{layer\.name\}”` : ''\} on \$\{every \? `every page of \$\{partSaid\}` : 'this page'\}\? Undo brings them back\$\{onDraft \|\| layer \? ' while you are still writing on this layer' : ''\}\.`\)\) return;/.test(reader)
+  && /const say = `Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\}\$\{layer \? ` of “\$\{layer\.name\}”` : ''\} on \$\{every \? `every page of \$\{partSaid\}` : 'this page'\}\? Undo brings them back\$\{onDraft \|\| layer \? ' while you are still writing on this layer' : ''\}\.`;[\s\S]{0,200}?if \(asked !== `\$\{at\}\\n\$\{say\}`\) \{ setQuestion\([^\n]*; return; \}/.test(reader)
   && /\/\/ No copy stamp:[^\n]*\n\s*if \(Object\.keys\(patch\)\.length\) send\(ref, sp, patch\);\s*\}\s*choose\(null\);/.test(reader)
   && /all\.findIndex\(q => q\?\.path === r\.path && q\.page === r\.page\) === i\)/.test(reader)
   && /remember\(lists\.flatMap\(\(\[ref, list\]\) => unerase\(ref, list\)\)\);/.test(reader)
@@ -1314,7 +1316,7 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   'while marking, one key picks a tool (never in concert mode, with a modifier or while typing); two fingers tapped twice is Undo; Clear page and Clear part erase what the pen writes on, asked first, with ONE Undo');
 check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(keptJson<unknown\[\]>\(PENS_KEY, \[\]\)\) : FIRST_PENS\)/.test(reader)
   && (reader.match(/keepJson\(PENS_KEY/g) ?? []).length === 1 && (reader.match(/keepPens\(/g) ?? []).length === 5
-  && /if \(on\) \{ openSheet\('style', e\.currentTarget\); return; \}\s*setSheet\(null\); setTray\(false\);\s*setPenPick\(i\);\s*restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); pick\(p\.t\);/.test(reader)
+  && /if \(on\) \{ if \(i < pens\.length\) setPenPick\(i\); openSheet\('style', e\.currentTarget\); return; \}\s*setSheet\(null\); setTray\(false\);\s*setPenPick\(i\);\s*restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); pick\(p\.t\);/.test(reader)
   && /p: SavedPen = penAt < 0 \? penNow : \{ \.\.\.FIRST_PENS\[0\] \};\s*flushSync\(\(\) => \{ setSheet\(null\); setTray\(false\); pick\(p\.t\); keepPens\(\[\.\.\.pens, p\]\); setPenPick\(pens\.length\); restyle\(p\.t, [^\n]*\);/.test(reader)
   && /penAt >= 0 && <div className="dir-part-reader-opts">\s*\{pens\.length > 1 && <>\s*<Opt Icon=\{ArrowLeft\} word="Move left"[^\n]*off=\{penAt === 0\}[^\n]*\n\s*<Opt Icon=\{ArrowRight\} word="Move right"[^\n]*off=\{penAt === pens\.length - 1\}[^\n]*\n\s*<\/>\}\s*<Opt Icon=\{CopyPlus\} word="Duplicate"[^\n]*off=\{pens\.length >= PENS_MAX\} onClick=\{copyPen\} \/>\s*<Opt Icon=\{Trash2\} word="Delete pen"[^\n]*onClick=\{removePen\}/.test(reader) && /const rest = pens\.filter\(\(_, i\) => i !== penAt\)/.test(reader)
   && /const penRow = pen === 'mine' \? \[\.\.\.pens, /.test(reader) && /data-new=\{i >= pens\.length \|\| undefined\}/.test(reader)
@@ -1433,7 +1435,7 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     'a piece the orchestra does not play keeps its place in the score book with a TACET page, posted or not (Grant, 2027-01-02)');
   // One score at a time (#reader-phone-memory; Grant, 2026-12-20): a whole concert in one book closed iPhone Safari.
   check(/hubParts: \[s\], fetchHubPart,/.test(scores) && /items: \[\{ k: 'part' as const, path: s\.path/.test(scores)
-    && /setlist: b\.scores\.map\(\(x, j\) => \(\{ title: x\.piece, by: x\.label, here: j === at, open: j === at \? undefined : ok => open\(b, opener, j, ok\) \}\)\)/.test(scores)
+    && /setlist: b\.scores\.map\(\(x, j\) => \(\{ title: x\.piece, by: x\.label, composer: x\.composer, here: j === at, open: j === at \? undefined : ok => open\(b, opener, j, ok\) \}\)\)/.test(scores)
     && /\{\.\.\.\(reading\.setlist \? \{ setlist: reading\.setlist \} : \{\}\)\}/.test(library),
     'a score book opens one score at a time; the reader\'s Setlist opens the others');
   // My library's rows (Grant, 2026-12-19: chips that looked tappable did nothing). The title opens the piece as Open does,
@@ -1747,18 +1749,18 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader),
     'reading, the top right is Newzik\'s, icons only: pencil, bookmark, Save, Print, then "…"; no View, Turns or Practice group, no metronome or tuner door');
   const rows = ['"Performance mode"', '"Edition"', '"Interactivity"', '"Piece details"', '"Share and export"', '"Settings"'].map(w => menu.indexOf(`word=${w}`));
-  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /\{onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs\.has\(here\.path\)\s*\? <>\s*<Row word="Jump" go onClick=\{\(\) => place\('jump', here\)\} \/>\s*<Row word="Smart buttons" go onClick=\{\(\) => place\('smart', here\)\} \/>/.test(menu) && /word="Export to PDF"/.test(menu)
+  check(rows.every((n, i) => n > 0 && (i === 0 || n > rows[i - 1])) && /word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test(menu) && /word="Trim margins" sw=\{trim\}/.test(menu) && /\{onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs\.has\(here\.path\)\s*\? <>\s*<Row Icon=\{CornerDownRight\} word="Jump" go onClick=\{\(\) => place\('jump', here\)\} \/>\s*<Row Icon=\{MousePointerClick\} word="Smart buttons" go onClick=\{\(\) => place\('smart', here\)\} \/>/.test(menu) && /word="Export to PDF"/.test(menu)
     && ['Display', 'Annotations', 'Page turn', 'Bluetooth pedal'].every(w => menu.includes(`word="${w}" go`))
     && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
   // Jumps on the music (#reader-jumps).
   check(/const PlaceMode = lazy\(\(\) => import\('\.\/PlaceMode'\)/.test(reader) && !/^import .*'\.\/PlaceMode'/m.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(placing \|\| cropping\) return;/.test(reader)
-    && /const busy = \[recording, draw, concert, cropping \|\| !!placing,/.test(reader) && /const quiet = rs\.autoHide && !placing/.test(reader),
+    && /const busy = \[recording, draw, concert, cropping \|\| !!placing,/.test(reader) && /const quiet = rs\.autoHide && !noFinger && !placing/.test(reader),
     'the Jump screen is loaded when asked, and the reader under it takes no key, hides no bar and lets no part in');
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
   check(/if \(g\.spot\) \{ lastTap\.current = null; g\.spot\.click\(\); return; \}/.test(reader) && /if \(spot && g\?\.kind === 'ink' && !g\.rub\) g\.over = spot;/.test(reader) && reader.includes(`.closest('button:not([data-side]):not(.spot-on), a')`) && !/onPointer/.test(readFileSync(new URL('./MusicSpots.tsx', import.meta.url), 'utf8')),
     'a touch on a spot reaches the page: a tap presses it, and a pinch, a swipe or a line may begin there');
-  check(/here && prefs\.has\(here\.path\)\s*\? <>\s*<Row word="Jump"/.test(reader) && /const place = \(kind[^\n]*\n\s*if \(recording\) \{ closeSheet\(\); setInkNote\(STOP_FIRST\); return; \}\n\s*closeSheet\(\);\n\s*if \(!spotsKnown\.has\(at\.path\)\) \{ setInkNote\([^\n]*\); return; \}\n\s*setAuto\(false\); setLanding\(null\); stillPage\(\); setPlacing\(/.test(reader)
+  check(/here && prefs\.has\(here\.path\)\s*\? <>\s*<Row Icon=\{CornerDownRight\} word="Jump"/.test(reader) && /const place = \(kind[^\n]*\n\s*if \(recording\) \{ closeSheet\(\); setInkNote\(STOP_FIRST\); return; \}\n\s*closeSheet\(\);\n\s*if \(!spotsKnown\.has\(at\.path\)\) \{ setInkNote\([^\n]*\); return; \}\n\s*setAuto\(false\); setLanding\(null\); stillPage\(\); setPlacing\(/.test(reader)
     && /whenKnown\(marks\.ownerId, key, 'btn', \(\) => setSpotsKnown\(withIt\)\)/.test(reader) && reader.match(/setPlacing\(\{/g)?.length === 1, 'Jump and Smart buttons wait for the saved list, or their tick would write over it');
   check(/const SmartMode = lazy\(\(\) => import\('\.\/SmartMode'\)/.test(reader) && !/^import .*'\.\/SmartMode'/m.test(reader), 'the Smart buttons screen is loaded when asked');
   check(/const go = !\(metroOn && bpm === s\.bpm\);\s*ask\(\{ what: 'metro', bpm: s\.bpm, \.\.\.\(s\.k === 'metro' \? \{ go \} : \{\}\) \}\);/.test(reader), 'a metronome button starts it and, pressed again, stops it; a tempo button never starts or stops it');
@@ -1881,7 +1883,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   && /savePrefs\(got\.path, \{ bm: got\.bm \}, \(\) => \{ bmSent\.current\.delete\(got\.path\); setSheet\(null\); setInkNote\(BOOKMARK_LOST\); panel\.current\?\.focus\(/.test(reader)
   && /if \(!bmKnown\.has\(got\.path\)\) return /.test(reader) && /bmSent\.current\.set\(got\.path, asSent\(got\.bm\)\);/.test(reader) && /\{write && waiting && <p /.test(bmPanel) && /!s\.metadata\.fromCache \|\| s\.get\(`prefs\.\$\{field\}`\) !== undefined/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8'))
   && /if \(why\) \{ setBad\(why\); return; \}/.test(bmPanel)
-  && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
+  && /onGo=\{at => \{ setSheet\(null\); if \(rs\.autoHide && !noFinger\) setBarsOff\(true\); turnTo\(at\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list and a failed save say so; a tap goes there, the bars get out of the way and the reader has the keys back');
 // ── Pieces in a book (#book-pieces, Grant 2026-12-19: "each piece should automatically get a bookmark to jump to that piece's beginning page") ──
 {
@@ -1891,10 +1893,11 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   const marksPanel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'bookmarks' && ("), reader.indexOf('{/* The pen, said until it has been found'));
   // The Setlist (#reader-setlist; Grant 2026-12-19: "a setlist view that will show the entire setlist in the order of the program
   // and be able to switch between pieces very quickly"): a book's pieces, or a single part's concert program, numbered, in order.
+  check(reader.includes("composer: p.composer, mark:") && reader.includes("plain(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(plain(find.trim()))") && reader.includes("normalizeText(s.replace(/[\\u2018\\u2019]/g, \"'\"))"), 'the Setlist search finds a composer, and an accented title typed without its accents');
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
-    && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => openSheet\('pieces', e\.currentTarget\)\}/.test(reader)
+    && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => \{ setFind\(''\); openSheet\('pieces', e\.currentTarget\); \}\}/.test(reader)
     && /<ListMusic size=\{22\} aria-hidden \/><\/button>\}/.test(reader)
-    && /pieces\.map\(\(p, i\) => \(\{ no: p\.no, title: p\.title, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
+    && /pieces\.map\(\(p, i\) => \(\{ no: p\.no, title: p\.title, composer: p\.composer, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
     && panel.length > 100 && /\{setlistPanel\}/.test(panel) && /<b className="dir-part-reader-setno" aria-hidden>\{count && \(\(r\.no \?\? i \+ 1\) \|\| ''\)\}<\/b>/.test(list) && /aria-current=\{r\.here \|\| undefined\} disabled=\{!r\.go\} onClick=\{\(\) => go\(r\)\}/.test(list)
     && /word="Previous"/.test(list) && /word="Next"/.test(list) && /const go = \(row\?: \{ go\?: \(\) => void \}\) => \{ closeSheet\(\); row\?\.go\?\.\(\); \};/.test(list)
     && !/piecesList|<h3>Pieces<\/h3>/.test(reader) && marksPanel.length > 100 && !/setRows|setlistPanel/.test(marksPanel)
@@ -1914,7 +1917,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)
     && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(app) && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(library)
     && /piece: pieceTitle \}\);/.test(app) && /pieces: numbered\(pieceStarts\(inBook\), c\.front\?\.rows\),\n/.test(app) && /no: p\.tacet \? 0 : \+\+n,/.test(app) && /pieces: pieceStarts\(inBook\),\n/.test(setlists)
-    && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece \}\);/.test(setlists),
+    && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece, composer \}\);/.test(setlists),
     'a concert book, a next-call book, a setlist and a score book each hand the reader their pieces, worked out from the entries as the book is built and never stored; a single part has none');
 }
 // ── The player's page shows without waiting for the marking code (#reader-first-page) ──
@@ -2450,7 +2453,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // The Player view's reader opens from <body> (#phone-office): in the view's scrolling box an iPhone crops it.
   check(/const overPage = \(reader: ReactNode\) => preview\s*\? createPortal\([\s\S]{0,240}?, document\.body\)\s*: reader;/.test(app)
     && /\{reading && overPage\(\s*<Suspense fallback=\{null\}>\s*<PartReader key=/.test(app)
-    && /body:has\(> div > \.dir-part-reader\) > :not\(:has\(> \.dir-part-reader\)\) \{ display: none; \}/.test(css),
+    && /body:has\(> div > \.dir-part-reader:not\(\.dir-home-tools\)\) > :not\(:has\(> \.dir-part-reader\)\) \{ display: none; \}/.test(css),
     'the Player view\'s reader is drawn from the page body, whole on an iPhone, and prints alone from there');
   // Nothing that opens from the reader's foot is under the page arrows (Grant's screenshot, 2026-12-30).
   check(/\.dir-part-reader-arrow \{ position: absolute; top: 50%; z-index: 1;/.test(css) && /\.dir-part-reader-tray \{[^}]*z-index: [1-9]/.test(css)
@@ -2583,7 +2586,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(syncs === 2 && (app.match(/\{!preview && (after\.length === 0 && )?<p className="dir-member-more"><CalendarSync first="calls"/g) ?? []).length === syncs,
     'the player page syncs a calendar, on the player\'s own calls first, and never in Player view');
   const musician = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
-  check(/<div className="no-print dir-musician-bar" /.test(musician) && /:root:has\(\.dir-part-reader\) \.dir-musician-bar \{ visibility: hidden; \}/.test(sheet),
+  check(/<div className="no-print dir-musician-bar" /.test(musician) && /:root:has\(\.dir-part-reader:not\(\.dir-home-tools\)\) \.dir-musician-bar \{ visibility: hidden; \}/.test(sheet),
     'the Player view\'s bar leaves the tab order while a part is open');
 }
 
@@ -2855,10 +2858,11 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const r = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
+check(/setPiano\(true\); if \(rs\.autoHide && !noFinger\) \{ setBarsOff\(true\); setHint\(false\); \}/.test(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8')), 'opening the piano puts the bars away, and a note hidden with them takes no Escape of its own (#reader-piano)');
   check(r.includes('export const BARS_IDLE_MS = 4000;')
-    && r.includes('const quiet = rs.autoHide && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !piano && !hint && pages > 0;')
+    && r.includes('const quiet = rs.autoHide && !noFinger && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
-    && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);'),
+    && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !question && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);'),
     'the bars hide 4 s after the last touch, never while marking, in concert mode or with something open');
   check(r.includes('export const BARS_TURNED_MS = 1000;') && r.includes('const inSight = halfOn && !auto ? page + 0.5 : page;') && r.includes('    byHand.current = !autoTurn.current;') && r.includes("if (e ? e.type === 'pointerdown' || e.type === 'keydown' : !wasQuiet.current) byHand.current = false;")
     && r.includes('useBarsLeave(panel, draw && !concert, !!barsOff);'),
@@ -2871,7 +2875,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'pages are drawn for the whole reader: showing or hiding the bars, marking and zoom never throw the drawn pages away');
   check(css.includes('@media screen { .dir-part-reader-duo:not([data-on]) > .dir-part-reader-stage { position: absolute; inset: 0; z-index: -1; } }')
       && r.includes('<div ref={roomRef} className="dir-part-reader-room" aria-hidden />')
-      && /const barsStay = draw \|\| concert \|\| !rs\.autoHide;/.test(r) && /if \(barsStay\) \{ top = /.test(r)
+      && /const barsStay = draw \|\| concert \|\| !rs\.autoHide \|\| noFinger;/.test(r) && /if \(barsStay\) \{ top = /.test(r)
       && r.includes('const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();') && r.includes('seen: bottom - top };')
       && r.includes('o = was.all === r.all ? r : was;') && r.includes('a.scrollTop = (top + o.top + o.h / 2 - topOf(oh, was)) * k + topOf(h, r) - r.top - r.h / 2;'),
     'the page lies under the bars across the whole reader, and clears the ones that stay: marking, concert mode, hiding switched off');
@@ -2923,7 +2927,27 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'a part counts as opened only when a page of it is on screen, by the copy shown, and never from the Player view or a view-only score');
 }
 
+for (const file of ['PartReader.tsx', 'ReaderAudio.tsx']) check(!/window\.(confirm|prompt|alert)\(/.test(readFileSync(new URL(file, import.meta.url), 'utf8')), `${file} asks in the reader's own box, never the browser's (#reader-ask)`);
+{
+  const ask = readFileSync(new URL('ReaderAsk.tsx', import.meta.url), 'utf8');
+  check(/useLayoutEffect\(\(\) => \{ at\.current = performance\.now\(\); \}, \[say\]\);/.test(ask), 'a question asked anew starts its 500 ms again, so a double tap never answers words unread (#reader-ask)');
+  check(/if \(say && field && window\.innerHeight < 500\) d\.querySelector<HTMLButtonElement>\('button\[type=button\]'\)!\.focus\(\);/.test(ask), 'a phone held sideways raises no keyboard for the optional note, and Cancel has the keys');
+}
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
+// The joined reader tools (#reader-ask, #reader-piano, #reader-home-tools): what no browser check can press.
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/maxLength: 200, onKeyDown: noEnter \}/.test(reader) && /const noEnter = [^\n]+if \(e\.key === 'Enter'\) e\.preventDefault\(\); \};/.test(reader),
+    'Enter in the note of Send sends nothing');
+  check(/const noFinger = pencil && !rs\.fingers;/.test(reader) && /const quiet = rs\.autoHide && !noFinger &&/.test(reader)
+    && (reader.match(/rs\.autoHide && !noFinger/g) ?? []).length === 3 && !/if \(rs\.autoHide\)[^\n]{0,10}setBarsOff\(true\)/.test(reader),
+    'the bars are not put away where a finger\'s tap is dropped and could not bring them back');
+  check(/data-stay=\{!rs\.autoHide \|\| noFinger \|\| undefined\}/.test(reader) && /if \(noFinger\) setBarsOff\(off => off && false\);/.test(reader),
+    'bars that cannot be put away are fitted round, and come back if they were away');
+  check(/title: s\.title, by: s\.by, composer: s\.composer,/.test(reader) && /by: x\.label, composer: x\.composer,/.test(readFileSync(new URL('./ScoreBooks.tsx', import.meta.url), 'utf8')),
+    'the Setlist search finds a composer in a score book');
+  check(/const HomeTools = lazy\(\(\) => \(READS \? import\('\.\/HomeTools'\)/.test(app), 'the home cards are behind the reader\'s switch');
+}
 console.log('playerPage self-check OK');
 
 // #piece-pages (Grant, 2026-12-20): the page number and Go to page are the current piece's, not the whole book's.

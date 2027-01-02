@@ -4,6 +4,8 @@ paths:
   - "src/director/member/PageScrubber.tsx"
   - "src/director/member/readerMotion.css"
   - "src/director/member/barsLeave.ts"
+  - "src/director/member/ReaderAsk.tsx"
+  - "src/director/member/readerAsk.css"
   - "scripts/reader-layout.browser-check.mjs"
 ---
 
@@ -61,17 +63,34 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   the button as the panel opens, and again when the reader's size changes: `--rd-sheet-aim` for a panel, `--rd-tool-aim` for the tuner, metronome and recorder (two
   names, since a take's card stays up while a panel opens), `--rd-sheet-top` for how tall it may be. `scale`, never `transform`:
   the marking tools' panels are placed by `transform`. Its point is on the holder, since the panel scrolls and would cut it off.
-  Shutting is at once, but for the marking bar's trays, Color and Shapes (#reader-bar-points): `shrinkBack.ts` puts back what
-  React took away for 180 ms, as `data-open="off"` and inert, so look for a panel with `:not([data-open="off"])`. Those stand by
+  Shutting, each goes back into it (`shrinkBack.ts` puts back what React took away for 180 ms, as `data-open="off"` and
+  inert): the cards under the bars and the Setlist by their holder, set back after what it stood behind (the holder is placed
+  by what is before it), with `data-closing` so that nothing reads it as open; the marking bar's trays, Color and Shapes by
+  themselves (#reader-bar-points), so look for a panel there with `:not([data-open="off"])`. Those stand by
   their button (`--back`, a clamp of the panel's own width) and the kit draws their point. A group in the "…" menu is a `Sub`, one box inside a grid row that opens over 300 ms.
+  A card put back keeps its own aim (`openSheet` writes it on the holder before the next one is measured), keeps an open
+  group open, and is not shown at all once marking has begun (the top bar it hung from is gone).
 - **The tuner is there at every width.**
+- **The reader asks in its own box** (#reader-ask, `ReaderAsk.tsx`), never `window.prompt` or `window.confirm`: go to page, the
+  note on Send, the clear questions, removing a recording. A native modal: no key or touch in it reaches the reader, so a
+  pedal turns nothing behind it; the second tap of a double tap (500 ms, from the
+  box or its words) answers nothing; on a phone held sideways the optional note raises no keyboard (Cancel has the keys),
+  and a keyboard under a box leaves the page as it is (measured by the reader's width); a box that asks for typing is shown
+  with `flushSync` in the tap that asked, or an iPhone raises no keyboard. A question belongs to the page or part it was asked
+  of and goes when that does (an automatic turn, another player's). A Send or a Clear answers for the words and the layer
+  asked of: anything changed since, and it is asked again. Nothing on a timer runs under a question (`idleMs`). No
+  `defaultValue` on the page number, or iOS types after it. The box sits in `--vv-top`/`--vv-h` (an iPhone keyboard); an
+  Android one shrinks the page, which is not measured again while a question takes typing and the room is only shorter
+  (a turn still fits). Over a sideways iPhone keyboard the field and its two buttons stand in one row (`readerAsk.css`).
+  `reader-layout.browser-check.mjs --only ask`.
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.
 - **Every page number a person reads is the piece's own**: the page number, a bookmark's card, a bookmark's row (with
   the piece under it in a book), the page strip and its large picture. The Setlist shows none, since every piece begins on its own page 1.
 - **What goes hands its focus to the reader** (a bar that hides, the page strip, a note's Got it), or Tab no longer brings
   the bars back and Escape shuts the part.
-- **The piano's door is the "…" menu** (#reader-piano): its row shuts the menu and any card, and leaves the bars alone.
+- **The piano's door is the "…" menu** (#reader-piano): its row shuts the menu and any card, and clears the bars off the music at
+  once, as Newzik does (unless Auto-dismiss is off).
   While marking it is away, or its keys lie over the tools; Done brings it back.
 - **Concert mode keeps `ReaderSounds` mounted** (`concert`): silent, nothing shown, and a file being added goes on. When it
   ends, the list opens only if a file is still going up, went in or was refused meanwhile, and says which.
@@ -82,3 +101,6 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   panels, the strip's large picture) takes the inset off again. Beside a score the part begins mid-screen: its back arrow has none.
   On a phone the page number waits while the first-time note is up,
   or it lies on the page arrow. `notch` in the browser check sets the insets itself.
+- **The Setlist has a search box** (title, part or composer, accents or not; a piece keeps its program number; only the
+  rows scroll, and on a phone held sideways Previous and Next give the keyboard their room). The panel hangs at the foot, so
+  with an iPhone keyboard up it stands `fixed` inside `--vv-top`/`--vv-h` (member.css).

@@ -138,6 +138,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-own-boxes',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'The reader asks in its own boxes',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Go to page, Send and Clear now ask in the reader itself, not in a grey browser box.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-white-out-sepia',
     personnel: true,
     date: '2027-01-02',
@@ -145,6 +154,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-16',
     bullets: ['With Sepia on, white-out is now cream like the page. Turn Sepia off and it is white again, at once. Saved and printed copies stay white.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-icons-wood-block',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'A low wood block, and pictures in the reader menu',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: [
+      'The metronome has a low wood block beside the high one.',
+      'Every row in the first list of the reader\'s "…" menu has its own small picture.',
+    ],
   }] : []),
   {
     id: '2027-01-01-gradebook-sideways',
@@ -170,6 +191,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The name decides who gets the part: "Trumpet 2 & 3" goes to both chairs. The music and everyone\'s marks stay as they are.',
     ],
   }] : []),
+  // Small reader fixes. Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-typing-undo',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Reader: undo while typing',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['With a keyboard, Cmd or Ctrl and Z in a box you are typing in now undoes your typing, not a pen line on the page.'],
+  }] : []),
   // Select takes a whole mark by any part of it (#reader-select-part). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-select-part',
@@ -179,6 +210,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-31',
     bullets: ['In the reader, a loop that catches any part of a line, shape, stamp, words or picture now takes the whole thing.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-cards-shrink',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Cards go back into their button',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Shutting Bookmarks, the "…" menu, the title list or the Setlist in the reader now shrinks it back into the button it came from.'],
   }] : []),
   // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
@@ -196,6 +236,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // Long email addresses (#no-cut-words). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-setlist-search',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Search the setlist while reading',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['The Setlist in the reader has a search box: type a title, or a composer where the list names one.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-long-emails',
     personnel: true,
     date: '2027-01-01',
@@ -206,6 +255,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-piano-bars',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'More music above the piano',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Opening the piano puts the bars away, so the music fills the screen above the keys. Tap the middle of the page to bring them back.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-piano-cards',
     personnel: true,
     date: '2027-01-01',
@@ -215,6 +273,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: ['On the reader\'s piano, the sound and settings cards now open out of their button, and each family of sounds has an icon.'],
   }] : []),
   // The grid under two fingers, in Crop. Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-crop-done',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Crop fades away',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Done and Cancel in Crop now fade back to your music instead of jumping.'],
+  }] : []),
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-crop-grid',
     personnel: true,
@@ -283,6 +350,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: ['In Edit Event, pressing the X on a piece in a rehearsal now takes it off when you save. Some pieces used to come back.'],
   },
   // Recordings, closer to Newzik's (#reader-takes, #reader-recordings-list). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-home-tools',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Metronome and tuner on your home page',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Under Music, Metronome and Tuner open without opening a part, with the same settings as in the reader.'],
+  }] : []),
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-recordings',
     personnel: true,
