@@ -543,15 +543,22 @@
    file, the name opens the part, Replace sits at the right end. The outline
    and the dividers are the app's one line (#clear-lines). */
 .dir-posted-parts.dir-posted-list { display: block; border: 1px solid var(--dir-border); border-radius: 10px; overflow: hidden; }
-.dir-posted-part { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; padding: 4px 6px 4px 12px; }
+.dir-posted-part { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; min-height: 44px; padding: 4px 6px 4px 12px; }
 .dir-posted-part + .dir-posted-part { border-top: 1px solid var(--dir-border); }
-.dir-posted-part-open { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--dir-blue-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+/* A name keeps its longest word whole: where that leaves no room for both buttons, Replace goes under, at the right. */
+.dir-posted-part-open { flex: 1 1 0; min-width: min-content; min-height: 44px; padding: 0; border: 0; background: none; color: var(--dir-blue-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: break-word; }
 .dir-posted-part-open:focus-visible, .dir-posted-part-replace:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
 /* Four :root beat the look's `.dir-page-body > * .dir-btn { flex: 1 1 auto }`
    (six classes deep), which made Replace half the row. min-width holds the
    button the same width in its "Replacing…" state, so the row does not jump. */
 :root:root:root:root .dir-app .dir-posted-part .dir-posted-part-replace { flex: 0 0 auto; width: auto; min-width: 104px; min-height: 44px; padding: 4px 14px; font-size: 13px; color: var(--dir-text); border: 1px solid var(--glass-line); background: transparent; }
-.dir-posted-part > .dir-field-hint { flex: 1 1 100%; }
+.dir-posted-part > .dir-field-hint { order: 2; flex: 1 1 100%; }
+/* Rename (#part-rename): the name's box and its two buttons have the line under the row, so Replace stays where it was. */
+.dir-posted-part-name { order: 1; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 4px 0; }
+.dir-posted-part-name > textarea { flex: 1 1 16em; min-width: 0; }
+/* The same in My parts, in Player view: the part's own row, then Rename. */
+.dir-line-list > li.dir-posted-part { padding: 0 0 6px; border-top: 0; }
+.dir-posted-part > .dir-line-item { flex: 1 1 12em; width: auto; }
 
 /* The public site at every width and text size (#public-fit, 2026-12-20): every
    control measured at 280 to 1600px in Normal, Large and Largest text. Text

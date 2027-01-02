@@ -138,8 +138,12 @@ export function steer(frame: HTMLIFrameElement, tell: (v: TubeView) => void): Tu
 
 /** In points: the strip above the video, the least YouTube allows a video either way, and what a small window has beside it: the edge that sizes it, and a line at each side. */
 export const STRIP = 44, LEAST = 200, BESIDE = 22;
-/** Widths of the whole window, as every size here is: the smallest, and the one it has until someone sizes it. */
-export const SMALL = LEAST + BESIDE, MIDDLE = 400;
+/** Widths of the whole window, as every size here is: the smallest, which is the video and its line, and the one it has until someone sizes it. */
+export const SMALL = LEAST + 2, MIDDLE = 400;
+/** The smallest there was before, with the edge beside it. Under it the edge narrows to nothing (readerYouTube.css) and the strip thins to this. */
+const EDGED = LEAST + BESIDE, THIN = 28;
+/** How tall the strip is in a small window this wide. */
+export const stripOf = (wide: number) => Math.min(STRIP, Math.round(THIN + (wide - SMALL) * (STRIP - THIN) / (EDGED - SMALL)));
 /** How tall the video is in a small window this wide. */
 export const highOf = (wide: number) => Math.max(LEAST, Math.round((wide - BESIDE) * 9 / 16));
 /** And how wide a window its height asks for. */
@@ -157,7 +161,9 @@ export function keptSize(text: string | null): Kept {
   let k: Partial<Record<keyof Kept, unknown>> | null = null;
   try { k = JSON.parse(text ?? 'null'); } catch { /* not ours */ }
   const num = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : or);
-  return { wide: Math.max(SMALL, num(k?.wide, MIDDLE)), big: k?.big === true, tall: num(k?.tall, 0) };
+  const wide = num(k?.wide, MIDDLE);
+  // Left at what was the smallest, it is the smallest still.
+  return { wide: wide === EDGED ? SMALL : Math.max(SMALL, wide), big: k?.big === true, tall: num(k?.tall, 0) };
 }
 
 // ── Where the window rests ──

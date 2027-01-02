@@ -95,6 +95,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On a phone, the student\'s name stays in view while you swipe.',
     ],
   },
+  // Rename a posted part (#part-rename). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-part-rename',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Parts: a posted part can be renamed',
+    audience: 'staff' as const,
+    expires: '2027-01-16',
+    bullets: [
+      'Owners, Admins and Librarians have a Rename button beside each part, in Repertoire and in My parts in Player view.',
+      'The name decides who gets the part: "Trumpet 2 & 3" goes to both chairs. The music and everyone\'s marks stay as they are.',
+    ],
+  }] : []),
   // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-sent-shows',
@@ -711,14 +724,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
-    id: '2027-01-01-reader-youtube-size',
+    id: '2027-01-02-reader-youtube-size',
     personnel: true,
-    date: '2027-01-01',
+    date: '2027-01-02',
     title: 'Make the YouTube window any size',
     audience: 'both' as const,
     expires: '2027-01-31',
     bullets: [
       'Pinch with two fingers to make the video very small or large. Put the first finger on the dark strip above the video or on its gold edge.',
+      'The smallest is now smaller: the video and a thin strip, with no gold edge. Pinch on the strip, or tap the arrows, to make it larger again.',
       'You can also drag the gold edge with one finger, or tap the arrows for small, middle and large.',
       'It stays the size you leave it on this device.',
     ],
