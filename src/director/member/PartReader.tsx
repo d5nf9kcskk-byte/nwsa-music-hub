@@ -735,7 +735,7 @@ const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.Score
 class PanelGuard extends Component<{ children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? <p role="alert">This did not load. Check your internet, then close the Hub and open it again.</p> : this.props.children; }
+  render() { return this.state.failed ? <p role="alert">This did not load. Check your internet, then close the app and open it again.</p> : this.props.children; }
 }
 function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose: () => void }) {
   return (
