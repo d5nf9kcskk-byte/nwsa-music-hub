@@ -11,6 +11,7 @@ import { applyPlan, COLLECTION_LABEL, OP_VERB, decodeProposalData } from '../pen
 import type { PendingAction } from '../pendingActions';
 import type { Announcement, CalendarEvent, RepertoirePiece, SignupForm } from '../types';
 import './approvals.css';
+import { plainError } from '../../shared/plainError';
 
 /**
  * The director's sign-off queue (#approvals). Everything a Student Assistant
@@ -102,11 +103,11 @@ export function ApprovalsView() {
       await recordDecision(a.id, 'approved', { applied: true });
     } catch (err) {
       await recordDecision(a.id, 'approved', {
-        applyError: err instanceof Error ? err.message : 'The change could not be applied.',
+        applyError: plainError(err, 'It may refer to something that has since been deleted.'),
       }).catch(() => {});
       window.alert(
         'That change could not be applied. It may refer to something that has since been deleted.\n\n'
-        + (err instanceof Error ? err.message : ''),
+        + plainError(err, ''),
       );
     } finally {
       setBusyId(null);

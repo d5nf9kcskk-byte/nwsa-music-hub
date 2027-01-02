@@ -27,6 +27,7 @@ import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { assignsParts, looksOnly, writesOrchestraLayer } from '../scopedRoles';
 import { useSetAndScore } from './postedPartsReader';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
@@ -541,7 +542,7 @@ function RepertoireForm({
       onBack();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 

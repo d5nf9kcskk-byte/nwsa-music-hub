@@ -10,6 +10,7 @@ import { todayStr, musicEnsembles, WEEKDAY_LABELS, parseDate } from '../utils';
 import { useModalA11y } from '../../shared/useModalA11y';
 import type { Student, Ensemble, RosterOverride } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Rotations — the single reference point for standing weekly rotations
@@ -132,7 +133,7 @@ export function RotationsView() {
     setError('');
     try {
       await deleteOverrides(g.docs.map(d => d.id), `Removed ${g.student.name}'s rotation — restore?`);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not delete — try again.'); }
+    } catch (e) { setError(plainError(e, 'Could not delete. Try again.')); }
   }
 
   async function handleSave(student: Student, w: ReturnType<typeof rotationWrites>, replacing?: RotationGroup) {
@@ -248,7 +249,7 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
       onClose();
     } catch (e) {
       setSaving(false);
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     }
   }
 

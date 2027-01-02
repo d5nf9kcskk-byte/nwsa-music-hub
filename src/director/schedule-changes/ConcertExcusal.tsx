@@ -11,6 +11,7 @@ import { displayName } from '../../shared/personName';
 import { backdropClose } from '../../shared/backdropClose';
 import type { CalendarEvent, ConcertExcusal, Ensemble, ExcusalCategory, RosterOverride, Student } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { plainError } from '../../shared/plainError';
 
 function concertLabel(e: CalendarEvent | undefined, ensembleMap: Record<string, Ensemble>) {
   if (!e) return 'A concert that has since been deleted';
@@ -70,7 +71,7 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
       setSaved(`Saved — ${student.name} is off ${picks.length === 1 ? 'that concert' : `those ${picks.length} concerts`}.`);
       setPicked([]); setCategory(''); setRecord(''); setRequestedBy('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     } finally { setBusy(false); }
   }
 
@@ -191,7 +192,7 @@ export function QuickExcusalSheet({ student, event, students, overrides, eventsB
       }, excusalOverrides(student.id, picks));
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     } finally { setBusy(false); }
   }
 

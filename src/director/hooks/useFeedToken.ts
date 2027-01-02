@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { doc, onSnapshot, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useCurrentDirector } from '../currentDirector';
+import { plainError } from '../../shared/plainError';
 
 /**
  * The unguessable token in one person's private calendar URL.
@@ -77,7 +78,7 @@ export function useFeedToken(prefix: FeedTokenKind) {
       // Rules deploy in their own workflow, so there is a window where this
       // write is refused. Surfacing it beats a button that silently does
       // nothing and a link that never resolves.
-      setError(e instanceof Error ? e.message : 'Could not save the link — try again.');
+      setError(plainError(e, 'Could not save the link. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -93,7 +94,7 @@ export function useFeedToken(prefix: FeedTokenKind) {
     try {
       await deleteDoc(ref);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not turn the link off — try again.');
+      setError(plainError(e, 'Could not turn the link off. Try again.'));
     } finally {
       setBusy(false);
     }

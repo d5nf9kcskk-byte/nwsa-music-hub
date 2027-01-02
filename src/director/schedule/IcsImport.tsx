@@ -5,6 +5,7 @@ import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import type { CalendarEvent } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
+import { intoView, plainError } from '../../shared/plainError';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { ORG } from '../../org';
 import { GrowTextarea } from '../../shared/GrowTextarea';
@@ -123,18 +124,17 @@ export function IcsImport({ onClose }: Props) {
       const res = await fetch(`https://corsproxy.io/?url=${encodeURIComponent(url.trim())}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.text();
-      const evs = parseIcs(body);
-      setParsed(evs);
-      setStatus('idle');
-    } catch (e) {
-      setError(`Couldn't fetch calendar: ${(e as Error).message}. Try pasting the ICS text instead.`);
+      read(body);
+    } catch {
+      setError('That calendar did not open. Check the address, or choose Paste ICS and paste its text.');
       setStatus('error');
     }
   }
 
-  function handleParse() {
-    const evs = parseIcs(text);
-    setParsed(evs);
+  function read(body: string) {
+    const evs = parseIcs(body);
+    setParsed(evs.length ? evs : null);
+    setError(evs.length ? '' : 'No events found there. It has to be an .ics calendar file.');
     setStatus('idle');
   }
 
@@ -150,7 +150,7 @@ export function IcsImport({ onClose }: Props) {
       } as Omit<CalendarEvent, 'id'>)));
       setStatus('done');
     } catch (e) {
-      setError(`Import failed: ${(e as Error).message}`);
+      setError(plainError(e, 'The import stopped partway. Press Import again: events already added are skipped.'));
       setStatus('error');
     }
   }
@@ -194,7 +194,7 @@ export function IcsImport({ onClose }: Props) {
                 <div className="dir-field">
                   <label className="dir-label">{__ORG_PERSONNEL__ ? 'Calendar file (.ics)' : 'ICS text'}</label>
                   {__ORG_PERSONNEL__
-                    ? <input className="dir-input" type="file" accept=".ics,text/calendar" onChange={e => { const f = e.target.files?.[0]; setParsed(null); setText(''); if (f) void f.text().then(setText); }} />
+                    ? <input className="dir-input" type="file" accept=".ics,text/calendar" onChange={e => { const f = e.target.files?.[0]; setParsed(null); setText(''); setError(f && !f.size ? 'That file is empty. Choose another one.' : ''); if (f) void f.text().then(setText); }} />
                     : <GrowTextarea className="dir-input dir-textarea" spellCheck={false} value={text} onChange={e => { setText(e.target.value); setParsed(null); }} rows={6} placeholder="Paste the raw ICS content here…" />}
                 </div>
               )}
@@ -218,7 +218,7 @@ export function IcsImport({ onClose }: Props) {
                 </div>
               </div>
 
-              {error && <div className="dir-import-error">{error}</div>}
+              {error && <div key={error} ref={intoView} role="alert" className="dir-import-error">{error}</div>}
 
               {parsed !== null && (
                 <div className="dir-gen-preview">
@@ -243,7 +243,7 @@ export function IcsImport({ onClose }: Props) {
             {parsed === null ? (
               <button
                 className="dir-btn dir-btn-primary"
-                onClick={mode === 'url' ? handleFetch : handleParse}
+                onClick={mode === 'url' ? handleFetch : () => read(text)}
                 disabled={status === 'fetching' || (mode === 'url' ? !url.trim() : !text.trim())}
               >
                 {status === 'fetching' ? 'Fetching…' : 'Preview'}

@@ -11,6 +11,7 @@ import {
 } from './rosterCsv';
 import { backdropClose } from '../../shared/backdropClose';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { intoView, plainError } from '../../shared/plainError';
 
 /**
  * Roster spreadsheet import (beta). Parses a CSV/TSV of students + parent
@@ -40,7 +41,7 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
 
   function readFile(file: File) {
     const reader = new FileReader();
-    reader.onload = () => { setText(String(reader.result ?? '')); setPlan(null); setError(''); };
+    reader.onload = () => { setText(String(reader.result ?? '')); setPlan(null); setError(reader.result ? '' : 'That file is empty. Choose another one.'); };
     reader.readAsText(file);
   }
 
@@ -97,7 +98,7 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
       setReport({ added, updated, skipped: plan.unchanged + plan.ambiguous.length });
       setStatus('done');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import failed partway through. Some rows may have been written.');
+      setError(plainError(e, 'The import stopped partway, so some rows may be saved. Import the same file again: students already added are matched by name.'));
       setStatus('idle');
     }
   }
@@ -156,10 +157,10 @@ export function RosterImport({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
 
-              {error && <div className="dir-import-error">{error}</div>}
+              {error && <div key={error} ref={intoView} role="alert" className="dir-import-error">{error}</div>}
 
               {plan && (
-                <div className="dir-gen-preview">
+                <div ref={intoView} className="dir-gen-preview">
                   <div className="dir-gen-preview-count">
                     Create {plan.creates.length} · Update {plan.updates.length} · Unchanged {plan.unchanged}
                     {plan.ambiguous.length > 0 ? ` · ${plan.ambiguous.length} ambiguous (skipped)` : ''}

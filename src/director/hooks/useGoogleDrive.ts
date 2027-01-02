@@ -8,6 +8,7 @@ import type { Auth } from 'firebase/auth';
 import { auth } from '../firebaseAuth';
 import { drivePopupApart, putBackSignIns } from '../driveSignIn';
 import { ORG } from '../../org';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -103,7 +104,7 @@ export function useGoogleDrive() {
         ...d,
         error: code === 'auth/popup-blocked'
           ? 'Your browser blocked the popup — allow popups for this site and try again.'
-          : e instanceof Error ? e.message : 'Could not connect Drive',
+          : plainError(e, 'Could not connect Google Drive. Try again.'),
       }));
       setLoading(false);
       return null;
@@ -123,7 +124,7 @@ export function useGoogleDrive() {
       try { await shareFolder(token, subId, SERVICE_ACCOUNT_EMAIL); } catch { /* ignore */ }
       return { folderId: subId, folderUrl };
     } catch (e) {
-      setDrive(d => ({ ...d, connected: true, error: e instanceof Error ? e.message : 'Could not create Drive folder' }));
+      setDrive(d => ({ ...d, connected: true, error: plainError(e, 'Could not make the Google Drive folder. Try again.') }));
       return null;
     } finally {
       setLoading(false);
@@ -139,8 +140,7 @@ async function driveFetch(token: string, path: string, init?: RequestInit) {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init?.headers },
   });
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body?.error?.message ?? `Drive API error ${res.status}`);
+    throw new Error(`Google Drive did not do that (error ${res.status}). Try again in a moment.`);
   }
   return res.json();
 }
