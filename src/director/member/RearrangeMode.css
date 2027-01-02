@@ -1,0 +1,62 @@
+/* Rearrange (#reader-rearrange): the pages of a part as small pictures, in the player's own order. */
+.rearr { --blue: #0a62e0; position: fixed; inset: 0; z-index: var(--z-modal, 200); display: flex; flex-direction: column; background: #e9e9ec; color: #1d1d1f; outline: none; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; font-size: 16px; }
+.rearr button { font: inherit; color: inherit; cursor: pointer; }
+.rearr button:disabled { opacity: 0.35; cursor: default; }
+.rearr button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+/* Clear of a sideways phone's camera (#reader-notch). */
+.rearr > * { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+.rearr-top { flex: none; display: flex; align-items: center; gap: 8px; padding-block: calc(env(safe-area-inset-top) + 6px) 2px; background: #fafafb; }
+.rearr-top > h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: break-word; }
+.rearr-top small { display: block; font-size: 14px; font-weight: 400; color: #55555c; }
+.rearr .rearr-text { flex: none; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--blue); }
+.rearr .rearr-done { font-weight: 600; }
+.rearr-tools { flex: none; display: flex; align-items: center; gap: 4px; padding-block: 0 4px; background: #fafafb; border-bottom: 1px solid #cfcfd4; }
+.rearr-tools > .rearr-text { flex: 1; min-width: 0; }
+.rearr-round { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; }
+.rearr-note { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; background: #fff3cd; border-bottom: 1px solid #cfcfd4; }
+.rearr-note > p { flex: 1 1 240px; margin: 0; font-size: 15px; line-height: 20px; }
+
+.rearr-grid { flex: 1; min-height: 0; overflow: hidden auto; padding-block: 14px 24px; overscroll-behavior: contain; }
+.rearr-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--least), 42vw), 1fr)); gap: 16px 14px; }
+.rearr-page, .rearr-gone { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 6px; border: 0; border-radius: 12px; background: none; }
+/* A square: a page stands in it the same whichever way it is turned. */
+.rearr-pic { position: relative; width: 100%; aspect-ratio: 1; }
+.rearr-pic > * { position: absolute; inset: 0; margin: auto; }
+.rearr-pic > img { max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3); pointer-events: none; }
+.rearr-pic > i { width: 77%; height: 100%; display: grid; place-items: center; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2); font-style: normal; font-size: 14px; color: #6a6a70; }
+.rearr-num { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; font-variant-numeric: tabular-nums; }
+.rearr-num b { font-weight: 600; }
+.rearr-num small { font-size: 14px; color: #55555c; }
+.rearr-page[data-on] { background: #cfe0fb; }
+.rearr-tick { position: absolute; top: 8px; right: 8px; padding: 4px; border-radius: 50%; background: var(--blue); color: #fff; }
+.rearr-grid[data-held] .rearr-page { cursor: grabbing; }
+.rearr-page[data-held] { opacity: 0.55; }
+.rearr-page[data-held][style*="translate"] { z-index: 2; opacity: 0.9; pointer-events: none; }
+.rearr-page[data-gap]::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: -10px; width: 5px; border-radius: 3px; background: var(--blue); }
+.rearr-page[data-gap="after"]::before { left: auto; right: -10px; }
+.rearr-grid[data-moving] .rearr-page:not([data-on]) { box-shadow: inset 5px 0 0 -1px var(--blue); }
+.rearr-end { display: grid; place-items: center; min-height: 88px; border: 2px dashed var(--blue); border-radius: 12px; background: none; }
+.rearr .rearr-end { color: var(--blue); }
+.rearr-out { margin-top: 22px; padding-top: 12px; border-top: 1px solid #cfcfd4; }
+.rearr-out > h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.rearr-out > p { margin: 0 0 8px; font-size: 15px; color: #55555c; }
+.rearr-gone > .rearr-pic { opacity: 0.55; }
+
+/* Of one height for two lines, so the pages do not jump as it changes. */
+.rearr-said { flex: none; display: grid; place-content: center; min-height: 48px; margin: 0; padding-block: 4px; background: #fafafb; border-top: 1px solid #cfcfd4; font-size: 15px; line-height: 20px; text-align: center; }
+.rearr-foot { flex: none; display: flex; justify-content: center; gap: 4px; padding-block: 2px calc(env(safe-area-inset-bottom) + 6px); background: #fafafb; }
+.rearr-foot > button { flex: 1 1 0; min-width: 0; max-width: 130px; min-height: 52px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 12px; background: none; }
+.rearr-foot > button > svg { flex: none; color: var(--blue); }
+.rearr-foot > button > span { font-size: 13px; line-height: 16px; }
+.rearr-foot > button[aria-pressed="true"] { background: #cfe0fb; }
+@media (max-width: 480px) { .rearr-said { min-height: 68px; } }
+/* A phone on its side: each row as low as a finger allows. */
+@media (max-height: 500px) {
+  .rearr-top { padding-block: calc(env(safe-area-inset-top) + 2px) 2px; border-bottom: 1px solid #cfcfd4; }
+  /* Undo, Redo and the rest stand in the top bar, where the title was. */
+  .rearr-top > h2 { visibility: hidden; max-height: 44px; }
+  .rearr-tools { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top) + 2px); left: calc(env(safe-area-inset-left) + 90px); right: calc(env(safe-area-inset-right) + 80px); padding: 0; border: 0; background: none; }
+  .rearr-said { min-height: 28px; }
+  .rearr-foot > button { flex-direction: row; justify-content: center; gap: 6px; min-height: 44px; }
+}
+@media print { .rearr { display: none; } }

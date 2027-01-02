@@ -4,7 +4,7 @@
  *   node --experimental-strip-types src/director/member/pagePoints.selfcheck.ts
  */
 import { heldOn } from './selectPlace.ts';
-import { inHeight, boxStyle, heldPt, levelled, levelTurn, onSheet, roomAt, offPaper, pointAt, recut, shows, spun as turnedBy, toPagePoints, turnOf, viewAt, viewBox, type Cut, type Laid } from './pagePoints.ts';
+import { inHeight, quarterCut, boxStyle, heldPt, levelled, levelTurn, onSheet, roomAt, offPaper, pointAt, recut, shows, spun as turnedBy, toPagePoints, turnOf, viewAt, viewBox, type Cut, type Laid } from './pagePoints.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -86,7 +86,7 @@ for (const r of [0, 1, -20, 45]) for (const tall of [300, 792, 1400]) {
 // An upright line by the slanted edge of the view goes as far as it has room, and no box round it says otherwise.
 { const g = turned(ways.whole, 45), [x, y] = pointAt(g, 0.86, 0.5), [ux, uy] = turnedBy(0, 45, -45), xy = [x - ux, y - uy, x + ux, y + uy], [dx, dy] = turnedBy(60, 0, -45), t = heldOn(g, [{ xy }], { dx, dy, k: 1, deg: 0, cx: 0, cy: 0 }); check(near([t.dx, t.dy], [dx, dy]), `a slanted line near the edge is free to move (${t.dx}, ${t.dy})`); }
 // Level with the view and back; and the printed page lies in a level box where its points do.
-for (const r of [0, 1, -7.25, 45]) for (const [x, y] of [[0, 0], [12.5, 700], [612, 3]]) {
+for (const r of [0, 1, -7.25, 45, 90, 180, 270, 86, 225]) for (const [x, y] of [[0, 0], [12.5, 700], [612, 3]]) {
   const g = { r }, [u, v] = levelled(g, [x, y]), back = levelled(g, [u, v], true), [a, b, c, d, e, f] = levelTurn(g, 1990, 2010, 3);
   check(near(back, [x, y]) && u > 0 && v > 0 && near([a * x * 3 + c * y * 3 + e, b * x * 3 + d * y * 3 + f], [(u - 1990) * 3, (v - 2010) * 3]), `level at ${r} and back`);
 }
@@ -96,8 +96,17 @@ for (const r of [12, -12, 3, 45, -45]) for (const at of [[60, 5, 500, 90], [5, 2
   const now = onSheet(g, [x0, y0, x1, y1]), back = levelled(g, [now[0], now[1], now[2], now[1], now[2], now[3], now[0], now[3]], true);
   check(back.every(v => v > -1e-6) && now[2] === x1 && now[3] === y1 && (at[0] !== 300 || near(now, [x0, y0, x1, y1])), `a level box at ${r} keeps to the paper by its own side (${now.map(v => v - 2000)})`);
 }
+// ...and on a page on its side (#reader-rearrange), by whichever sides are the paper's there. One well inside is left alone.
+for (const [r, q] of [[90, 90], [180, 180], [270, 270], [102, 90], [168, 180], [315, 270], [135, 90], [135, 180], [45, 90]]) for (const at of [[60, -5, 500, 90], [-5, 200, 90, 640], [300, 300, 400, 400]]) {
+  const g = { r, q }, box = levelled(g, [at[0], at[1], at[2], at[3]]), was = [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])];
+  const now = onSheet(g, was), back = levelled(g, [now[0], now[1], now[2], now[1], now[2], now[3], now[0], now[3]], true), stays = now.filter((v, i) => Math.abs(v - was[i]) < 1e-6).length;
+  check(back.every(v => v > -1e-6) && stays >= 2 && (at[0] !== 300 || stays === 4), `a level box at ${r} keeps to the paper (${now.map(v => v - 2000)})`);
+}
+// Which way up a page stands is said, never worked out from its turn: 90 and 45 more is 180 and 45 less, and 90 and 45 less is 45.
+{ const c = (r: number, q: number) => quarterCut({ x: 0, y: 0, width: 612, height: 792, r }, q), got = [c(45, 90), c(-45, 180), c(-45, 90), c(45, 270), c(0, 90)];
+  check(got[0].r === got[1].r && got.map(g => g.q).join() === '90,180,90,270,90', `a page straightened as far as it goes still stands the way it was turned (${got.map(g => `${g.r}@${g.q}`)})`); }
 // A hairpin's two arms: as far as the paper goes, and no farther (#reader-straighten).
-for (const r of [3, -3, 30, -45]) {
+for (const r of [3, -3, 30, -45, 180]) {
   const g = { r }, [x, y] = levelled(g, [300, 30]), room = roomAt(g, x, y), ends = levelled(g, [x, y - room, x, y + room], true);
   check(near([Math.min(...ends)], [0]) && Math.abs(r) + room > 30, `a hairpin at ${r} has the same room both ways (${room})`);
 }

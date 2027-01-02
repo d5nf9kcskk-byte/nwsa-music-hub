@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // A player's own order of the pages (#reader-rearrange). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-rearrange',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'In a part: put the pages in your own order',
+    audience: 'both' as const,
+    expires: '2027-02-01',
+    bullets: [
+      'Open "…", Edition, Rearrange. Drag a page where you want it, turn it, copy it, take it out, or add a blank page.',
+      'Only you see it. Your marks stay on their pages, and Put back as posted is always there.',
+      'Save and Print now give you the pages as you have them: cropped, straightened and in your order. To get the pages as posted, turn that off under Settings, Annotations.',
+    ],
+  }] : []),
   // Save all my parts, the short menus, and the small tidy-ups (#save-all, #short-menu, #empty-section). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-save-all-parts',

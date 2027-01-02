@@ -40,9 +40,9 @@ assert.match(css, /\.dir-part-reader-curl \{[^}]*pointer-events: none;/);
 const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
 assert.match(reader, /const turnCurls = useEffectEvent\(\(\) => curls\(performance\.now\(\), !moves\(\) \|\| metroOn \|\| auto\)\);/);
 assert.match(reader, /const stillPage = \(\) => \{ turning\.current = false; endCurl\(\); scroller\.stop\(\); \};/);
-assert.equal(reader.match(/stillPage\(\); set(?:Cropping|Placing)\(/g)?.length, 2);
-// Every way to another page is a turn and says so: `turnTo` holds the one `setPage`, beside the one that keeps an opening file's page in range.
-assert.equal(reader.match(/\bsetPage\(/g)?.length, 2);
+assert.equal(reader.match(/stillPage\(\); set(?:Cropping|Placing|Arranging)\(/g)?.length, 3);
+// Every way to another page is a turn and says so: `turnTo` holds the one `setPage`, beside the two that keep the page on screen: as their own order of the pages comes (#reader-rearrange), and in an opening file's range.
+assert.equal(reader.match(/\bsetPage\(/g)?.length, 3);
 assert.match(reader, /turning\.current = true;\s*letSettle\(\);\s*setPage\(to\);/);
 assert.equal(reader.match(/turning\.current = true;/g)?.length, 4);
 console.log('pageCurl: ok');

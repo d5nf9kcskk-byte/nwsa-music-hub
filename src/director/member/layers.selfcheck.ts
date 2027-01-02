@@ -139,6 +139,7 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   const view = readPrefs({ prefs: { trim: true, wide: 'yes', zoom: 2.25, boost: true } });
   check(view.trim && !view.wide && view.zoom === 2.25 && view.boost && readPrefs({ prefs: { zoom: 9 } }).zoom === 1 && readPrefs({ prefs: { zoom: 'big' } }).zoom === 1,
     'the view settings: only a true switch is on, and a zoom outside 1 to 3 is no zoom');
+  check(JSON.stringify(readPrefs({ prefs: { ord: [{ n: 2 }, { p: 2 }, { p: 1, q: 90 }] } }).ord) === '[{"n":2},{"p":2},{"p":1,"q":90}]' && readPrefs({ prefs: { ord: { 0: 1 } } }).ord.length === 0 && readPrefs(null).ord.length === 0, 'the order of the pages (#reader-rearrange); what is not one is as posted');
   // Crop (#reader-crop): a box of fractions of the page; read through readCrop, dragged and slid within the page.
   const cropped = readPrefs({ prefs: { crop: { x: 0.1, y: 0.05, w: 0.8, h: 0.9 } } }).crop;
   check(cropped?.w === 0.8 && readPrefs({ prefs: { crop: { x: 0.5, y: 0, w: 0.9, h: 1 } } }).crop === null && readPrefs({ prefs: { crop: { x: 0, y: 0, w: 1, h: 1 } } }).crop === null && readPrefs({ prefs: { crop: 'box' } }).crop === null, 'a crop is a box on the page; one off the page, too small or whole reads as no crop');
@@ -188,6 +189,7 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
     'the Parts view: a player has the copy posted now, an older one, or no record');
   check(fetchState(rec, { path: 'members/parts/p/Oboe.pdf' }) === 'has' && fetchState(rec, { path: 'members/parts/p/Oboe.pdf', sha256: 'cc' }) === 'old', 'a part posted with no hash counts by its path alone');
   check(readPrefs({ prefs: { bare: true } }).bare && !readPrefs({ prefs: { bare: 'yes' } }).bare && !readPrefs(null).bare, 'marks go into Save and Print unless the player turned that off for the part');
+  check(readPrefs({ prefs: { asis: true } }).asis && !readPrefs({ prefs: { asis: 1 } }).asis && !readPrefs(null).asis, 'and the crop and the page order, the same');
   check(readPrefs({ prefs: { two: true } }).two && !readPrefs({ prefs: { two: 1 } }).two && !readPrefs({ prefs: { two: 'yes' } }).two && !readPrefs(null).two,
     'score view (two pages) is on only when the player switched it on for the part');
   const read = readPrefs({ prefs: { bm: [{ p: 3, n: 'x'.repeat(90) }, { p: 0, n: 'no' }, { p: 2.5, n: 'no' }, { p: 4 }, 'junk', { p: 1, n: 'Top' }, { p: 3, n: 'Again' }] } }).bm;

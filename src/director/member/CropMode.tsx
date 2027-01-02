@@ -41,7 +41,8 @@ const MID = [0.5, 0.5] as const;
 const NONE: ReadonlySet<number> = new Set();
 
 /** A page of what is open: its part, its own page of `count`, its crop as saved, and whether the part's margins are trimmed. */
-export interface CropPage { path: string; p: number; count: number; crop: PartCrop | null; trim: boolean }
+/** `no`: the page's number as posted, which says whether it is an odd one: a scan is crooked by the side of the sheet, in any order (#reader-rearrange). */
+export interface CropPage { path: string; p: number; no: number; count: number; crop: PartCrop | null; trim: boolean }
 /** What Done hands over for one part: the pages that were touched (null: no crop). */
 export interface CropChange { path: string; count: number; pages: ReadonlyMap<number, PartCrop | null> }
 
@@ -127,7 +128,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   const move = (a: Pt, b: Pt, k: number) => { if (can && paper) mend(c => recut(c, paper, a, b, k, LEAST)); };
   const turn = (r: number) => mend(({ x, y, w, h }) => ({ x, y, w, h, ...(r ? { r } : {}) }));
   // Odd and even as the page numbers on screen have them: a piece may be two parts, one after the other.
-  const plus = on ? said(page).n - on.p : 0, takes = (which: Which, p: number) => which === 'all' || (p + plus) % 2 === (which === 'odd' ? 1 : 0);
+  const plus = on ? on.no - on.p : 0, takes = (which: Which, p: number) => which === 'all' || (p + plus) % 2 === (which === 'odd' ? 1 : 0);
   /** A part of one page has no even one, or no odd one: no row says it was done. */
   const some = (which: Which) => !!on && (takes(which, 1) || (on.count > 1 && takes(which, 2)));
   const apply = (which: Which) => {

@@ -31,7 +31,7 @@ paths:
 - **A page in `pc` with the whole page as its box is not cut**, though `crop` is set: that is Reset this page.
 - **A page is the part file's own**, as marks are, so each page of a concert book takes its own part's crop.
   Odd and even go by the numbers the reader shows.
-- **A crop changes what is drawn and never a mark.** Save and Print keep the PDF's own page. Nothing is larger than the page.
+- **A crop changes what is drawn and never a mark.** Save and Print cut and straighten the page too, unless the part is set to go as posted (`aiso-reader-rearrange.md`). Nothing is larger than the page.
 - **Straighten** (#reader-straighten): `turn`, a list of `{p, r}` of its own, degrees clockwise, at most 45 each way, about the
   middle of the cut. Never on `pc` or `crop`: an app from before writes those whole, and one crop there straightened nothing any
   more. Its Reset leaves the turns. A page turned with no cut
@@ -43,7 +43,7 @@ paths:
   its own it put the old turn back at its next move.
 - **A page turns about the middle of its own cut, never of the view it lies in** (`inHeight`, for a half turn): about the other
   middle the music stayed right and every mark slid off it.
-- **Words, stamps and photos are square to the paper**, not to the straightened music: they have no turn of their own. What is
+- **Words, stamps and photos are square to the paper**, not to the straightened music: they have no turn of their own. Only on a page turned on its side do new ones stand upright for the eye (#reader-rearrange). What is
   dragged out by its corners (a box, a circle, a staff, a hairpin, a snippet) is level with what is seen (`levelled`), or it
   held something else than what was dragged round, by the way the hand went. A side past the paper's edge comes in alone (`onSheet`). On a turned page such a box is slanted on the
   paper, so it has the one round handle. What is pasted on another page looks as it did where it was copied (`clipTurn`),

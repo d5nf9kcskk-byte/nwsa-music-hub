@@ -758,14 +758,14 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
 
   // ── Marks in a concert book (#book-marks) ──
   // A TACET page takes no marks and SAYS so: in startInk, the one place every writing pointer goes, never a silent pen.
-  check(/if \(!p\?\.g\.ref\) \{ if \(p\) \{ stopFirstOff\(\);[^\n]*if \(draw && onPart\) setOtherPart\(TACET_NOTE\);[^\n]*else setTacetTry\(page\); offAtLift\.current = false;[^\n]*\} return false; \}/.test(reader), 'a pen or finger on a TACET page is refused in startInk, and the reader is told which page');
+  check(/if \(!p\?\.g\.ref\) \{ if \(p\) \{ stopFirstOff\(\);[^\n]*if \(draw && onPart\) setOtherPart\(order\?\.rows\[page\]\?\.path \? BLANK_NOTE : TACET_NOTE\);[^\n]*else setTacetTry\(page\); offAtLift\.current = false;[^\n]*\} return false; \}/.test(reader), 'a pen or finger on a TACET page is refused in startInk, and the reader is told which page');
   check(/const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on\.';/.test(reader)
-    && /\{!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">\{onFront \? FRONT_NOTE : TACET_NOTE\}<\/p>\}/.test(reader)
-    && /const nowhere = draw && !onPart && tacetTry === page \? \(onFront \? FRONT_NOTE : TACET_NOTE\) : '';/.test(reader) && /\{liesOver\(inkNote\) \? noteSaid\(inkNote, pencil\) : nowhere\}/.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
+    && /\{!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">\{noMarks\}<\/p>\}/.test(reader) && /const noMarks = onFront \? FRONT_NOTE : onBlank \? BLANK_NOTE : TACET_NOTE;/.test(reader)
+    && /const nowhere = draw && !onPart && tacetTry === page \? noMarks : '';/.test(reader) && /\{liesOver\(inkNote\) \? noteSaid\(inkNote, pencil\) : nowhere\}/.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
   // While marking in a book, a screen reader is told which part the pen is on: marks are the part's. The page itself prints it.
   check(/`Writing on \$\{penName\}\$\{book \? `, \$\{partSaid\}` : ''\}\. /.test(reader)
     && /const partSaid = book && partName \? partName : 'this part';/.test(reader), 'marking in a book says the part the pen is on to a screen reader');
-  check(/on \$\{every \? `every page of \$\{partSaid\}` : 'this page'\}\?/.test(reader) && /made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader),
+  check(/on \$\{every \? `every page \$\{order \? 'shown ' : ''\}of \$\{partSaid\}` : 'this page'\}\?/.test(reader) && /made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader),
     'Clear part and the older-copy notice name the part in a book');
   // The pen is found: "you can write on this", and Mark in the accent, until the player writes once, opens the tools or says Got it.
   check(/const MARK_TIP_KEY = 'hub\.partReader\.markTip';/.test(reader) && /const \[markTip, setMarkTip\] = useState\(markTipDue\);/.test(reader), 'the write-on-it tip is kept per device');
@@ -1042,6 +1042,24 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   drawStroke(ctx, { tool: 'im', color: 'k', w: 1 }, decodePts(pic.pts));
   check(calls[0] === 'beginPath(0)' && calls.at(-1) === 'stroke(0)' && !calls.some(c => c.startsWith('drawImage')),
     'with no image to hand, a picture draws a grey frame where it is (the reader draws the image itself)');
+}
+
+// ── A stamp and words on a page turned on its side (#reader-rearrange) ──
+{
+  const near = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 0.15);
+  const flat = makeText('Solo\nsul G', 'k', 300, 400, 1, 10) as Stroke, word = { ...flat, r: -90 }, b = markBox(flat), t = markBox(word), w = b.x1 - b.x0, h = b.y1 - b.y0;
+  // Turned left about its point, it runs up the page from there, and its second line is to the right.
+  check(near([t.x0, t.y0, t.x1, t.y1], [294, 400 - w, 294 + h, 400]), 'turned words cover what they are drawn on');
+  check(hitsStroke(word, 300, 400 - w + 2, 0) && !hitsStroke(word, 300 + w - 2, 400, 0) && hitsStroke(flat, 300 + w - 2, 400, 0), 'and are found there, not where they would lie upright');
+  const clef = { ...makeStamp('gclef', 'k', 300, 400, 1, 20), r: 90 } as Stroke, sb = stampBox('gclef', 20)!;
+  check(sb.h > sb.w * 2 && hitsStroke(clef, 300 + sb.h / 2 - 1, 400, 0) && !hitsStroke(clef, 300, 400 + sb.h / 2 - 1, 0), 'so is a stamp');
+  check(isStroke(word) && isStroke(clef) && pasted(word, 1, 1, 9).r === -90 && near(decodePts(moved(word, 0, 0, 1, (t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2, 180).pts), [300, 400]), 'a copy keeps the turn, and words go round by their own middle');
+  const calls: string[] = [], ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => { calls.push(`${k}(${a.filter(v => typeof v === 'number').map(v => Math.round((v as number) * 100) / 100)})`); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(ctx, word, [300, 400]);
+  check(calls.slice(0, 4).join() === 'save(),translate(300,400),rotate(-1.57),fillText(0,0)' && calls.at(-1) === 'restore()', `turned about its point, and the canvas is put back (${calls.join(' ')})`);
 }
 
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');

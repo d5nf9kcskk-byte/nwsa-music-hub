@@ -19,7 +19,8 @@ export default function PartFile({ bytes, title, fileName, note, onClose }: {
   opener?: HTMLElement;
   marks?: unknown;
   startPage?: number;
-  onTurned?: (page: number) => void;
+  startPlace?: number;
+  onTurned?: (page: number, place: number) => void;
   onClose: () => void;
 }) {
   const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
