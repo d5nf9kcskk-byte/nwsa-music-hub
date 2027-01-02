@@ -1445,9 +1445,11 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    with a part open, File > Print prints the part's page and nothing else. ── */
 @media print {
   .dir-app.dir-member, .dir-member .dir-content { height: auto; overflow: visible; }
-  .dir-member:has(> .dir-part-reader) > :not(.dir-part-reader) { display: none; }
+  .dir-member:has(> .dir-part-reader:not(.dir-home-tools)) > :not(.dir-part-reader) { display: none; }
   /* The same where the reader opens from <body>. */
-  body:has(> div > .dir-part-reader) > :not(:has(> .dir-part-reader)) { display: none; }
+  body:has(> div > .dir-part-reader:not(.dir-home-tools)) > :not(:has(> .dir-part-reader)) { display: none; }
+  /* The home page's Metronome or Tuner card is no part (#reader-home-tools): the page prints without it. */
+  .dir-part-reader.dir-home-tools { display: none !important; }
   .dir-part-reader { position: static; }
   .dir-part-reader > :not(:has(canvas)), .dir-part-reader > :is(.dir-part-reader-foot, .dir-part-reader-kit), .dir-part-reader button { display: none; }
   .dir-part-reader > .dir-part-reader-head { display: none !important; }

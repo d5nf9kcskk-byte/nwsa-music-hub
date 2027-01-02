@@ -99,4 +99,4 @@ must not regress.
   takes no touch. It keeps the account's settings as the reader does (`keepSetup`), and it is unmounted when the card
   shuts or a part opens, so nothing clicks or listens unseen.
   Escape and Back shut the card alone (`useModalA11y`), the screen stays awake (`useAwake`), and what the reader's own
-  class brings that covers a page (Player view's bar put away) must leave `.dir-home-tools` out.
+  class brings that covers a page (Player view's bar put away, Print showing the part alone) must leave `.dir-home-tools` out.

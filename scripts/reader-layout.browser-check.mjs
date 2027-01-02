@@ -84,6 +84,9 @@ const home = async (w, h) => {
     check(await g.ev(`!!document.activeElement.closest('.dir-home-tools')`), `${name}: the ${tool} card has the keys, the first time too`);
     const r = await g.ev(`(() => { const r = ${CARD}.getBoundingClientRect(); const holder = document.querySelector('.dir-home-tools').getBoundingClientRect(); const under = document.elementFromPoint(5, innerHeight - 5); return [r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, r.height > 100, !under.closest('.dir-home-tools'), getComputedStyle(${CARD}).pointerEvents]; })()`);
     check(r[0] && r[1] && r[2] && r[3] === 'auto', `${name}: the ${tool} card is whole on the screen and covers nothing else (${r})`);
+    await g.send('Emulation.setEmulatedMedia', { media: 'print' });
+    check(await g.ev(`document.querySelector('.dir-member').innerText.length > 100 && !${CARD}.offsetWidth`), `${name}: with the ${tool} open, Print prints the page and not the card`);
+    await g.send('Emulation.setEmulatedMedia', { media: '' });
     await g.key('Escape'); await sleep(FORMED);
     check(await g.ev(`!document.querySelector('.dir-home-tools:not(.hub2-ghost)') && document.activeElement.textContent.trim() === '${tool}'`), `${name}: Escape shuts the ${tool} and its button has the keys`);
   }
