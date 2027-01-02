@@ -300,11 +300,14 @@ let clip: { path: string; page: number; list: Stroke[]; n: number; r: number } |
 const keepClip = (on: Under, list: Stroke[]) => { clip = { path: on.ref.path, page: on.ref.page, list, n: 0, r: on.r ?? 0 }; };
 /** How far what is pasted on another page turns, so that it looks as it did where it was copied (#reader-straighten). */
 const clipTurn = (on: Under) => (clip && !(clip.path === on.ref.path && clip.page === on.ref.page) ? clip.r - (on.r ?? 0) : 0);
+/** Words turned about their middle can begin off the paper, where no point is kept: all that is pasted is made this far in from its
+ *  edge, and put where it goes after. */
+const clipSlide = (on: Under) => (clip && !(clip.path === on.ref.path && clip.page === on.ref.page) && quarterOf(clip.r) !== quarterOf(on.r) ? 1000 : 0);
 /** The marks to paste on (path, page): each paste on the page they came from lands 12 points lower right than the last. */
 /** `here`: where they were, for a paste that is put in its own place (#reader-paste-here). */
 function fromClip(on: Under, here = false): Stroke[] {
   if (!clip) return [];
-  const same = clip.path === on.ref.path && clip.page === on.ref.page, off = !here && same ? 12 * ++clip.n : 0;
+  const same = clip.path === on.ref.path && clip.page === on.ref.page, off = (!here && same ? 12 * ++clip.n : 0) + clipSlide(on);
   // A stamp and words stay as they stood for the eye, whichever way up the two pages are.
   const by = same ? 0 : quarterOf(clip.r) - quarterOf(on.r), mid = (s: Stroke) => { const b = markBox(s)!; return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
   return clip.list.map(s => {
@@ -1060,7 +1063,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const woLive = useRef(false);
   /** The marked copy last made for Save or Print (#reader-marked-pdf), until the marks change. */
   // The kept marked copy, good only while nothing it shows has changed: every change to marks, layers or settings counts `changed` up.
-  const copy = useRef<{ at: number; file: File } | null>(null);
+  const copy = useRef<{ at: number; file: File; /** It lacks something, and is kept for one more tap only. */ once?: boolean } | null>(null);
   const changed = useRef(0);
   const keys = useRef(new Map<string, string>());
   const store = useRef(new Map<string, PartMarks>());
@@ -1590,14 +1593,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const pages = doc?.numPages ?? 0;
   // The order came or changed: the same page stays up, wherever it is now. And a part replaced by a shorter one since the page was noted opens on its last page.
   const [laidAs, setLaidAs] = useState(order);
-  // Opened afresh at the start of a part or a piece, it is the start of their own order that comes up, whatever page that is; until
-  // the orders are in hand or they turn.
-  const [fresh, setFresh] = useState(startPlace ? 0 : startPage);
-  const freshOn = fresh && postedMarks ? pageRef(postedMarks.parts, fresh)?.path : undefined;
+  // As it opens, what comes up is the start of their own order where it was opened at the start of a part or a piece, whatever page
+  // that is, or the place it was left at. A book's parts answer one after another, so that is asked again of each order, until all
+  // are in hand or the player turns. `at`: the page put up last. An order that comes later moves nobody.
+  const [opening, setOpening] = useState<{ at: number } | null>({ at: startPage });
   if (laidAs !== order) {
-    const start = fresh && page === (laidAs?.from.get(fresh) ?? fresh) ? order?.from.get(fresh) : undefined;
-    setLaidAs(order); setHalf(false); setPage(start ?? followPage(laidAs, page, order, laidAs ? 0 : startPlace));
-  } else if (fresh && freshOn && prefs.has(freshOn) && ordsNow === ords) setFresh(0);
+    const now = opening?.at === page, to = (now && !startPlace && order?.from.get(startPage)) || followPage(laidAs, page, order, now ? startPlace : 0);
+    setLaidAs(order); setHalf(false); setPage(to); setOpening(now ? { at: to } : null);
+  } else if (opening && (opening.at !== page || (posted && ordsNow === ords && !!postedMarks?.parts.every(p => prefs.has(p.path))))) setOpening(null);
   else if (pages && page > pages) setPage(pages);
   /** The last reader page on screen (the right-hand one in score view). */
   const starts = useMemo(() => pieces.map(p => p.at), [pieces]);
@@ -2247,16 +2250,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (mine) try {
         const { arrangedPdf } = await import('./arrangedPdf');
         file = named(await arrangedPdf(overlays.length ? new Uint8Array(await file.arrayBuffer()) : bytes, seen), overlays.length ? 'marked' : 'my pages');
-      } catch { whole = false; setInkNote(PAGES_LEFT_OUT); }
+      } catch { whole = false; }
       // Kept only if nothing changed while it was made: a mark written meanwhile must not be missing from the next hand-over.
       // Nor a picture that could not be had (no signal): the next hand-over tries again.
-      copy.current = at === changed.current && !missing && whole ? { at, file } : null;
-      if (missing) setInkNote(PICTURE_LEFT_OUT);
+      copy.current = at === changed.current ? { at, file, ...(missing || !whole ? { once: true } : {}) } : null;
+      if (missing || !whole) setInkNote([missing && PICTURE_LEFT_OUT, !whole && PAGES_LEFT_OUT].filter(Boolean).join(' '));
       return file;
     } catch { setInkNote(MARKS_LEFT_OUT); return plain; }
   };
   /** Making the copy can outlast the tap a phone's share sheet needs: the copy is kept, and the next tap hands it over at once. */
-  const hand = async (go: (f: File) => Promise<boolean | 'again'>) => { if ((await go(await markedCopy())) === 'again') setInkNote(TAP_AGAIN); };
+  const hand = async (go: (f: File) => Promise<boolean | 'again'>) => {
+    const again = (await go(await markedCopy())) === 'again', once = copy.current?.once;
+    if (again) setInkNote(n => (!once || !n ? TAP_AGAIN : n.endsWith('once more.') ? n : `${n} Tap once more.`));
+    else if (once) copy.current = null; // one that lacks something is for the tap that was asked for, and no other
+  };
   useEffect(() => {
     const marks = postedMarks; // another order of the pages starts no listener again
     if (!marks) return;
@@ -2697,6 +2704,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const kept = viewCache.current;
     if (kept.doc !== doc || kept.geo !== geo) {
       for (const d of kept.views.values()) d.c.width = d.c.height = 0;
+      // Here and not in an effect of its own: this drawing may ask for a page's margins before that one runs.
+      if (kept.doc !== doc) boxes.current.clear();
       viewCache.current = { doc, geo, views: new Map() };
     }
     const views = viewCache.current.views;
@@ -2914,7 +2923,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return () => { dead = true; for (const t of tasks) t.cancel(); };
   }, [doc, order, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread]);
   // Another part's pages have other boxes, and its kept pages go with it.
-  useEffect(() => { boxes.current.clear(); for (const q of heldPages.current.values()) { HELD_PAGES.delete(q); q.cleanup(); } heldPages.current.clear(); }, [doc]);
+  useEffect(() => { for (const q of heldPages.current.values()) { HELD_PAGES.delete(q); q.cleanup(); } heldPages.current.clear(); }, [doc]);
   useEffect(() => () => { for (const d of viewCache.current.views.values()) d.c.width = d.c.height = 0; viewCache.current.views.clear(); }, []);
 
   /** Lay the page out at zoom `z` at once (the drawn page stretches until the
@@ -3390,7 +3399,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (keep.length < from.length) setInkNote(PICTURE_OWN);
     // Their middle where the finger was, and all of them in sight: this page may be cut another way than the one they were copied on.
     // From the keyboard they keep their own places, and are brought into sight only where none of them would be seen.
-    const b = boxOf(keep), mx = b ? (b.x0 + b.x1) / 2 : 0, my = b ? (b.y0 + b.y1) / 2 : 0, { x, y } = to ?? { x: mx, y: my };
+    const b = boxOf(keep), mx = b ? (b.x0 + b.x1) / 2 : 0, my = b ? (b.y0 + b.y1) / 2 : 0, { x, y } = to ?? { x: mx - clipSlide(g), y: my - clipSlide(g) };
     const deg = clipTurn(g), put = { dx: x - mx, dy: y - my, k: 1, deg, cx: x, cy: y }, parts = keep.map(partOf);
     // On a page that lies another way they are turned where they are, and kept on the paper: what is past its edge can never be picked up again.
     const { width, height } = g.paper ?? g.size, own = deg ? heldTo(parts, put, { l: 0, t: 0, r: width, b: height }, undefined, false) : put, there = deg ? keep.map(s => twisted(s, own)) : keep;

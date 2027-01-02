@@ -1630,16 +1630,18 @@ check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) 
 check(/onClick=\{\(\) => \(steps\.at \? onDone\(list\) : onCancel\(\)\)\}>Done/.test(readFileSync(new URL('./RearrangeMode.tsx', import.meta.url), 'utf8')), 'Done with nothing changed saves nothing: an order kept for the copy before this one is not put out by a look');
 check(/b => b\.at !== card\.from && samePage\(b\.at, card\.to\)/.test(readFileSync(new URL('./BookmarksPanel.tsx', import.meta.url), 'utf8')) && /samePage=\{samePage\}/.test(reader), 'on the second copy of a page the card says which bookmark the tick replaces');
 check(/const view =\(partHere \? prefs\.get\(partHere\) : undefined\) \?\? NO_PREFS;/.test(reader) && /const ownPiece = partHere && isLibraryPath\(partHere\)/.test(reader), 'a blank page is shown as its part is, two at once too, and a recording plays on over it');
-check(/const start = fresh && page === \(laidAs\?\.from\.get\(fresh\) \?\? fresh\) \? order\?\.from\.get\(fresh\) : undefined;/.test(reader) && /setPage\(start \?\? followPage\(laidAs, page, order, laidAs \? 0 : startPlace\)\);/.test(reader) && /prefs\.has\(freshOn\) && ordsNow === ords\) setFresh\(0\);/.test(reader), 'a part opened afresh opens on the first page of their order, and an order that comes later moves nobody');
-check(/if \(same\) return on;\s*other \?\?= u;/.test(reader) && /if \(!dead\) boxes\.current\.set\(m, found\);/.test(reader) && /return pasted\(now, off \+ x - nx, off \+ y - ny, 0\);/.test(reader), 'what is held stays on the copy it is on; no page is trimmed by what was measured for another; words pasted on a page on its side stay beside what they stood beside');
+check(/const now = opening\?\.at === page, to = \(now && !startPlace && order\?\.from\.get\(startPage\)\) \|\| followPage\(laidAs, page, order, now \? startPlace : 0\);/.test(reader)
+  && /else if \(opening && \(opening\.at !== page \|\| \(posted && ordsNow === ords && !!postedMarks\?\.parts\.every\(p => prefs\.has\(p\.path\)\)\)\)\) setOpening\(null\);/.test(reader),
+  'what is opened afresh opens on the first page of their order, or the place it was left at, whichever of the PDF and the parts\' settings come first; an order that comes later moves nobody');
+check(/if \(same\) return on;\s*other \?\?= u;/.test(reader) && /if \(!dead\) boxes\.current\.set\(m, found\);/.test(reader) && /if \(kept\.doc !== doc\) boxes\.current\.clear\(\);\s*viewCache\.current = /.test(reader) && /clipSlide\(on\);/.test(reader) && /to \?\? \{ x: mx - clipSlide\(g\), y: my - clipSlide\(g\) \};/.test(reader) && /return pasted\(now, off \+ x - nx, off \+ y - ny, 0\);/.test(reader), 'what is held stays on the copy it is on; no page is trimmed by what was measured for another; words pasted on a page on its side stay beside what they stood beside');
 // The copy is as the player has the pages (#reader-rearrange, arrangedPdf.ts): by the POSTED page, the marks laid on first, and never half done without a word.
 check(/const own = \(path\?: string\) => \{ const p = path && prefs\.get\(path\); return p && !p\.asis \? p : undefined; \};/.test(reader)
   && /const laid = __ORG_STANDALONE__ \? null : layOrder\(postedMarks\.parts, posted\.numPages, path => own\(path\)\?\.ord\);/.test(reader) && /const mine = !__ORG_STANDALONE__ && \(!!laid \|\| seen\.some\(s => s\.crop\)\);/.test(reader)
-  && /catch \{ whole = false; setInkNote\(PAGES_LEFT_OUT\); \}/.test(reader) && /word="Save and Print with my crop and page order" sw=\{!view\.asis\}/.test(reader),
+  && /catch \{ whole = false; \}/.test(reader) && /setInkNote\(\[missing && PICTURE_LEFT_OUT, !whole && PAGES_LEFT_OUT\]\.filter\(Boolean\)\.join\(' '\)\);/.test(reader) && /word="Save and Print with my crop and page order" sw=\{!view\.asis\}/.test(reader),
   'Save and Print hand over the pages cropped, straightened and in the player\'s own order, unless the part is set to go as posted; a copy that could not be made so says so and is not kept');
-check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\) return 'again';/.test(reader) && /if \(\(await go\(await markedCopy\(\)\)\) === 'again'\) setInkNote\(TAP_AGAIN\);/.test(reader)
-  && /if \(copy\.current\?\.at === at\) return copy\.current\.file;/.test(reader) && /copy\.current = at === changed\.current && !missing && whole \? \{ at, file \} : null;/.test(reader)
-  && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && !/copy\.current = null;/.test(reader),
+check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\) return 'again';/.test(reader) && /const again = \(await go\(await markedCopy\(\)\)\) === 'again', once = copy\.current\?\.once;\s*if \(again\) setInkNote\(n => \(!once \|\| !n \? TAP_AGAIN : /.test(reader)
+  && /if \(copy\.current\?\.at === at\) return copy\.current\.file;/.test(reader) && /copy\.current = at === changed\.current \? \{ at, file, \.\.\.\(missing \|\| !whole \? \{ once: true \} : \{\}\) \} : null;/.test(reader)
+  && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && (reader.match(/copy\.current = null;/g) ?? []).length === 1,
   'when making the copy outlasts the tap, the copy is kept and the next tap hands it over; any change to marks, layers or settings (and nothing else: not a repaint) makes a new one, and a copy that a change overtook is not kept');
 const copyMaker = readFileSync(new URL('./markedPdf.ts', import.meta.url), 'utf8');
 check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.getCropBox\(\), page\.getMediaBox\(\)\);\s*\/\/[^\n]*\n\s*if \(!box\) throw new Error\('page box'\);/.test(copyMaker)
@@ -1680,8 +1682,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select, and a photo that finishes after the reader is closed is on its page');
   check(/Math\.min\(x1 - x0, y1 - y0\) < MIN_PICTURE\) \{ setInkNote\(SNIP_SMALL\); return; \}/.test(reader) && /createImageBitmap\(file, \{ imageOrientation: 'from-image' \}\)/.test(reader),
     'a snippet too small to keep is refused before anything is made, and a photo is turned the way the camera says');
-  check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /&& !missing && whole \?/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
-    'Save and Print wait for every picture, and a copy that lacks one is never kept for next time');
+  check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /\{ once: true \}/.test(reader) && /else if \(once\) copy\.current = null;/.test(reader) && /missing && PICTURE_LEFT_OUT/.test(reader),
+    'Save and Print wait for every picture, and a copy that lacks one is kept for the tap that was asked for, and no other');
 }
 
 // ── Newzik's bars and menu (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at top").
