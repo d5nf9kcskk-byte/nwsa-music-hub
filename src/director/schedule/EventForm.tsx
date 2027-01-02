@@ -1473,7 +1473,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                             <label htmlFor={`chart-${c.id}`}>
                               <strong>{c.title || 'Seating'}</strong>
                               {ensName && <> — {ensName}</>}
-                              {c.date && <> · {c.date}</>}
+                              {c.date && <>{'\u00a0· '}{c.date}</>}
                             </label>
                             {attached && sibling && (
                               <label className="dir-field-hint" style={{ display: 'flex', gap: 6, marginTop: 4 }}>
@@ -1520,8 +1520,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                               <label htmlFor={`chart-${c.id}`}>
                                 <strong>{works || c.title || 'Seating'}</strong>
                                 {works && c.title ? <> — {c.title}</> : null}
-                                {ensName && <> · {ensName}</>}
-                                {c.date && <> · {c.date}</>}
+                                {ensName && <>{'\u00a0· '}{ensName}</>}
+                                {c.date && <>{'\u00a0· '}{c.date}</>}
                               </label>
                             </span>
                           </div>

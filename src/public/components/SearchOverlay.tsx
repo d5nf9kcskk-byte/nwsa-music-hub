@@ -199,7 +199,7 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
             formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' }),
             formatTimeRange(e.startTime, e.endTime),
             e.location,
-          ].filter(Boolean).join(' · '),
+          ].filter(Boolean).join('\u00a0· '),
           to: `/event/${e.id}`,
         })),
       });
@@ -212,7 +212,7 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
         items: reps.map(p => ({
           key: `rep-${p.id}`,
           label: p.title,
-          sub: [p.composer, pieceEnsembleIds(p).map(id => ensembleDisplayName(ensembleMap[id])).filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+          sub: [p.composer, pieceEnsembleIds(p).map(id => ensembleDisplayName(ensembleMap[id])).filter(Boolean).join(', ')].filter(Boolean).join('\u00a0· '),
           to: `/piece/${p.id}`,
         })),
       });
@@ -253,7 +253,7 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
         items: asgs.map(a => ({
           key: `asg-${a.id}`,
           label: a.title,
-          sub: [a.type, `${t('cal.due')} ${formatDate(a.dueDate, { month: 'short', day: 'numeric' })}`].join(' · '),
+          sub: [a.type, `${t('cal.due')} ${formatDate(a.dueDate, { month: 'short', day: 'numeric' })}`].join('\u00a0· '),
           to: '/assignments',
         })),
       });

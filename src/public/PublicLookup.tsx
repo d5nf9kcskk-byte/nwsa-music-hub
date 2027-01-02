@@ -152,7 +152,7 @@ export function PublicLookup() {
           matches.map(s => (
             <button key={s.id} className="pub-roster-row pub-lookup-row" onClick={() => setConfirming(s)}>
               <span className="pub-roster-name">{s.name}</span>
-              <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join(' · ')}</span>
+              <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join('\u00a0· ')}</span>
             </button>
           ))
         )}

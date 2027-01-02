@@ -27,6 +27,8 @@
 .dir-member-auth .dir-member-textsize { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; width: 100%; max-width: 340px; }
 .dir-member-auth .dir-member-textsize-label { grid-column: 1 / -1; }
 .dir-member-auth .dir-member-textsize button { flex-direction: column; justify-content: flex-end; gap: 2px; padding: 6px 2px; border-radius: var(--m-box); }
+/* The smallest phones: each box as wide as its own word needs. */
+@media (max-width: 359px) { .dir-member-auth .dir-member-textsize { grid-template-columns: repeat(3, auto); gap: 4px; } }
 
 /* Aa in the header, and the three choices under it. */
 /* The choices open under the header's right end (.dir-member-header-acts), so they fit at 320px. */

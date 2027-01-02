@@ -52,7 +52,7 @@ export function PubRepertoire({ pieces, eventsById, studentInstrument }: Props) 
                   {p.arranger ? `${p.composer ? ' · ' : ''}arr. ${p.arranger}` : ''}
                 </div>
               )}
-              {facts.length > 0 && <div className="pub-rep-facts">{facts.join(' · ')}</div>}
+              {facts.length > 0 && <div className="pub-rep-facts">{facts.join('\u00a0· ')}</div>}
               {p.notes && <div className="pub-rep-notes"><Linkify text={p.notes} /></div>}
               {linkedEvents.length > 0 && (
                 <div className="pub-rep-events">

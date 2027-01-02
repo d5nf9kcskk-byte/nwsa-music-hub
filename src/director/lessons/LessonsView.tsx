@@ -135,8 +135,8 @@ function LessonDirectorRow({ lesson, studentName, onNavigate }: {
         </div>
         <div className="dir-ens-sub">
           {parseDate(lesson.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-          {' · '}{formatTimeRange(lesson.startTime, lesson.endTime)}
-          {' · '}<EmailText>{lesson.teacherName || lesson.teacherEmail || ''}</EmailText>
+          {'\u00a0· '}{formatTimeRange(lesson.startTime, lesson.endTime)}
+          {'\u00a0· '}<EmailText>{lesson.teacherName || lesson.teacherEmail || ''}</EmailText>
           {lesson.payrollMinutes ? ` · ${lesson.payrollMinutes} min` : ''}
           {lesson.location ? ` · ${lesson.location}` : ''}
         </div>

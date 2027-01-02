@@ -122,7 +122,7 @@ export function PublicPiece() {
               <li key={e.id} className="pub-piece-event">
                 <Link to={`/event/${e.id}`} className="pub-piece-event-link">{e.title || tType(e.type)}</Link>
                 <span className="pub-piece-event-when">
-                  {' · '}{fmtShortDate(e.date)}{e.startTime ? `, ${formatTime(e.startTime)}` : ''}
+                  {'\u00a0· '}{fmtShortDate(e.date)}{e.startTime ? `, ${formatTime(e.startTime)}` : ''}
                 </span>
               </li>
             ))}
