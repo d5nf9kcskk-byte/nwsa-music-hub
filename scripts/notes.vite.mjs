@@ -27,7 +27,8 @@ const notes = {
     return code
       .replace(new RegExp(`(\\{|= )([^{}<>=;]*(?:[!=]==[^{}<>=;]*)*?)(\\s*&&\\s*\\(?\\s*<[A-Za-z]+\\b[^<]*?${ROLE})`, 'g'), (all, open, when, tag, at, src) => {
         // A message that reads its own record (`run.done`) cannot be drawn without one.
-        const thing = /^\w+$/.test(when.trim()) && new RegExp(`\\b${when.trim()}\\.\\w`).test(src.slice(at + all.length, at + all.length + 900).split('\n\n')[0]);
+        const next = src.slice(at + all.length, at + all.length + 900).split('\n\n')[0];
+        const thing = when.match(/[A-Za-z]\w*/g)?.some(w => new RegExp(`\\b${w}!?\\.(?!length|map|join|filter|some)\\w`).test(next));
         return thing ? all : `${open}((${when}) || true)${tag}`;
       })
       .replace(new RegExp(ROLE, 'g'), (role, at) => `${role} data-note="${file}:${code.slice(0, at).split('\n').length}"`);

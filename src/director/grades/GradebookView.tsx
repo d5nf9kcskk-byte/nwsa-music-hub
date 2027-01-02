@@ -384,7 +384,7 @@ export function GradebookView() {
 
       {loading && <p className="gb-loading" role="status">Loading the Hub&rsquo;s grades. The buttons wait until everything has arrived.</p>}
 
-      {side && <p className="gb-hint gb-sideways">There are more columns. Swipe or scroll the table sideways.</p>}
+      {side && <p className="gb-hint gb-sideways">The table is wider than the screen. Swipe or scroll it sideways.</p>}
       <div className="gb-frame" data-sideways={side === 'more' || undefined}>
       <div className="gb-scroll" ref={scroller} onScroll={lookSide}>
         <table className="gb-grid">

@@ -469,7 +469,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
           {member && !confirmRemove && !ownerOnly && <button className="dir-tool-btn" onClick={() => setConfirmRemove(true)}>Remove sign-in</button>}
           {member && confirmRemove && (
             <>
-              <span className="pc-note">Remove the sign-in for {signIns.map(m => m.email).join(' and ')}? Their roster row and contracts stay.</span>
+              <span className="pc-note">Remove the sign-in for <EmailText>{signIns.map(m => m.email).join(' and ')}</EmailText>? Their roster row and contracts stay.</span>
               <button className="dir-tool-btn" disabled={busy} onClick={async () => { setBusy(true); setNote(await props.onRemoveSignIn()); setBusy(false); setConfirmRemove(false); }}>Remove</button>
               <button className="dir-tool-btn" onClick={() => setConfirmRemove(false)}>Cancel</button>
             </>

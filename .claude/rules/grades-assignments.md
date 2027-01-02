@@ -294,8 +294,8 @@ in `.github/actions/self-checks`.
   only ever a grey suggestion on screen never reached the district.
 
 - **The table slides sideways, and says so** (#gb-sideways, Jan 2027). While
-  columns are hidden to the right the frame has a shaded edge and a line above
-  it says to swipe (`data-sideways` on `.gb-frame`, measured in `GradebookView`).
+  it is wider than its frame a line above it says to swipe, and while columns are
+  hidden to the right that edge is shaded (`data-sideways` on `.gb-frame`, measured in `GradebookView`).
   The student's name stays put at every width; under 768px the Final column
   does not, because name and Final together leave no room for a grade.
 
