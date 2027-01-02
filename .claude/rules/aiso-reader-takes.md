@@ -21,6 +21,8 @@ Record, how to run the checks, and the iPad test: `docs/reader-takes.md`.
 - **Its own database, `hub-member-takes`.** Never the parts' store: `clearParts()` runs
   whenever a sign-in is lost, and nobody can download a take again. Only the
   player removes one: Delete, or their yes at sign-out.
+- **Delete asks in the recorder's card** (#reader-no-popups), and the question stays up until the take is gone: the
+  second tap of a double one must not find Redo or Save under it.
 - **Sign-out asks, then deletes, in that order** (`takesAtSignOut.ts`, called only by AuthGate's
   `handleSignOut`). Cancel changes nothing. They go only once the session has really ended, so a refused
   sign-out loses none, and only those the question counted. They go at that moment, before the cache is cleared:

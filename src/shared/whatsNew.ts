@@ -83,6 +83,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tuner, Settings, Transposition now lists instruments by key and name, such as A · clarinet or F · horn.',
     ],
   }] : []),
+  // A recording and a take are renamed and deleted in their own card (#reader-no-popups). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-no-popups',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Recordings: rename and delete without pop-up boxes',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['Renaming or deleting a recording or a take now asks inside the reader, with Cancel beside it, and no longer in a browser pop-up box.'],
+  }] : []),
   // Take Roll asks before it marks a call still to come (#roll-ahead). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-roll-ahead',

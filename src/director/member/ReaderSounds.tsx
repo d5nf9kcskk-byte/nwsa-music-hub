@@ -1,13 +1,15 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { LineBox } from '../../shared/LineBox';
 import { Check, CircleDot, Ellipsis, Mic, Minus, Music, Pause, Play, Plus, Share, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
-import { cleanRecordingName, nameFromFile, type PieceAudio, type Recording, type RecordingShare, type SharedRecording } from '../../shared/libraryAudio';
+import { MAX_RECORDING_NAME, cleanRecordingName, nameFromFile, type PieceAudio, type Recording, type RecordingShare, type SharedRecording } from '../../shared/libraryAudio';
 import { addRecording, askTitles, deleteRecording, fetchAudio, fetchRecording, fetchShared, removeAudio, renameRecording, shareRecording, sharedRecordings, takesOf, watchAudio, watchRecordings } from './audioStore';
 import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
+import { typingUndo } from './typingUndo';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
 import { beat } from './practice';
@@ -307,7 +309,7 @@ function Card({ name, closing, onClose, action, children }: { name: string; clos
     const back = from.current?.isConnected && from.current !== document.body ? from.current : me?.closest('.dir-part-reader');
     (back as HTMLElement | null | undefined)?.focus({ preventScroll: true });
   }, [closing]);
-  const calm = (e: MouseEvent) => { if (e.detail > 0) window.setTimeout(() => { const at = document.activeElement; if (box.current?.contains(at) && !at?.matches('[tabindex="-1"]')) box.current.focus({ preventScroll: true }); }); };
+  const calm = (e: MouseEvent) => { if (e.detail > 0) window.setTimeout(() => { const at = document.activeElement; if (box.current?.contains(at) && !at?.matches('[tabindex="-1"], textarea, [data-keys]')) box.current.focus({ preventScroll: true }); }); };
   return (
     <div className="dir-part-reader-changes-at" data-tool="sounds" data-closing={closing || undefined} inert={closing || undefined}>
       <div ref={box} tabIndex={-1} className="dir-part-reader-changes" role="region" aria-label={name} onClick={calm}
@@ -350,6 +352,10 @@ function List({ owner, piece, title, canAdd, video, editing, onAny, playing, wai
   const [late, setLate] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setLate(true), 1500); return () => window.clearTimeout(id); }, []);
   const [more, setMore] = useState('');
+  /** What a row's Rename or Delete is asking, in the row itself (#reader-no-popups). With a name: the one being typed. */
+  const [ask, setAsk] = useState<{ key: string; name?: string } | null>(null);
+  const [askedIn, setAskedIn] = useState(editing);
+  if (askedIn !== editing) { setAskedIn(editing); setAsk(null); } // Edit on or off: nothing is left asked
   useEffect(() => watchRecordings(owner, setSaved), [owner]);
   // The one recording an older version hung on a piece of the person's own library.
   useEffect(() => (piece.startsWith('lib/') ? watchAudio(owner, piece.slice(4), a => setOldOf({ piece, a })) : undefined), [owner, piece]);
@@ -394,18 +400,17 @@ function List({ owner, piece, title, canAdd, video, editing, onAny, playing, wai
   useEffect(() => { rename(); }, [nowNamed, playing]);
   const space = (saved ?? []).reduce((n, r) => n + r.size, 0);
 
-  const act = async (r: Row, what: 'rename' | 'delete' | 'share') => {
+  const act = async (r: Row, what: 'rename' | 'delete' | 'share', typed = '') => {
+    setAsk(null);
     onNote('');
     try {
       if (what === 'rename') {
         // A video may go without: YouTube's title shows then. That title itself is never stored as a name.
-        const film = filmOf(r), was = film ? film.name : r.name, typed = window.prompt(film ? 'Your name for this video. Leave it empty to show YouTube’s title.' : 'Name of this recording', was);
-        if (typed === null) return;
+        const film = filmOf(r), was = film ? film.name : r.name;
         const name = film && cleanRecordingName(typed) === titles.get(film.video ?? '') ? '' : cleanRecordingName(typed);
         if (name === was || (!name && !film)) return;
         if (r.take) await renameTake(r.take, name); else await renameRecording(owner, r.file!.id, name);
       } else if (what === 'delete') {
-        if (!window.confirm(`Delete “${r.name}”? ${r.take ? 'It is only on this device, so nothing can bring it back.' : `${r.file?.share ? 'It is shared with the orchestra, and the players will lose it too. ' : ''}It is deleted from the Hub and from all your devices. This cannot be undone.`}`)) return;
         if (r.take) await deleteTake(r.take); else if (r.old) await removeAudio(owner, r.piece.slice(4)); else await deleteRecording(owner, r.file!.id);
         onGone(r);
       } else {
@@ -446,14 +451,27 @@ function List({ owner, piece, title, canAdd, video, editing, onAny, playing, wai
             {now && <Check className="dir-reader-sounds-tick" size={20} strokeWidth={3} aria-hidden />}
           </button>
           {r.take && <button type="button" className="dir-reader-sounds-more" aria-label={`${hand}: ${r.name}`} title={hand} onClick={() => { void act(r, 'share'); }}><Share size={20} aria-hidden /></button>}
-          {!r.shared && !editing && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => setMore(more === r.key ? '' : r.key)}><Ellipsis size={20} aria-hidden /></button>}
+          {!r.shared && !editing && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => { setMore(more === r.key ? '' : r.key); setAsk(null); }}><Ellipsis size={20} aria-hidden /></button>}
         </div>
-        {open && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
-          {canAdd && !pending && !r.old && <button type="button" onClick={() => { void act(r, 'rename'); }}>Rename</button>}
+        {open && ask?.key === r.key && <form className="dir-reader-sounds-ask" aria-label={`${ask.name === undefined ? 'Delete' : 'Rename'} ${r.name}`}
+          onSubmit={e => { e.preventDefault(); void act(r, ask.name === undefined ? 'delete' : 'rename', ask.name); }}
+          onKeyDown={e => { typingUndo(e); if (e.key === 'Escape') { e.stopPropagation(); setAsk(null); } }}>
+          {ask.name === undefined
+            ? <p role="alert">Delete “{r.name}”? {r.take ? 'It is only on this device, so nothing can bring it back.' : `${r.file?.share ? 'It is shared with the orchestra, and the players will lose it too. ' : ''}It is deleted from the Hub and from all your devices. This cannot be undone.`}</p>
+            : <label>{film ? 'Your name for this video. Leave it empty to show YouTube’s title.' : 'Name of this recording'}
+              <LineBox autoFocus value={ask.name} maxLength={MAX_RECORDING_NAME} enterKeyHint="done" onFocus={e => e.currentTarget.select()} onChange={e => setAsk({ key: r.key, name: e.target.value })} />
+            </label>}
+          <div className="dir-reader-tool-row">
+            <button type="button" data-keys autoFocus={ask.name === undefined} onClick={() => setAsk(null)}>Cancel</button>
+            <button type="submit">{ask.name === undefined ? 'Delete' : 'Save'}</button>
+          </div>
+        </form>}
+        {open && ask?.key !== r.key && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
+          {canAdd && !pending && !r.old && <button type="button" onClick={() => setAsk({ key: r.key, name: filmOf(r)?.name ?? r.name })}>Rename</button>}
           {mayShare && r.file && !pending && r.piece.startsWith('part/') && (canAdd
             ? <button type="button" onClick={() => { onNote(''); setSharing(r.file!.id); }}>{share ? 'Change who has it' : 'Share with the orchestra'}</button>
             : share && <button type="button" onClick={() => { void setShare(r, null); }}>Stop sharing</button>)}
-          <button type="button" onClick={() => { void act(r, 'delete'); }}>Delete</button>
+          <button type="button" onClick={() => setAsk({ key: r.key })}>Delete</button>
         </div>}
       </li>
     );

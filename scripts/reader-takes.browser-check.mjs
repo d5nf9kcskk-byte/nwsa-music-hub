@@ -172,10 +172,11 @@ const listen = async webm => {
   await p.ev(`t.tune(2, 0, 0)`); await sleep(150); await p.ev(`t.press('Play')`);
   check(await p.until(`document.querySelector('[aria-label="Play"]')`), `${as}: it stops at the end`);
   const redo = async () => { await p.click('Redo'); await play(p, 1.5); await p.click('Stop recording'); await finished(p); };
-  await p.ev('window.confirm = () => true');
   await redo();
   check(await p.ev(here) === 2, `${as}: Redo deletes nothing by itself`);
-  await p.click('Delete');
+  await p.click('Delete'); await p.click('Cancel');
+  check(await p.ev(here) === 2, `${as}: Delete asks first, in the card, and Cancel keeps the take`);
+  await p.click('Delete'); await p.click('Delete');
   await sleep(500);
   check(await p.ev(`t.listTakes(t.uid).then(l => l.map(x => x.at).join())`) === String(k.at) && await finished(p), `${as}: the new one deleted: the old one is back on screen`);
   await redo();

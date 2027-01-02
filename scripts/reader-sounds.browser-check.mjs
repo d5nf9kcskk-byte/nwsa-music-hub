@@ -63,6 +63,15 @@ async function open(query, w = 834, h = 1194, touch = false, path = 'scripts/rea
 const SECONDS = `(() => { const [m, s] = document.querySelector('.dir-reader-time > span').textContent.split(':').map(Number); return m * 60 + s; })()`;
 const HAS = name => `[...document.querySelectorAll('button')].some(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
 const FOCUS = `document.activeElement?.className ?? ''`;
+/** What a row asks in itself, in words; and its own button, which Share's "Save a copy" is not. */
+const ASKED = `document.querySelector('.dir-reader-sounds-ask')?.innerText ?? ''`;
+const yes = async g => { await g.ev(`document.querySelector('.dir-reader-sounds-ask [type=submit]').click()`); await sleep(80); };
+/** Rename, the new name typed in the row's box, and Save. */
+const renamed = async (g, name) => {
+  await g.tap('Rename');
+  await g.ev(`(() => { const t = document.querySelector('.dir-reader-sounds-ask textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(name)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await yes(g);
+};
 
 const plays = async () => {
   const g = await open('');
@@ -273,19 +282,23 @@ const edits = async () => {
   check(await g.until(`document.querySelector('.dir-reader-time > span:last-child')?.textContent === '00:05'`) && await g.ev(SECONDS) < 2, 'a take plays from where its music starts: 5 seconds of an 8 second file');
   check(await g.ev(`document.querySelectorAll('.dir-reader-sounds-tick').length === 1 && !!document.querySelector('li[data-now] .dir-reader-sounds-tick')`), 'the one that is loaded has the tick');
   await g.tap('More for Take');
-  g.say({ accept: true, promptText: 'My best one' }); await g.tap('Rename');
+  await renamed(g, 'My best one');
   check(await g.until(HAS('Pause My best one')) || await g.until(HAS('Play My best one')), 'a take is renamed');
-  g.say({ accept: false }); await g.tap('More for My best one'); await g.tap('Delete');
-  check(/only on this device/.test(g.asked.at(-1)) && await g.ev(HAS('More for My best one')), 'delete asks first, says nothing brings a take back, and No keeps it');
-  g.say({ accept: true }); await g.tap('Delete');
+  await g.tap('More for My best one'); await g.tap('Delete');
+  check(/only on this device/.test(await g.ev(ASKED)), 'delete asks first, in the row, and says nothing brings a take back');
+  await g.shot('list-delete');
+  check(await g.ev(`document.activeElement.textContent === 'Cancel'`), 'and the keys are on Cancel, so Escape shuts the question and not the part');
+  await g.tap('Cancel'); check(await g.ev(`!document.querySelector('.dir-reader-sounds-ask') && ${HAS('Rename')} && ${HAS('More for My best one')}`), 'Cancel keeps it, and the row has its buttons back');
+  await g.tap('Delete'); await yes(g);
   check(await g.until(`!${HAS('More for My best one')} && !document.querySelector('.dir-reader-time')`) && await g.ev(`t.listTakes('fixture').then(l => l.length)`) === 0, 'Yes deletes it, and it stops');
   await g.tap('More for Largo');
-  g.say({ accept: true, promptText: '  Largo   again ' }); await g.tap('Rename');
+  await renamed(g, '  Largo   again ');
   check(await g.until(HAS('Play Largo again')), 'a recording is renamed');
   await g.tap('On your other pieces');
   check(await g.until(`document.querySelector('details[open]')?.innerText.includes('Danzón No. 2')`), 'the other pieces\' recordings are there, each with its piece');
   await g.tap('More for Danzón'); await g.tap('Delete');
-  check(await g.until(`!document.querySelector('details')`) && /all your devices/.test(g.asked.at(-1)), 'and can be deleted from here');
+  check(/all your devices/.test(await g.ev(ASKED)), 'deleting one says it goes from all the devices');
+  await yes(g); check(await g.until(`!document.querySelector('details')`), 'and can be deleted from here');
   // Two good files and one that is not sound, picked together.
   await g.ev(`(() => { const d = new DataTransfer(); d.items.add(new File([t.tone(3)], '01_Allegro.wav')); d.items.add(new File(['this is only some text'], 'notes.mp3')); d.items.add(new File([t.tone(3)], '02 Scherzo.wav')); const i = document.querySelector('input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   check(await g.until(`${HAS('Play 01 Allegro')} && ${HAS('Play 02 Scherzo')}`) && /notes\.mp3: That file is not an MP3/.test(await g.ev(`document.querySelector('[role=alert]')?.textContent ?? ''`)), 'several added at once: the two good ones are in, and the bad one is said by name');
@@ -319,11 +332,13 @@ const keys = async () => {
   await g.ev(`document.querySelector('[data-tool=sounds] .dir-reader-pill').click()`); await sleep(100); await g.tap('Recordings');
   const press = async name => { await g.until(HAS(name)); await g.ev(`[...document.querySelectorAll('[data-tool=sounds]:not([data-closing]) button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})).focus()`); await g.key('Enter'); await sleep(250); };
   const inCard = `!!document.activeElement.closest('[data-tool=sounds]')`;
-  g.say({ accept: true, promptText: 'Largo, faster' });
   await press('More for Largo'); await press('Rename');
+  check(await g.ev(`document.activeElement.matches('.dir-reader-sounds-ask textarea')`), 'by keyboard, Rename puts the keys in the name box');
+  await g.key('Escape'); check(await g.ev(`!document.querySelector('.dir-reader-sounds-ask') && ${inCard}`), 'Escape shuts the box and leaves the card');
+  await press('Rename'); await g.send('Input.insertText', { text: 'Largo, faster' }); await g.key('Enter'); await sleep(250);
   check(await g.ev(inCard) && await g.until(`document.querySelector('.dir-reader-bar').getAttribute('aria-label') === 'Player: Largo, faster' && navigator.mediaSession.metadata.title === 'Largo, faster'`), 'renamed by keyboard: the keys are in the card, and the bar and the lock screen have the new name');
   await press('Play A recording'); check(await g.ev(inCard) && await g.until(HAS('Pause A recording')), 'Play by keyboard keeps the keys in the card');
-  await press('More for A recording'); await press('Delete');
+  await press('More for A recording'); await press('Delete'); await g.ev(`document.querySelector('.dir-reader-sounds-ask [type=submit]').focus()`); await g.key('Enter'); await sleep(250);
   check(await g.ev(inCard) && await g.until(`!document.querySelector('.dir-reader-time')`), 'and so does Delete, which stops what it deleted');
   await g.tap('Play Largo'); await g.until(HAS('Pause Largo'));
   // By keyboard alone: arrows on the timeline move it at once.
@@ -361,8 +376,9 @@ const shares = async () => {
   check(await g.ev(`!!document.querySelector('.dir-reader-share')`), 'while it saves, Escape and Back wait for the answer');
   check(await g.until(`!document.querySelector('.dir-reader-share') && ${LIST}.includes('Shared with Harp, Violins I')`), 'the row then says who has it');
   check(!await g.ev(`/Shared with/.test([...document.querySelectorAll('.dir-reader-sounds li')].filter(l => !l.innerText.includes('Largo')).map(l => l.innerText).join())`), 'and no other row does');
-  g.say({ accept: false }); await g.tap('More for Largo'); await g.tap('Delete');
-  check(/shared with the orchestra, and the players will lose it too/.test(g.asked.at(-1)), 'deleting it says the players lose it too');
+  await g.tap('More for Largo'); await g.tap('Delete');
+  check(/shared with the orchestra, and the players will lose it too/.test(await g.ev(ASKED)), 'deleting it says the players lose it too');
+  await g.tap('Cancel');
   await g.tap('Change who has it'); await g.until(`${GO} === 'Share with 2 parts'`);
   check(await g.ev(`[...document.querySelectorAll('.dir-reader-share-part')].filter(l => l.firstChild.checked).map(l => l.textContent).join()`) === 'Harp,Violins I', 'the same card opens on what is chosen now');
   await g.key('Escape');
@@ -523,9 +539,9 @@ const tube = async () => {
   if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.tap('Recordings of this piece');
   check(await g.until(`(${LIST}).includes('“One that hides its views” was not added to “')`), 'closed before it was added, and it was not: the list says so');
   await g.shot('tube-missed-1194x834'); await hub('a.fxHub.wait = 0; a.fxHub.dead = false;');
-  await g.tap('More for A sample'); g.say({ accept: true, promptText: 'The one we follow' }); await g.tap('Rename'); check(await g.until(HAS('More for The one we follow')), 'a name of one\'s own takes the title\'s place');
-  await g.tap('More for The one we follow'); g.say({ accept: true, promptText: '' }); await g.tap('Rename'); check(await g.until(HAS('More for A sample video that plays')), 'and with it cleared YouTube\'s title is back');
-  await g.tap('More for A sample'); g.say({ accept: true, promptText: 'The one we follow' }); await g.tap('Rename'); await g.until(HAS('More for The one we follow')); await g.tap('More for The one we follow'); await g.tap('Share with the orchestra'); await g.until(`document.querySelectorAll('.dir-reader-share .tick').length > 2`);
+  await g.tap('More for A sample'); await renamed(g, 'The one we follow'); check(await g.until(HAS('More for The one we follow')), 'a name of one\'s own takes the title\'s place');
+  await g.tap('More for The one we follow'); await renamed(g, ''); check(await g.until(HAS('More for A sample video that plays')), 'and with it cleared YouTube\'s title is back');
+  await g.tap('More for A sample'); await renamed(g, 'The one we follow'); await g.until(HAS('More for The one we follow')); await g.tap('More for The one we follow'); await g.tap('Share with the orchestra'); await g.until(`document.querySelectorAll('.dir-reader-share .tick').length > 2`);
   await g.shot('tube-share-1194x834');
   check(await g.ev(`document.querySelector('.dir-reader-share').innerText.includes('with “The Blue Danube”.')`), 'the card names the piece, not the part it was opened from');
   await g.ev(`[...document.querySelectorAll('.dir-reader-share .tick-row')].find(l => l.textContent === 'Flute 1').firstChild.click()`); await g.tap('Share with 1 part');
