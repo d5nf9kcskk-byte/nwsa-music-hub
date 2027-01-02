@@ -49,6 +49,14 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: ['The row about layers at the top of the page is gone. The marking bar names the layer you are writing on. Tap the name to change it. A layer everyone sees fills the button with its color.'],
   }] : []),
   {
+    id: '2027-01-01-sign-on-phone',
+    date: '2027-01-01',
+    title: 'Field trip forms: signing works again, and long answers fit their lines',
+    audience: 'staff',
+    expires: '2027-01-15',
+    bullets: ['The box to sign in now opens in the middle of the screen.'],
+  },
+  {
     id: '2027-01-01-gradebook-sideways',
     date: '2027-01-01',
     title: 'Gradebook: it shows when there is more to the right',
