@@ -15,16 +15,27 @@ After Newzik's synchronization. It was once on a list of things left out; Grant 
 2027-01-01, and that is the newer word. The player plays a recording, turns the pages as they listen, and the reader
 remembers. Next time the pages turn by themselves.
 
-- **Kept with the part's own settings**: `prefs.fol`, a LIST of `{ r, l: [{ s, p }] }`, never a map (settings are saved by
+- **Kept with the part's own settings**: `prefs.fol`, a LIST of `{ r, l: [{ s, p, c }] }`, never a map (settings are saved by
   merge). `r` is the recording's key in the reader's list (`soundRows.ts`), `s` the recording's own seconds, so it is right at
-  every speed, `p` the page of the posted file, as marks are. Nobody else sees it: no new rule and no new privacy words.
-  Read it through `readFollowed` always. 300 lines a recording, 30 recordings a part, the one saved longest ago going first.
+  every speed, `p` the page of the posted file, as marks are, and `c` which copy of it (below). Nobody else sees it: no new rule and no new privacy words.
+  (`prefs` may hold 20 settings by the rules, and has 18.) Read it through `readFollowed` always. 300 lines a recording, 30 recordings a part, the one saved longest ago going first.
+- **The player's own order of the pages (#reader-rearrange)**: a line names the posted page, so a page that is moved needs
+  nothing. A page shown twice has its copies counted (`c`, none for the first: `nthCopy`, `copyAt`); with fewer copies now, the
+  last one. A page taken out turns NOTHING, never the page next to it. A blank page makes no line and ends nothing.
+- **A take's turns are kept with the take, on this device** (`turns` on its row, `takeStore.ts`), never in `prefs`: a take's key
+  holds the moment it was made, and the privacy page says a take stays on the device.
+- **A video's turns are switched off** (`VIDEO_TURNS` in `ReaderSounds.tsx`), and work: the privacy page says the Hub keeps
+  "only" which video it is and its name. Switch it on in the same change as those words, which Grant approves first. Its key
+  is `y:` and the video, for a video found by search has no row yet.
+- **Nothing turns under a hand**: while they write, crop, place or arrange, in concert mode, or with a finger on the page
+  (`turnWith` in `PartReader.tsx` says no) the turn waits and comes when they are done, unless they turned by hand meanwhile.
+  With two pages up, a line for either turns nothing.
 - **A turn by hand or pedal wins.** A page is turned only where a line is crossed (`pageFor`), never because the page is not
   the one the lines say. Do not "correct" the page at each word of the player: that undoes the player's own turn.
 - **Nothing turns while the recording stands.** One that ends goes back to its start, and the page stays on the last one.
 - **Remembering again replaces only the stretch that was played** (`Run`): from where it began to where the sound has come.
   It is saved at every turn, so a closed app loses nothing. It ends by itself when the recording ends or jumps back, and when
-  another part comes on the page.
+  another part comes on the page. A passage that begins again ends it too, or a second time through would put out the first.
 - **The player is heard in full** (`hear`, four times a second), not through the view the screen keeps, which changes once a
   second. Nothing of it is state of the reader: a draw four times a second slows the pen (#reader-still).
 - **After a move of the timeline the player may still say the old place** for a moment (`SETTLE_MS`): it is not listened to.

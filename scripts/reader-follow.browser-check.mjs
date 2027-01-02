@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Page turns that follow a recording (#reader-follow) in a real Chrome with touches, on the harness. By hand, under a minute.
+ * Page turns that follow a recording (#reader-follow) in a real Chrome with touches, on the harness and in the reader itself,
+ * with a made-up recording and the pages in another order. By hand, about a minute.
  *
  *   node scripts/reader-follow.browser-check.mjs [--url http://localhost:5175] [--shots <folder>]
  *
@@ -10,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PAST_FRONT } from './reader-past-front.mjs';
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -24,7 +26,7 @@ const wait = new Map(), errors = [];
 p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
 
-async function open(url, ready, w = 834, h = 1194) {
+async function open(url, ready, w = 834, h = 1194, first = '') {
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
   const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
@@ -32,6 +34,7 @@ async function open(url, ready, w = 834, h = 1194) {
   await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  if (first) await send('Page.addScriptToEvaluateOnNewDocument', { source: first });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: false }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } return false; };
   const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
@@ -87,6 +90,64 @@ async function moves() {
   await g.ev(`window.t.key('r:two')`); await sleep(60); check(await lines(g) === '', 'another recording has none of them'); await g.ev(`window.t.key('r:one')`); await sleep(60); check(await lines(g) === l, 'and the first still has its own');
   await say(g, 5); await press(g, 'Remember again'); await g.ev(`window.t.other('b')`); await sleep(80); check(!await g.ev('window.t.on') && await lines(g) === '' && await g.ev(`window.t.lists.a[0].l.length`) === l.split(' ').length, 'another part on the page ends it, and takes no line of the first'); await g.done();
 }
+async function waits() {
+  const g = await taught();
+  // A copy of a page is a page of its own.
+  await say(g, 80); await press(g, 'Remember again from here'); await turn(g, 90, 2); await say(g, 100); await g.ev('window.t.turn(2, 2)'); await sleep(40); await say(g, 104); await press(g, 'Stop remembering');
+  check(await g.ev(`window.t.lines.map(l => l.p + (l.c ? 'b' : '')).join()`) === '1,2,3,2,2b', 'from a page to its own copy is a turn, kept with which copy');
+  await g.ev('window.t.follow.seek(95)'); await sleep(750); await say(g, 99); await say(g, 102); check(await page(g) === 2 && await g.ev('window.t.copy') === 2, 'and it goes to that copy');
+  // Not while the reader is busy: the turn waits. One made by hand meanwhile stands.
+  await g.ev('window.t.follow.seek(20)'); await sleep(750); await g.ev('window.t.busy = true; 0'); await say(g, 31); await say(g, 32); check(await page(g) === 1, 'while they write no page turns');
+  await g.ev('window.t.busy = false; 0'); await say(g, 33); check(await page(g) === 2, 'and it turns when they are done');
+  await g.ev('window.t.busy = true; 0'); await say(g, 62); await g.ev('window.t.turn(7); window.t.busy = false; 0'); await sleep(40); await say(g, 63); check(await page(g) === 7, 'a turn made by hand meanwhile stands');
+  // A page of no part: coming back is a turn by hand too.
+  await g.ev('window.t.follow.seek(20)'); await sleep(750); await g.ev(`window.t.other('')`); await sleep(60); await say(g, 25); await say(g, 35); await g.ev(`window.t.other('a')`); await sleep(60); await say(g, 36); check(await page(g) === 1, 'back from a page of no part, their own page stands');
+  await g.ev('window.t.follow.seek(20)'); await sleep(750); await say(g, 40, true, 1, true); check(await page(g) === 1, 'a video asked to play and not heard yet turns nothing');
+  // A passage begins again: the remembering is over, and the first time through is kept.
+  await say(g, 50); await press(g, 'Remember again'); await turn(g, 55, 5); await say(g, 65); const l = await g.ev('window.t.lines.length'); await g.ev('window.t.follow.seek(45, false)'); await sleep(60);
+  check(!await g.ev('window.t.on') && await g.ev(`window.t.lines.some(l => l.p === 5)`) && await g.ev('window.t.lines.length') === l, 'a passage that begins again ends the remembering'); await g.done();
+}
+/** In the reader: a sound added by hand, turns remembered with the keys a pedal sends, and the pages put in another order. */
+async function inReader(w, h) {
+  const at = `reader ${w} by ${h}`, ID = '0123456789abcdef0123';
+  const g = await open('/director?role=member', `[...document.querySelectorAll('button')].some(b => b.textContent.trim().startsWith('Open all my music'))`, w, h, `try { for (const k of ['hinted', 'markTip']) localStorage.setItem('hub.partReader.' + k, '1'); localStorage.setItem('hub.partReader.metro', '{"lead":false,"bars":1,"bpm":120}'); } catch { /* no storage here */ }
+    { const any = crypto.randomUUID.bind(crypto); crypto.randomUUID = () => (window.fixed ? '${ID}-0000-0000-000000000000' : any()); }`);
+  const label = () => g.ev(`document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? ''`), no = async () => Number((await label()).match(/page (\d+) of/)?.[1]);
+  const key = async k => { await g.ev(`document.querySelector('.dir-part-reader').focus()`); for (const type of ['keyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: k === 'ArrowRight' ? 39 : 37 }); await sleep(700); };
+  const has = name => `[...document.querySelectorAll('.dir-part-reader button')].some(b => !b.closest('[inert]') && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
+  /** A finger on it: a sound starts in a real tap only. */
+  const tap = async name => { if (!await g.until(has(name))) { check(false, `${at}: there is a button ${name}`); return; } await g.ev(`document.querySelectorAll('[data-hit]').forEach(b => b.removeAttribute('data-hit')); { const b = [...document.querySelectorAll('.dir-part-reader button')].find(b => !b.closest('[inert]') && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)})); b.setAttribute('data-hit', ''); b.scrollIntoView({ block: 'nearest' }); } 0`); await g.tap('[data-hit]'); await sleep(250); };
+  /** The timeline put at `s` by the keyboard's way, and the player heard again after it. */
+  const seek = async s => { await g.ev(`(() => { const i = document.querySelector('.dir-reader-bar .dir-reader-slider > input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${s}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(900); };
+  const opens = async () => {
+    await g.until(`[...document.querySelectorAll('button')].some(b => b.textContent.trim().startsWith('Open all my music'))`, 40_000);
+    await g.ev(`[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Open all my music')).click()`); await g.until(has('Recordings of this piece'), 30_000); await g.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await g.ev(PAST_FRONT); await sleep(800);
+    await tap('Recordings of this piece'); await g.until(`document.querySelector('[data-tool=sounds] input[type=file]')`);
+    await g.ev(`window.fixed = true; (() => { const n = 8000 * 75, b = new DataView(new ArrayBuffer(44 + n)), t = (p, s) => [...s].forEach((c, i) => b.setUint8(p + i, c.charCodeAt(0))); t(0, 'RIFF'); b.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); t(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); const d = new DataTransfer(); d.items.add(new File([b], 'Slow.wav', { type: 'audio/wav' })); const i = document.querySelector('[data-tool=sounds] input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await g.until(has('Play Slow')); await g.ev('window.fixed = false'); await sleep(400); await tap('Play Slow'); check(await g.until(has('Pause Slow')), `${at}: the recording plays`); await tap('Close Recordings'); await sleep(300);
+  };
+  const fol = () => g.ev(`Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).map(v => v.prefs?.fol).find(f => f?.length) ?? null`);
+  /** The pages in another order, and lines to go with it, as if this device had just opened. */
+  const laid = async (ord, l) => {
+    await g.ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.fol?.length) { v.prefs.ord = ${JSON.stringify(ord)}; v.prefs.fol[0].l = ${JSON.stringify(l)}; } localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
+    await g.send('Page.navigate', { url: `${base}/director?role=member` }); await sleep(500); await opens();
+  };
+  await opens();
+  const first = await no(), many = Number((await label()).match(/of (\d+)/)?.[1]); check(first === 1 && many >= 2, `${at}: on the first page of a part of two or more (${await label()})`);
+  await tap('Speed, pitch'); check(await g.until(has('Remember my page turns')), `${at}: the card has the page turns`); await g.shot(`reader-card-${w}x${h}`); await tap('Remember my page turns');
+  check(await g.until(`document.querySelector('.dir-reader-bar [aria-label="Stop remembering page turns"]')`) && await g.until(`!document.querySelector('[data-tool=sounds]')`), `${at}: the card is gone, and the bar has the button that ends it`);
+  await sleep(1200); await key('ArrowRight'); check(await no() === 2, `${at}: a pedal turns the page`); await g.shot(`reader-remembering-${w}x${h}`); await sleep(800); await tap('Stop remembering page turns');
+  const got = await fol(); check(got?.length === 1 && got[0].r.endsWith(ID) && got[0].l.map(l => l.p).join() === '1,2', `${at}: both turns are kept, with this recording (${JSON.stringify(got)})`);
+  check(await g.ev(`document.querySelectorAll('.dir-reader-bar .dir-reader-turn-lines > i').length`) === 2, `${at}: and are lines on the timeline`);
+  const s = got?.[0].l[1].s ?? 2; await seek(0); check(await no() === 1, `${at}: back at the start, the first page`); check(await g.until(`/page 2 of/.test(document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? '')`, (s + 3) * 1000), `${at}: and the page turns by itself as it plays`);
+  await key('ArrowLeft'); await sleep(1500); check(await no() === 1, `${at}: turned back by hand, it stays`);
+  // The pages in another order: 2, 1, 2 again. A line goes to the page that was meant, wherever it is now.
+  await laid([{ n: many }, { p: 2 }, { p: 1 }, { p: 2 }], [{ s: 0, p: 1 }, { s: 20, p: 2, c: 2 }, { s: 40, p: 2 }]);
+  const seen = []; for (const t of [5, 25, 45]) { await seek(t); seen.push(await no()); } check(seen.join() === '2,3,1', `${at}: in another order each turn finds its page, and its own copy of it (${seen})`);
+  // Page 2 taken out, a blank page in its place.
+  await laid([{ n: many }, { p: 1 }, { p: 0 }], [{ s: 0, p: 1 }, { s: 20, p: 2 }]); await seek(25); check(await no() === 1, `${at}: a page that was taken out turns nothing`);
+  await g.done();
+}
 async function byHand() {
   const g = await taught(), was = await lines(g), at = i => g.ev(`(() => { const r = document.querySelectorAll('.dir-reader-turn-lines > i')[${i}].getBoundingClientRect(); return [r.left + r.width / 2, r.top]; })()`);
   check(await g.ev(`document.querySelectorAll('.dir-reader-turn-lines > i').length`) === 3, 'each turn is a line on the timeline');
@@ -105,7 +166,8 @@ async function byHand() {
 try {
   if (server) for (let i = 0; i < 300; i++) { if (await fetch(`${base}${HARNESS}`).then(r => r.ok, () => false)) break; await sleep(100); }
   await (await open(HARNESS, READY)).done(); // alone first: the server makes the page's parts ready once
-  await Promise.all([remembers(), moves(), byHand()]);
+  await Promise.all([remembers(), moves(), byHand(), waits()]);
+  for (const [w, h] of [[834, 1194], [375, 812]]) await inReader(w, h);
   check(!errors.length, `no error on the page ${errors.join('\n')}`);
 } finally {
   await Promise.race([raw('Browser.close'), sleep(2000)]); p.kill(); if (server) try { process.kill(-server.pid); } catch { /* gone */ }

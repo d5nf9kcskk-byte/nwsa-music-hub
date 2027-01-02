@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LineBox } from '../../shared/LineBox';
-import { Check, CircleDot, Ellipsis, Mic, Minus, Music, Pause, Play, Plus, Share, SlidersHorizontal, Video } from 'lucide-react';
+import { Check, CircleDot, CircleStop, Ellipsis, Mic, Minus, Music, Pause, Play, Plus, Share, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
@@ -11,12 +11,16 @@ import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
+import { readFollowed, type At, type Followed } from './follow';
 import { beat } from './practice';
 import { clock, onMicTaken } from './recorder';
 import ShareWith from './ShareWith';
 import { NO_TITLE, backIn, marked, rowsOf, sharedRows, sharedWith, stepped, viewKept, type Passage, type Row, type Titles } from './soundRows';
 import { NO_VIEW, inTap, makePlayer, soundsNow, type Player, type PlayerView } from './takePlayer';
-import { deleteTake, listTakes, renameTake, takeBlob, type Take } from './takeStore';
+import { deleteTake, keepTurns, listTakes, renameTake, takeBlob, type Take } from './takeStore';
+import TurnLines from './TurnLines';
+import TurnsCard from './TurnsCard';
+import { useFollow, type FollowWith } from './useFollow';
 import { agreed, keptTitles, titlesOf } from './videoTitles';
 import './readerTools.css';
 import './readerSounds.css';
@@ -48,6 +52,8 @@ export interface VideoWith {
   found?: (play: (v: { id: string; title: string }, open: (tell: (v: PlayerView & { closed?: true }) => void) => Player) => void) => void;
 }
 
+/** A video's page turns are not kept yet: the privacy page says the Hub keeps only which video it is and the name given to it. True once its words say more. */
+const VIDEO_TURNS: boolean = false;
 const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
 const said = (e: unknown) => (e instanceof LibraryRefused ? e.message : NO_ANSWER);
 /** A video, of one's own or shared: it plays in its own window. */
@@ -61,7 +67,7 @@ const filmsIn = (rows: readonly Pick<Recording, 'kind' | 'video'>[] | null | und
 /** A card's way out takes this long (readerSounds.css). */
 const CLOSE_MS = 180;
 
-export default function ReaderSounds({ show, onShow, bar, concert, owner, piece, title, canAdd, video, onRecord }: {
+export default function ReaderSounds({ show, onShow, bar, concert, owner, piece, title, canAdd, video, onRecord, follow, sayPage }: {
   show: SoundCard;
   onShow: (c: SoundCard) => void;
   /** Where in the foot the player bar goes; null while there is no foot (marking), and the sound goes on. */
@@ -78,6 +84,10 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   video?: VideoWith;
   /** Opens the recorder (#reader-takes). Not given: nothing can be recorded here. */
   onRecord?: (from: Element) => void;
+  /** The pages that turn with what plays (#reader-follow). Not given: there are no settings to keep them with (a score to study). */
+  follow?: FollowWith;
+  /** A page of the part on the page, as the reader numbers it. */
+  sayPage: (at: At) => number;
 }): ReactNode {
   const [sound, setSound] = useState<Row | null>(null);
   const [player, setPlayer] = useState<Player | null>(null);
@@ -105,6 +115,22 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   useEffect(() => { videoNow.current = video; }, [video]);
   /** The list is there at once and YouTube's window a moment later (#reader-bar-start): a quick tap waits for it. */
   const tube = async () => { for (let n = 0; !videoNow.current && n < 30; n++) await new Promise(r => window.setTimeout(r, 100)); return videoNow.current; };
+  // A video is known by itself: one found by search has no row yet, and the orchestra's and one's own of it are the same music.
+  const film = filmOf(sound), turnsKey = !film ? sound?.key ?? '' : VIDEO_TURNS ? `y:${film.video}` : '';
+  /** A take's turns stay with the take, on this device, and not in the settings the Hub keeps. */
+  const [taken, setTaken] = useState<Followed[]>([]), take = sound?.take;
+  /** As last kept, by the take: a list left open still has the row it read before. */
+  const keptLast = useRef(new Map<string, Followed[]>());
+  const turns = useFollow(take && follow ? {
+    ...follow, known: true,
+    of: path => taken.flatMap(f => (f.r === path ? [{ r: turnsKey, l: f.l }] : [])),
+    save: (path, list) => {
+      const next = [...taken.filter(f => f.r !== path), ...list.map(f => ({ r: path, l: f.l }))];
+      setTaken(next);
+      keptLast.current.set(sound.key, next);
+      void keepTurns(take, next).catch(() => setNote(`“${sound.name}”: its page turns could not be kept on this device.`));
+    },
+  } : follow, turnsKey);
   const showing = useRef(show);
   useEffect(() => { showing.current = show; }, [show]);
   // Gone from the list meanwhile (shut it, marks, records): the search stays away.
@@ -113,6 +139,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
 
   const stop = () => {
     turn.current++;
+    turns.fresh();
     beat.now?.music(false);
     beat.now?.end();
     live.current?.close();
@@ -166,6 +193,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     stop();
     setNote('');
     setSound(r);
+    setTaken(keptLast.current.get(r.key) ?? readFollowed(r.take?.turns));
     loaded.current = r.key;
     called.current = r.name;
     const mine = turn.current;
@@ -175,12 +203,13 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       // Back to the passage's start, on time: a player speaks only four times a second. `sent`: a video goes on telling its old place for a moment.
       window.clearTimeout(goBack.current);
       const wait = performance.now() - sent < (filmOf(r) ? 700 : 0) ? null : backIn(v, part.current);
-      const back = () => { sent = performance.now(); live.current?.seek(part.current!.from); };
+      const back = () => { sent = performance.now(); live.current?.seek(part.current!.from); turns.seek(part.current!.from, false); };
       if (wait === 0) { back(); return; }
       if (wait !== null) goBack.current = window.setTimeout(back, wait);
       // The metronome goes with it, where that is on, and begins its bar again where the music does: Repeat, or the timeline at its start.
       beat.now?.music(v.playing && !v.waits, v.at < at && v.at <= (part.current ?? v).from);
       at = place.current = v.at;
+      turns.hear(v);
       setView(was => viewKept(was, v));
     };
     try {
@@ -257,14 +286,16 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   /** A finger's press in the bar leaves the keys with the reader, so the card gives them back to it and not to the button: a pedal's Space would press that again, and the bars would stay. */
   const toReader = (e: MouseEvent<HTMLElement>) => { if (e.detail > 0 && e.currentTarget.closest('.dir-reader-bar')) e.currentTarget.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true }); };
   // A video's speed is set in its own window.
-  const film = !!filmOf(sound), tuneName = film ? 'Repeat a passage' : 'Speed, pitch and passage';
-  const tuneBtn = sound && (
+  const mayTurn = !!follow && canAdd && !!turnsKey, tuneName = film ? 'Repeat a passage' : mayTurn ? 'Speed, pitch, passage and page turns' : 'Speed, pitch and passage';
+  // While the turns are remembered the card is shut, so the music is in sight, and this one press ends it.
+  const tuneBtn = sound && (turns.on ? <button type="button" aria-pressed aria-label="Stop remembering page turns" title="Stop remembering page turns" onClick={e => { toReader(e); turns.finish(); }}><CircleStop size={20} aria-hidden /></button> :
     <button type="button" aria-expanded={show === 'tune'} aria-label={tuneName} title={tuneName} onClick={e => { toReader(e); onShow(show === 'tune' ? '' : 'tune'); }}><SlidersHorizontal size={20} aria-hidden /></button>
   );
   // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
   return bar && createPortal(
     <>
-      <PlayerBar name={sound?.name ?? ''} player={player} view={counting ? { ...view, playing: true } : view} passage={passage} lead={tuneBtn} tail={recordBtn()} />
+      <PlayerBar name={sound?.name ?? ''} player={player} view={counting ? { ...view, playing: true } : view} passage={passage} lead={tuneBtn} tail={recordBtn()}
+        onDrag={turns.drag} onSeek={turns.seek} over={<TurnLines lines={turns.lines} from={view.from} to={view.to} say={sayPage} onMove={show === 'tune' && mayTurn && turns.known ? turns.set : undefined} />} />
       {card && (
         <Card key={card} name={card === 'list' ? 'Recordings' : tuneName} closing={!show} onClose={() => onShow('')}
           action={card === 'list' && (any || (canAdd && piece)) ? <span className="dir-reader-head-two">
@@ -274,6 +305,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
           {card === 'tune'
             ? <PitchCard tune={film ? null : view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'}>
                 <PassageRows view={view} passage={passage} ready={!!player && view.to > view.from} onMark={(end, s) => repeatOnly(marked(view, passage, end, s ?? place.current))} onClear={() => repeatOnly(null)} />
+                {mayTurn && <TurnsCard follow={turns} from={view.from} to={view.to} say={sayPage} onStart={() => { turns.start(); onShow(''); if (player && !on) begin(player); }} />}
               </PitchCard>
             : <List {...{ owner, piece, title, canAdd, editing }} onFind={() => { void find(); }} onAny={setAny} playing={sound?.key ?? ''} waiting={!!sound && !player} on={on}
               onPick={r => { void pick(r); }} onGone={r => { if (isIt(r, loaded.current)) stop(); }}

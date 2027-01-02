@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { moveLine, type Line } from './follow';
+import { moveLine, type At, type Line } from './follow';
 import { clock } from './recorder';
 import './turnsCard.css';
 
@@ -10,7 +10,7 @@ const REACH = 24;
  * The page turns on the recording's timeline (#reader-follow), over its slider. They are drawn and nothing more, so the slider
  * works as ever; with the turns' card open each has a knob above the line to drag it by. The card's own buttons do the same for a keyboard.
  */
-export default function TurnLines({ lines, from, to, say, onMove }: { lines: readonly Line[]; from: number; to: number; say: (p: number) => number; /** The card is open: they can be moved. */ onMove?: (next: Line[]) => void }) {
+export default function TurnLines({ lines, from, to, say, onMove }: { lines: readonly Line[]; from: number; to: number; say: (at: At) => number; /** The card is open: they can be moved. */ onMove?: (next: Line[]) => void }) {
   const [drag, setDrag] = useState<{ id: number; i: number; s: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const length = to - from;
@@ -34,8 +34,8 @@ export default function TurnLines({ lines, from, to, say, onMove }: { lines: rea
   return (
     <div ref={box} className="dir-reader-turn-lines" aria-hidden data-edit={onMove ? '' : undefined}>
       {shown.map((l, i) => <i key={i} data-on={drag?.i === i || undefined} style={{ '--at': share(l.s) } as CSSProperties} />)}
-      {onMove && <div className="dir-reader-turn-knobs" onPointerDown={down} onPointerMove={move} onPointerUp={e => end(e, true)} onPointerCancel={e => end(e, false)} />}
-      {drag && <span style={{ '--at': share(drag.s) } as CSSProperties}>Page {say(lines[drag.i].p)}, {clock((drag.s - from) * 1000)}</span>}
+      {onMove && <div className="dir-reader-turn-knobs" onPointerDown={down} onPointerMove={move} onPointerUp={e => end(e, true)} onPointerCancel={e => end(e, false)}>{shown.map((l, i) => <b key={i} style={{ '--at': share(l.s) } as CSSProperties} />)}</div>}
+      {drag && <span style={{ '--at': share(drag.s) } as CSSProperties}>Page {say(lines[drag.i])}, {clock((drag.s - from) * 1000)}</span>}
     </div>
   );
 }

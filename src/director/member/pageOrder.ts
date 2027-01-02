@@ -89,6 +89,14 @@ export function placeOf(order: Order | null, raw: number, near = 1): number {
   order.rows.forEach((r, i) => { if (r.raw === raw && (!best || Math.abs(i + 1 - near) < Math.abs(best - near))) best = i + 1; });
   return best;
 }
+/** Which copy of its page a reader's page is (1: the first, or the only one), */
+export const nthCopy = (order: Order | null, n: number): number => (order ? order.rows.slice(0, n).filter(r => r.raw === order.rows[n - 1]?.raw).length : 1);
+/** and the reader's page that shows that copy: the last one where there are fewer now, 0 where the page is taken out. */
+export const copyAt = (order: Order | null, raw: number, c = 1): number => {
+  if (!order) return raw;
+  const there = order.rows.flatMap((r, i) => (r.raw === raw ? [i + 1] : []));
+  return there[Math.min(c, there.length) - 1] ?? 0;
+};
 /** ...and the open document's page behind a reader's page: for a blank one, the page before it. */
 export function rawOf(order: Order | null, n: number): number {
   if (!order) return n;

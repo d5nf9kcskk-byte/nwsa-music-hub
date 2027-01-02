@@ -325,8 +325,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   Piano stands above Piece details (#reader-piano).
   After them, the Hub's own rows: Score beside the part, Principal, Assign,
   Changes sent. Not built, on purpose: Extract pages, MIDI, Share by link,
-  MusicXML, Note Identifier, Smart Annotations, shock detection, face gestures,
-  synchronization, and Hide the iOS status bar (a web app cannot: the status
+  MusicXML, Note Identifier, Smart Annotations, shock detection, face gestures
+  and Hide the iOS status bar (a web app cannot: the status
   bar is the Home Screen icon's `apple-mobile-web-app-status-bar-style`).
   Settings live in `member/readerSettings.ts` and follow the account (#reader-setup; one localStorage
   key, `hub.partReader.settings`, zero imports): Sepia, "Pencil writes

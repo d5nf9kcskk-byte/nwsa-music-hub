@@ -49,7 +49,8 @@ import { wrapWords } from './words';
 import { TWIST_ROOM, heldOn, heldTo, twist, type Part, type Twist } from './selectPlace';
 import { inHeight, quarterCut, quarterOf, boxStyle, levelled, levelTurn, onSheet, roomAt, heldPt, offPaper, pointAt, shows, spun, toPagePoints, turnOf, viewAt, viewBox, type Laid } from './pagePoints';
 import { inPosted, orderedDoc } from './orderedDoc';
-import { eyeRows, follow as followPage, layOrder, orderFor, packOrder, pagesOf, placeOf, rawOf, spotsKept, spotsShown, turnedBox, type Ord, type Order, type OrderPage } from './pageOrder';
+import type { At } from './follow';
+import { eyeRows, copyAt, follow as followPage, layOrder, nthCopy, orderFor, packOrder, pagesOf, placeOf, rawOf, spotsKept, spotsShown, turnedBox, type Ord, type Order, type OrderPage } from './pageOrder';
 import type { PartSpan } from './partPages';
 import { LayersCard, type SharedLayer } from './LayersCard';
 import SavedSign from './SavedSign';
@@ -1194,6 +1195,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [spotsKnown, setSpotsKnown] = useState<ReadonlySet<string>>(new Set());
   /** And their half turn lines (#reader-half-split). */
   const [linesKnown, setLinesKnown] = useState<ReadonlySet<string>>(new Set());
+  /** And their turns that follow a recording (#reader-follow). */
+  const [turnsKnown, setTurnsKnown] = useState<ReadonlySet<string>>(new Set());
   /** The list each part was last saved with, and when: the next save is made from it (`listToBuildOn`). */
   const bmSent = useRef(new Map<string, ReturnType<typeof asSent>>());
   /** The Changes list is open: what each part's last-looked-at was when it opened. */
@@ -2313,7 +2316,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       });
       offs.push(listen(false));
       const withIt = (had: ReadonlySet<string>) => had.has(path) ? had : new Set(had).add(path);
-      offs.push(whenKnown(marks.ownerId, key, 'bm', () => setBmKnown(withIt)), whenKnown(marks.ownerId, key, 'crop', () => setCropsKnown(withIt)), whenKnown(marks.ownerId, key, 'btn', () => setSpotsKnown(withIt)), whenKnown(marks.ownerId, key, 'hs', () => setLinesKnown(withIt)), whenKnown(marks.ownerId, key, 'ord', () => setOrdKnown(withIt)));
+      offs.push(whenKnown(marks.ownerId, key, 'bm', () => setBmKnown(withIt)), whenKnown(marks.ownerId, key, 'crop', () => setCropsKnown(withIt)), whenKnown(marks.ownerId, key, 'btn', () => setSpotsKnown(withIt)), whenKnown(marks.ownerId, key, 'hs', () => setLinesKnown(withIt)), whenKnown(marks.ownerId, key, 'ord', () => setOrdKnown(withIt)), whenKnown(marks.ownerId, key, 'fol', () => setTurnsKnown(withIt)));
       offs.push(watchPrefs(marks.ownerId, key, (d, known) => {
         changed.current++;
         setPrefs(m => new Map(m).set(path, readPrefs(d)));
@@ -4590,6 +4593,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!ordKnown.has(partHere)) { setInkNote('Your saved page order has not loaded yet. Open this part once with internet, then rearrange it.'); return; }
     setAuto(false); setLanding(null); stillPage(); setArranging(partHere);
   };
+  /** Where a posted page of a part is now, that copy of it (#reader-follow); 0 where it is taken out, or this copy of the part has no such page. */
+  const nowAt = (path: string, { p, c }: At) => { const span = spanOf(path); return span && p <= countOf(span) ? copyAt(order, span.start + p - 1, c) : 0; };
+  /** A recording comes to a line: the page turns, but never under a hand, while marking or behind a screen that holds page numbers. Two pages up, either is there already. */
+  const turnWith = (path: string, at: At) => {
+    if (draw || concert || cropping || placing || arranging || question || sheet === 'bookmarks' || gesture.current) return false;
+    const to = nowAt(path, at);
+    if (to && (to < page || to > lastOn)) turnTo(to);
+    return true;
+  };
   const arrangingOn = arranging && posted ? spanOf(arranging) : undefined;
   const keepOrder = (path: string, span: PartSpan, list: readonly OrderPage[]) => {
     const ord = packOrder(list, countOf(span));
@@ -5264,6 +5276,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <Suspense fallback={null}>
           <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={heard.owner}
             piece={heard.piece} title={heard.title} canAdd={WRITES} video={tube ?? undefined}
+            sayPage={at => { const n = partHere ? nowAt(partHere, at) : 0; return n ? plusOf(n) + 1 : at.p; }}
+            follow={marks ? { path: partHere ?? '', page: here?.page ?? 0, copy: nthCopy(order, page), known: !!partHere && turnsKnown.has(partHere), of: path => prefs.get(path)?.fol ?? NO_PREFS.fol, go: turnWith,
+              save: (path, fol) => savePrefs(path, { fol }, () => setInkNote('Your page turns were not saved. Remember them again.')) } : undefined}
             onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
         </Suspense>
       )}

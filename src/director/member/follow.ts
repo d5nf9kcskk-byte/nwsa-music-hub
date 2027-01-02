@@ -4,9 +4,12 @@
  *
  * Kept with the part's settings as a list (`prefs.fol`), one entry a recording. `r` is the recording's key in the reader's
  * list (soundRows.ts). `s` is in the recording's own seconds, so it is right at every speed; `p` is the part file's own
- * page, as marks are. Nobody else sees it. Runs nothing at import. Pinned by follow.selfcheck.ts.
+ * page, as marks are, and `c` which copy of it, where the player's own order shows it more than once (#reader-rearrange; the
+ * first has none). Nobody else sees it. Runs nothing at import. Pinned by follow.selfcheck.ts.
  */
-export interface Line { s: number; p: number }
+/** A page of the part, and which copy of it. */
+export interface At { p: number; c?: number }
+export interface Line extends At { s: number }
 export interface Followed { r: string; l: Line[] }
 export const MAX_LINES = 300;
 /** Recordings a part keeps turns for. The one saved longest ago goes first. */
@@ -20,17 +23,20 @@ export const APART = 0.1;
 const MAX_S = 86_400;
 
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && v >= lo && v <= hi;
+const same = (a: At | undefined, b: At | undefined) => a?.p === b?.p && (a?.c ?? 1) === (b?.c ?? 1);
+const lineOf = (s: number, { p, c }: At): Line => ({ s, p, ...(c && c > 1 ? { c } : {}) });
 /** In order, one at a moment (the later one given), and none that brings the page that is there already. */
 const tidy = (lines: readonly Line[]): Line[] =>
-  [...new Map(lines.map(({ s, p }) => [Math.round(s * 100), { s: Math.round(s * 100) / 100, p }])).values()]
-    .sort((a, b) => a.s - b.s).filter((l, i, all) => l.p !== all[i - 1]?.p).slice(0, MAX_LINES);
+  [...new Map(lines.map(l => [Math.round(l.s * 100), lineOf(Math.round(l.s * 100) / 100, l)])).values()]
+    .sort((a, b) => a.s - b.s).filter((l, i, all) => !same(l, all[i - 1])).slice(0, MAX_LINES);
 
 /** Read through this, always: what it does not know is left out. */
 export function readFollowed(v: unknown): Followed[] {
   const out = new Map<string, Followed>();
   for (const f of Array.isArray(v) ? v as (Record<string, unknown> | null)[] : []) {
     if (!f || typeof f.r !== 'string' || !f.r || f.r.length > 300 || !Array.isArray(f.l)) continue;
-    const l = tidy((f.l as (Partial<Line> | null)[]).filter((x): x is Line => !!x && num(x.s, 0, MAX_S) && Number.isInteger(x.p) && num(x.p, 1, 999)));
+    const l = tidy((f.l as (Partial<Line> | null)[]).filter((x): x is Line => !!x && num(x.s, 0, MAX_S) && Number.isInteger(x.p) && num(x.p, 1, 999))
+      .map(x => lineOf(x.s, { p: x.p, c: Number.isInteger(x.c) && num(x.c, 2, 999) ? x.c : 1 })));
     if (l.length) out.set(f.r, { r: f.r, l });
   }
   return [...out.values()].slice(-MAX_FOLLOWED);
@@ -49,24 +55,24 @@ export const lineAt = (lines: readonly Line[], s: number): number => lines.findL
  * The page to go to as the sound moves from `was` to `at`, or null. Only where a line lies between them, either way: so a turn by
  * hand stands until the next line. `was` -Infinity: it has only begun.
  */
-export function pageFor(lines: readonly Line[], was: number, at: number): number | null {
+export function pageFor(lines: readonly Line[], was: number, at: number): Line | null {
   const i = lineAt(lines, at);
-  return i < 0 || i === lineAt(lines, was) ? null : lines[i].p;
+  return i < 0 || i === lineAt(lines, was) ? null : lines[i];
 }
 
 /** A stretch being remembered: from where, how far it has come, and the lines made in it. Lines outside it stay. */
 export interface Run { base: readonly Line[]; from: number; to: number; made: readonly Line[] }
-const before = (run: Run): number | undefined => run.made.at(-1)?.p ?? run.base[lineAt(run.base, run.from)]?.p;
+const before = (run: Run): Line | undefined => run.made.at(-1) ?? run.base[lineAt(run.base, run.from)];
 /** The page they start on is a line too, unless the lines there say it already: from the top, the first page comes back. */
-export function startRun(base: readonly Line[], s: number, p: number): Run {
+export function startRun(base: readonly Line[], s: number, at: At): Run {
   const from = Math.max(s, base[lineAt(base, s)]?.s ?? 0); // a line in force by a hair is not in the stretch
-  return turned({ base, from, to: from, made: [] }, from, p);
+  return turned({ base, from, to: from, made: [] }, from, at);
 }
-/** They turned to `p` at `s`. */
-export function turned(run: Run, s: number, p: number): Run {
+/** They turned to that page at `s`. */
+export function turned(run: Run, s: number, at: At): Run {
   const last = run.made.at(-1), again = !!last && s - last.s < NEAR;
   const left: Run = { ...run, to: Math.max(run.to, s), made: again ? run.made.slice(0, -1) : run.made };
-  return before(left) === p ? left : { ...left, made: [...left.made, { s: again ? last.s : s, p }] };
+  return same(before(left), at) ? left : { ...left, made: [...left.made, lineOf(again ? last.s : s, at)] };
 }
 /** All the lines, with the stretch as it is once the sound has come to `s`. */
 export function runLines(run: Run, s = run.to): Line[] {
