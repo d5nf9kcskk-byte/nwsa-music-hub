@@ -33,7 +33,7 @@ export default function PlayerBar({ name, player, view, passage, lead, tail, ove
   const length = Math.max(0, view.to - view.from);
   const share = (s: number) => (length ? (s - view.from) / length : 0), again = passage ? 'Repeat the passage' : 'Repeat';
   const at = drag ?? Math.min(length || Infinity, into(view));
-  const seek = (s: number) => { player?.seek(s); onSeek?.(s); };
+  const seek = (s: number) => { onSeek?.(s); player?.seek(s); }; // told first: the player says its new place at once
   // A finger's press gives the keys back to the reader, so a page-turn pedal still turns. A keyboard's own press moves nothing.
   const giveBack = (el: Element) => window.setTimeout(() => el.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true }));
   const pressed = (e: MouseEvent) => { if (e.detail > 0) giveBack(e.currentTarget); };

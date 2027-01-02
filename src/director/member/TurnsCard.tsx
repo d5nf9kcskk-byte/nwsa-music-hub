@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { dropLine, moveLine, type At } from './follow';
 import { clock } from './recorder';
@@ -17,9 +18,12 @@ export default function TurnsCard({ follow, from, to, say, onStart }: {
   onStart: () => void;
 }) {
   const { lines, known, may, on, undo } = follow;
+  // A button that went with what it did (Delete, Undo) leaves the keys on the page, where Escape shuts the part: the card takes them.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (document.activeElement === document.body) box.current?.closest<HTMLElement>('[tabindex]')?.focus({ preventScroll: true }); });
   const at = (s: number) => clock(Math.max(0, s - from) * 1000);
   return (
-    <div className="dir-reader-turns">
+    <div ref={box} className="dir-reader-turns">
       <div className="dir-reader-pitch-head"><b>Page turns</b></div>
       {!may ? <p>This page has no music on it. Turn to a page of your part first.</p>
         : !known ? <p role="alert">Your saved settings for this part have not loaded yet. Open it once with internet, then remember your turns.</p>

@@ -128,9 +128,11 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       const next = [...taken.filter(f => f.r !== path), ...list.map(f => ({ r: path, l: f.l }))];
       setTaken(next);
       keptLast.current.set(sound.key, next);
-      void keepTurns(take, next).catch(() => setNote(`“${sound.name}”: its page turns could not be kept on this device.`));
+      void keepTurns(take, next).catch(() => follow.onLost?.());
     },
   } : follow, turnsKey);
+  const gone = useEffectEvent(() => { if (!bar) turns.letGo(); });
+  useEffect(() => { gone(); }, [bar]);
   const showing = useRef(show);
   useEffect(() => { showing.current = show; }, [show]);
   // Gone from the list meanwhile (shut it, marks, records): the search stays away.
@@ -203,7 +205,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       // Back to the passage's start, on time: a player speaks only four times a second. `sent`: a video goes on telling its old place for a moment.
       window.clearTimeout(goBack.current);
       const wait = performance.now() - sent < (filmOf(r) ? 700 : 0) ? null : backIn(v, part.current);
-      const back = () => { sent = performance.now(); live.current?.seek(part.current!.from); turns.seek(part.current!.from, false); };
+      const back = () => { sent = performance.now(); turns.seek(part.current!.from, false); live.current?.seek(part.current!.from); };
       if (wait === 0) { back(); return; }
       if (wait !== null) goBack.current = window.setTimeout(back, wait);
       // The metronome goes with it, where that is on, and begins its bar again where the music does: Repeat, or the timeline at its start.
@@ -288,14 +290,14 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
   // A video's speed is set in its own window.
   const mayTurn = !!follow && canAdd && !!turnsKey, tuneName = film ? 'Repeat a passage' : mayTurn ? 'Speed, pitch, passage and page turns' : 'Speed, pitch and passage';
   // While the turns are remembered the card is shut, so the music is in sight, and this one press ends it.
-  const tuneBtn = sound && (turns.on ? <button type="button" aria-pressed aria-label="Stop remembering page turns" title="Stop remembering page turns" onClick={e => { toReader(e); turns.finish(); }}><CircleStop size={20} aria-hidden /></button> :
+  const tuneBtn = sound && (turns.on ? <button type="button" className="dir-reader-turns-stop" aria-label="Stop remembering page turns" title="Stop remembering page turns" onClick={e => { toReader(e); turns.finish(); }}><CircleStop size={20} aria-hidden /></button> :
     <button type="button" aria-expanded={show === 'tune'} aria-label={tuneName} title={tuneName} onClick={e => { toReader(e); onShow(show === 'tune' ? '' : 'tune'); }}><SlidersHorizontal size={20} aria-hidden /></button>
   );
   // The card stands on the foot, as the Setlist's does, so it never covers it however many rows it has.
   return bar && createPortal(
     <>
       <PlayerBar name={sound?.name ?? ''} player={player} view={counting ? { ...view, playing: true } : view} passage={passage} lead={tuneBtn} tail={recordBtn()}
-        onDrag={turns.drag} onSeek={turns.seek} over={<TurnLines lines={turns.lines} from={view.from} to={view.to} say={sayPage} onMove={show === 'tune' && mayTurn && turns.known ? turns.set : undefined} />} />
+        onDrag={turns.drag} onSeek={s => turns.seek(passage && backIn({ ...view, at: s }, passage) === 0 ? passage.from : s)} over={<TurnLines lines={turns.lines} from={view.from} to={view.to} say={sayPage} onMove={show === 'tune' && mayTurn && turns.known ? turns.set : undefined} />} />
       {card && (
         <Card key={card} name={card === 'list' ? 'Recordings' : tuneName} closing={!show} onClose={() => onShow('')}
           action={card === 'list' && (any || (canAdd && piece)) ? <span className="dir-reader-head-two">

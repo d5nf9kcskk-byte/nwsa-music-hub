@@ -1786,6 +1786,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   const heardBy = readFileSync(new URL('./ReaderSounds.tsx', import.meta.url), 'utf8');
   check(/if \(draw \|\| concert \|\| cropping \|\| placing \|\| arranging \|\| question \|\| sheet === 'bookmarks' \|\| gesture\.current\) return false;\s*const to = nowAt\(path, at\);\s*if \(to && \(to < page \|\| to > lastOn\)\) turnTo\(to\);/.test(reader)
     && /known: !!partHere && turnsKnown\.has\(partHere\)/.test(reader) && /whenKnown\(marks\.ownerId, key, 'fol', /.test(reader), 'a recording turns no page under a hand or behind a screen, none for a page taken out, and its turns are never saved over ones not read yet');
+  check(/onSeek\?\.\(s\); player\?\.seek\(s\);/.test(readFileSync(new URL('./PlayerBar.tsx', import.meta.url), 'utf8')) && /turns\.seek\(part\.current!\.from, false\); live\.current\?\.seek\(/.test(heardBy) && /of: path => listToBuildOn\(folSent\.current\.get\(path\),/.test(reader),
+    'the turns hear of a move before the player does, or the stretch between is taken for played and its lines go');
   check(/useFollow\(take && follow \? \{/.test(heardBy) && /void keepTurns\(take, next\)/.test(heardBy) && (/const VIDEO_TURNS: boolean = false;/.test(heardBy) || !/the Hub keeps only which video it is and your name for it/.test(readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8'))),
     'a take\'s turns stay on the device with it, and a video\'s are kept only once the privacy page says so');
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
@@ -2891,7 +2893,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
 check(/setPiano\(true\); if \(rs\.autoHide && !noFinger\) \{ setBarsOff\(true\); setHint\(false\); \}/.test(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8')), 'opening the piano puts the bars away, and a note hidden with them takes no Escape of its own (#reader-piano)');
   check(r.includes('export const BARS_IDLE_MS = 4000;')
-    && r.includes('const quiet = rs.autoHide && !noFinger && !placing && !arranging && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;')
+    && r.includes('const quiet = rs.autoHide && !noFinger && !placing && !arranging && !barsOff && !draw && !concert && !remembering && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
     && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !question && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);'),
     'the bars hide 4 s after the last touch, never while marking, in concert mode or with something open');

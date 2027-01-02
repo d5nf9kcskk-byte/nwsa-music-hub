@@ -38,6 +38,10 @@ remembers. Next time the pages turn by themselves.
   another part comes on the page. A passage that begins again ends it too, or a second time through would put out the first.
 - **The player is heard in full** (`hear`, four times a second), not through the view the screen keeps, which changes once a
   second. Nothing of it is state of the reader: a draw four times a second slows the pen (#reader-still).
+- **The turns hear of a move BEFORE the player does** (`PlayerBar`, `back()` in `ReaderSounds.tsx`): a player says its new place
+  at once, and the stretch between would be taken for played and its lines deleted. A jump nobody told of is a move too (`SKIP_S`).
+- **Remember comes a moment after Play**, so begun in the first ten seconds the first line is at 0 (`EARLY`), or a repeat
+  leaves the last page up. While it remembers the bars stay, with the button that ends it.
 - **After a move of the timeline the player may still say the old place** for a moment (`SETTLE_MS`): it is not listened to.
 - **Never saved over a list that has not been read** (`known`): with no signal an unread list looks empty.
 - **The lines lie over the slider and take no touch** unless the card is open; then the top half has their knobs, and what is

@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Page turns that follow a recording (#reader-follow), with a player and a part that are made up. Never built or shipped: the
      AISO fixtures server only, at /scripts/reader-follow-harness.html
-     window.t: say(at, playing, rate) is the player talking, turn(n, copy) a page turned by hand, seek, drag; busy: the reader may not turn now; page, copy, part, saved and turns are read. -->
+     window.t: say(at, playing, rate) is the player talking, play the same after the time it takes to come there, turn(n, copy) a page turned by hand, seek, drag; busy: the reader may not turn now; page, copy, part, saved and turns are read. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -13,13 +13,18 @@
     <script type="module">
       import '/src/base.css';
       import '/src/director/member/member.css';
+      import '/src/director/member/readerSounds.css';
       import { createElement as h, useState, useLayoutEffect } from 'react';
       import { createRoot } from 'react-dom/client';
       import { useFollow } from '/src/director/member/useFollow.ts';
+      import PlayerBar from '/src/director/member/PlayerBar.tsx';
       import TurnsCard from '/src/director/member/TurnsCard.tsx';
       import TurnLines from '/src/director/member/TurnLines.tsx';
       const q = new URLSearchParams(location.search);
       const t = window.t = { saved: [], turns: [], page: 1, part: 'a', busy: false };
+      // The clock is ours to put on: a minute of music passes in no time.
+      let skew = 0, last = 0;
+      const real = performance.now.bind(performance); performance.now = () => real() + skew;
       function App() {
         const [{ page, copy }, setAt] = useState({ page: 1, copy: 1 }), setPage = (page, copy = 1) => setAt({ page, copy }), [part, setPart] = useState('a'), [lists, setLists] = useState({}), [key, setKey] = useState('r:one');
         const follow = useFollow({
@@ -29,13 +34,14 @@
         }, key);
         useLayoutEffect(() => {
           Object.assign(t, { page, copy, part, lists, lines: follow.lines, on: follow.on, follow, turn: setPage, key: k => { follow.fresh(); setKey(k); }, other: p => { setPart(p); setPage(1); },
-            say: (at, playing = true, rate = 1, waits = false) => follow.hear({ at, playing, waits, from: 0, to: 120, tune: { rate, semis: 0, cents: 0 }, loop: false }) });
+            play: (at, playing = true, rate = 1) => { skew += Math.max(0, at - last) * 1000 / rate; t.say(at, playing, rate); },
+            say: (at, playing = true, rate = 1, waits = false) => { last = at; follow.hear({ at, playing, waits, from: 0, to: 120, tune: { rate, semis: 0, cents: 0 }, loop: false }); } });
         });
         return h('div', { className: 'dir-part-reader', style: { '--rd-ink': '#1d1d1f', '--rd-paper': '#fff', '--rd-accent': '#7a1f3d', '--rd-run': '#8a6d1f', '--rd-run-ink': '#fff', '--dir-border': '#c9a227', '--dir-text-muted': '#55555c', background: '#fff', color: '#1d1d1f', padding: 16, position: 'static' } },
           h('p', { id: 'page' }, `Page ${page}`),
           h('div', { id: 'bar', style: { position: 'relative', marginTop: 60, display: 'flex' } },
-            h('input', { type: 'range', className: 'dir-reader-slider', style: { margin: 0, width: '100%', minHeight: 44 }, min: 0, max: 120, defaultValue: 0, 'aria-label': 'Place' }),
-            h(TurnLines, { lines: follow.lines, from: 0, to: 120, say: l => l.p, onMove: q.has('shut') || follow.on ? undefined : follow.set })),
+            h(PlayerBar, { name: 'One', player: { seek: s => t.say(s), play() {}, pause() {}, repeat() {} }, view: { playing: true, at: 0, from: 0, to: 120, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: '' }, passage: null, onDrag: follow.drag, onSeek: follow.seek,
+              over: h(TurnLines, { lines: follow.lines, from: 0, to: 120, say: l => l.p, onMove: q.has('shut') || follow.on ? undefined : follow.set }) })),
           h(TurnsCard, { follow, from: 0, to: 120, say: l => l.p, onStart: follow.start }));
       }
       createRoot(document.getElementById('root')).render(h(App));

@@ -48,7 +48,12 @@ run = turn(turn(begin([], 0, 1), 20, 3), 20.6, 2);
 same(runLines(run), L(0, 1, 20, 2), 'a page too far and back is one turn, when it was first made');
 same(runLines(turn(turn(begin([], 0, 1), 20, 2), 20.4, 1)), L(0, 1), 'turned and turned back at once: no turn');
 same(runLines(turn(turn(begin([], 0, 1), 20, 2), 21.5, 1)), L(0, 1, 20, 2, 21.5, 1), 'a real turn back is kept');
-same(runLines(turn(begin([], 5, 4), 9, 4)), L(5, 4), 'the page they are on is no turn');
+same(runLines(turn(begin([], 4, 1), 30, 2)), L(0, 1, 30, 2), 'Remember pressed a moment after Play: the first page is there from the top');
+same(runLines(begin(L(2, 1, 30, 2), 4, 3)), L(2, 1, 4, 3, 30, 2), 'but not where a line before it says another');
+const late = turn(begin(L(0, 1, 32, 5, 60, 3), 25, 1), 33, 2);
+same([runLines(late, 30), runLines(turn(late, 30, 4))], [L(0, 1, 33, 2, 60, 3), L(0, 1, 33, 4, 60, 3)], 'a place told a little late brings back no line that was passed');
+same(readFollowed([{ r: 'x'.repeat(301), l: song }, { r: 'x', l: L(1e9, 1) }]), [], 'nor is a key or a second out of all measure read');
+same(runLines(turn(begin([], 15, 4), 19, 4)), L(15, 4), 'the page they are on is no turn');
 same(song, L(0, 1, 30, 2, 60, 3), 'none of it touches the lines it began from');
 
 // A page shown more than once in the player's own order (#reader-rearrange).

@@ -49,7 +49,7 @@ import { wrapWords } from './words';
 import { TWIST_ROOM, heldOn, heldTo, twist, type Part, type Twist } from './selectPlace';
 import { inHeight, quarterCut, quarterOf, boxStyle, levelled, levelTurn, onSheet, roomAt, heldPt, offPaper, pointAt, shows, spun, toPagePoints, turnOf, viewAt, viewBox, type Laid } from './pagePoints';
 import { inPosted, orderedDoc } from './orderedDoc';
-import type { At } from './follow';
+import type { At, Followed } from './follow';
 import { eyeRows, copyAt, follow as followPage, layOrder, nthCopy, orderFor, packOrder, pagesOf, placeOf, rawOf, spotsKept, spotsShown, turnedBox, type Ord, type Order, type OrderPage } from './pageOrder';
 import type { PartSpan } from './partPages';
 import { LayersCard, type SharedLayer } from './LayersCard';
@@ -1198,7 +1198,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** And their turns that follow a recording (#reader-follow). */
   const [turnsKnown, setTurnsKnown] = useState<ReadonlySet<string>>(new Set());
   /** The list each part was last saved with, and when: the next save is made from it (`listToBuildOn`). */
-  const bmSent = useRef(new Map<string, ReturnType<typeof asSent>>());
+  const bmSent = useRef(new Map<string, ReturnType<typeof asSent<PartPrefs['bm'][number]>>>());
+  /** The same for the turns that follow a recording (#reader-follow), and whether they are being remembered: the bars stay, with the button that ends it. */
+  const folSent = useRef(new Map<string, ReturnType<typeof asSent<Followed>>>());
+  const [remembering, setRemembering] = useState(false);
   /** The Changes list is open: what each part's last-looked-at was when it opened. */
   const [changes, setChanges] = useState<ReadonlyMap<string, number> | null>(null);
   const [sending, setSending] = useState(false);
@@ -4602,6 +4605,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (to && (to < page || to > lastOn)) turnTo(to);
     return true;
   };
+  const turnsLost = () => setInkNote('Your page turns were not saved. Remember them again.');
   const arrangingOn = arranging && posted ? spanOf(arranging) : undefined;
   const keepOrder = (path: string, span: PartSpan, list: readonly OrderPage[]) => {
     const ord = packOrder(list, countOf(span));
@@ -4621,7 +4625,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The bars hide by themselves (#reader-bars-auto; Grant, 2026-12-20, as Newzik does): BARS_IDLE_MS after the last touch,
   // key or turn, with nothing open over the page, not marking and not in concert mode. A tap on the middle brings them back.
   // Settings → Annotations → Close the toolbar after (#reader-newzik): with nothing touched for that long, marking ends. Never by default.
-  const quiet = rs.autoHide && !noFinger && !placing && !arranging && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;
+  const quiet = rs.autoHide && !noFinger && !placing && !arranging && !barsOff && !draw && !concert && !remembering && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;
   const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;
   /** A finger, the pen or the mouse is down: the bars never hide under a hold or a slide along the scrubber. A ref, not
    *  state: a touch must not render the whole reader again (#reader-still). */
@@ -5277,8 +5281,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <ReaderSounds show={soundCard} onShow={openSounds} bar={soundBar} concert={concert} owner={heard.owner}
             piece={heard.piece} title={heard.title} canAdd={WRITES} video={tube ?? undefined}
             sayPage={at => { const n = partHere ? nowAt(partHere, at) : 0; return n ? plusOf(n) + 1 : at.p; }}
-            follow={marks ? { path: partHere ?? '', page: here?.page ?? 0, copy: nthCopy(order, page), known: !!partHere && turnsKnown.has(partHere), of: path => prefs.get(path)?.fol ?? NO_PREFS.fol, go: turnWith,
-              save: (path, fol) => savePrefs(path, { fol }, () => setInkNote('Your page turns were not saved. Remember them again.')) } : undefined}
+            follow={marks ? { path: partHere ?? '', page: here?.page ?? 0, copy: nthCopy(order, page), known: !!partHere && turnsKnown.has(partHere), of: path => listToBuildOn(folSent.current.get(path), prefs.get(path)?.fol ?? NO_PREFS.fol), go: turnWith, onRun: setRemembering, onLost: turnsLost,
+              save: (path, fol) => { folSent.current.set(path, asSent(fol)); savePrefs(path, { fol }, () => { folSent.current.delete(path); turnsLost(); }); } } : undefined}
             onRecord={from => { aimAt({ currentTarget: (from.closest('[data-tool]') && panel.current?.querySelector('.dir-part-reader-recs')) || from }); openTool('takes'); }} />
         </Suspense>
       )}

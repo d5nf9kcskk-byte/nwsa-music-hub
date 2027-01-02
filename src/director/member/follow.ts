@@ -63,9 +63,11 @@ export function pageFor(lines: readonly Line[], was: number, at: number): Line |
 /** A stretch being remembered: from where, how far it has come, and the lines made in it. Lines outside it stay. */
 export interface Run { base: readonly Line[]; from: number; to: number; made: readonly Line[] }
 const before = (run: Run): Line | undefined => run.made.at(-1) ?? run.base[lineAt(run.base, run.from)];
+/** Remember is pressed a moment after Play: begun this near the top, with no line before it, the first page is the top's. */
+const EARLY = 10;
 /** The page they start on is a line too, unless the lines there say it already: from the top, the first page comes back. */
 export function startRun(base: readonly Line[], s: number, at: At): Run {
-  const from = Math.max(s, base[lineAt(base, s)]?.s ?? 0); // a line in force by a hair is not in the stretch
+  const line = base[lineAt(base, s)], from = line ? Math.max(s, line.s) : s < EARLY ? 0 : s; // a line in force by a hair is not in the stretch
   return turned({ base, from, to: from, made: [] }, from, at);
 }
 /** They turned to that page at `s`. */

@@ -47,7 +47,8 @@ async function open(url, ready, w = 834, h = 1194, first = '') {
   return { send, ev, until, touch, mid, tap, drag, shot, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
 }
 const lines = g => g.ev(`window.t.lines.map(l => Math.round(l.s * 10) / 10 + ':' + l.p).join(' ')`), page = g => g.ev('window.t.page');
-const say = async (g, ...v) => { await g.ev(`window.t.say(${v.join()})`); await sleep(40); };
+/** The player's word. While it remembers the music really gets there, and has not jumped (that is `window.t.say` by itself). */
+const say = async (g, ...v) => { await g.ev(`window.t[window.t.on ? 'play' : 'say'](${v.join()})`); await sleep(40); };
 /** The player at `s`, and a page turned there by hand. */
 const turn = async (g, s, n) => { await say(g, s); await g.ev(`window.t.turn(${n})`); await sleep(40); };
 const press = async (g, words) => { const ok = await g.ev(`(() => { const b = [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).startsWith(${JSON.stringify(words)})); b?.click(); return !!b; })()`); if (!ok) check(false, `there is a button ${words}`); await sleep(60); };
@@ -83,6 +84,11 @@ async function moves() {
   await sleep(750); await say(g, 10); await press(g, 'Remember again'); await g.ev('window.t.follow.seek(80)'); await sleep(40);
   check(await page(g) === 3 && await g.ev('window.t.on'), 'moved while remembering: that place\'s page, and it goes on'); await sleep(750); await turn(g, 90, 4); await say(g, 92); await press(g, 'Stop');
   let l = await lines(g); check(like(l, '0:1 30:2 60:3 90:4'), `and the lines between are untouched (${l})`);
+  // The same on the bar itself, whose player says its new place at once, as the real one does.
+  const bar = async s => { await g.ev(`(() => { const i = document.querySelector('.dir-reader-slider > input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${s}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(60); };
+  const all = l; await say(g, 20); await press(g, 'Remember again'); await say(g, 21); await bar(100); await sleep(750); await say(g, 101);
+  check(await lines(g) === all && await g.ev('window.t.on'), `the bar moved on while remembering: no line between is lost (${await lines(g)})`); await bar(10); await sleep(750); await say(g, 11); check(await lines(g) === all && await g.ev('window.t.on'), 'and moved back, it goes on');
+  await g.ev('window.t.say(70)'); await sleep(750); await say(g, 71); check(await lines(g) === all && await g.ev('window.t.on'), 'moved by something else, as the lock screen: the same'); await press(g, 'Stop');
   // At half speed the place is still the recording's own.
   await say(g, 100, true, 0.5); await press(g, 'Remember again'); await sleep(800); await g.ev('window.t.turn(5)'); await sleep(40); await press(g, 'Stop');
   l = await lines(g); const at = Number(l.split(' ').at(-1).split(':')[0]); check(at > 100.2 && at < 100.9, `at half speed a turn 0.8 s later is about 0.4 s on in the recording (${at})`);
@@ -103,8 +109,10 @@ async function waits() {
   // A page of no part: coming back is a turn by hand too.
   await g.ev('window.t.follow.seek(20)'); await sleep(750); await g.ev(`window.t.other('')`); await sleep(60); await say(g, 25); await say(g, 35); await g.ev(`window.t.other('a')`); await sleep(60); await say(g, 36); check(await page(g) === 1, 'back from a page of no part, their own page stands');
   await g.ev('window.t.follow.seek(20)'); await sleep(750); await say(g, 40, true, 1, true); check(await page(g) === 1, 'a video asked to play and not heard yet turns nothing');
+  // The bar goes away under a finger (they write): the recording is heard again.
+  await g.ev('window.t.follow.seek(20)'); await sleep(750); await g.ev('window.t.follow.drag(21)'); await g.ev('window.t.follow.letGo()'); await say(g, 31); check(await page(g) === 2, 'the timeline gone under the finger, pages turn again');
   // A passage begins again: the remembering is over, and the first time through is kept.
-  await say(g, 50); await press(g, 'Remember again'); await turn(g, 55, 5); await say(g, 65); const l = await g.ev('window.t.lines.length'); await g.ev('window.t.follow.seek(45, false)'); await sleep(60);
+  await say(g, 50); await press(g, 'Remember again'); await turn(g, 55, 5); await say(g, 56); const l = await g.ev('window.t.lines.length'); await g.ev('window.t.follow.seek(45, false)'); await sleep(60);
   check(!await g.ev('window.t.on') && await g.ev(`window.t.lines.some(l => l.p === 5)`) && await g.ev('window.t.lines.length') === l, 'a passage that begins again ends the remembering'); await g.done();
 }
 /** In the reader: a sound added by hand, turns remembered with the keys a pedal sends, and the pages put in another order. */
@@ -136,8 +144,8 @@ async function inReader(w, h) {
   const first = await no(), many = Number((await label()).match(/of (\d+)/)?.[1]); check(first === 1 && many >= 2, `${at}: on the first page of a part of two or more (${await label()})`);
   await tap('Speed, pitch'); check(await g.until(has('Remember my page turns')), `${at}: the card has the page turns`); await g.shot(`reader-card-${w}x${h}`); await tap('Remember my page turns');
   check(await g.until(`document.querySelector('.dir-reader-bar [aria-label="Stop remembering page turns"]')`) && await g.until(`!document.querySelector('[data-tool=sounds]')`), `${at}: the card is gone, and the bar has the button that ends it`);
-  await sleep(1200); await key('ArrowRight'); check(await no() === 2, `${at}: a pedal turns the page`); await g.shot(`reader-remembering-${w}x${h}`); await sleep(800); await tap('Stop remembering page turns');
-  const got = await fol(); check(got?.length === 1 && got[0].r.endsWith(ID) && got[0].l.map(l => l.p).join() === '1,2', `${at}: both turns are kept, with this recording (${JSON.stringify(got)})`);
+  await sleep(1200); await key('ArrowRight'); check(await no() === 2, `${at}: a pedal turns the page`); await g.shot(`reader-remembering-${w}x${h}`); await sleep(1500); check(await g.ev(`document.querySelector('.dir-part-reader').dataset.bars !== 'off'`), `${at}: the bars stay while it remembers`); await tap('Stop remembering page turns'); check(await g.until(`!document.querySelector('.dir-reader-turns-stop')`), `${at}: one tap ends it`);
+  const got = await fol(); check(got?.length === 1 && got[0].r.endsWith(ID) && got[0].l.map(l => l.p).join() === '1,2' && got[0].l[0].s === 0, `${at}: both turns are kept, with this recording (${JSON.stringify(got)})`);
   check(await g.ev(`document.querySelectorAll('.dir-reader-bar .dir-reader-turn-lines > i').length`) === 2, `${at}: and are lines on the timeline`);
   const s = got?.[0].l[1].s ?? 2; await seek(0); check(await no() === 1, `${at}: back at the start, the first page`); check(await g.until(`/page 2 of/.test(document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? '')`, (s + 3) * 1000), `${at}: and the page turns by itself as it plays`);
   await key('ArrowLeft'); await sleep(1500); check(await no() === 1, `${at}: turned back by hand, it stays`);

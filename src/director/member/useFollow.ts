@@ -20,11 +20,17 @@ export interface FollowWith {
   save: (path: string, list: Followed[]) => void;
   /** Turn to a page of that part. False: not now (they are marking, or a finger is on the page), and it is asked again in a moment. */
   go: (path: string, at: At) => boolean;
+  /** The turns are being remembered, or no longer. */
+  onRun?: (on: boolean) => void;
+  /** They could not be kept. */
+  onLost?: () => void;
 }
 /** A player just put in another place may still say the old one for this long. */
 const SETTLE_MS = 700;
 /** Back by more than this, with nobody having moved it: it ended, or began again. */
 const BACK_S = 0.5;
+/** And on by more than this past where it should be: moved by something else, as the lock screen. */
+const SKIP_S = 2;
 const NOWHERE = { s: 0, t: 0, rate: 0, settled: 0 };
 
 export function useFollow(w: FollowWith | undefined, key: string) {
@@ -94,38 +100,45 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   });
   useEffect(() => { page(); }, [w?.path, w?.page, w?.copy]);
 
+  const runs = useEffectEvent((on: boolean) => w?.onRun?.(on));
+  useEffect(() => { if (!on) return; runs(true); return () => runs(false); }, [on]);
+
   const lines = w?.path && key ? linesOf(w.of(w.path), key) : [];
+  /** Let go at `s`. While remembering: what was done is kept, and it goes on from there, on that place's own page.
+   *  `again` false: a passage begins again, and the remembering is over, or a second time through would put out the first.
+   *  Called BEFORE the player is moved: it says its new place at once, and the stretch in between was not played. */
+  const seek = (s: number, again = true) => {
+    const r = run.current;
+    held.current = false;
+    if (r && !again) finish();
+    if (r && again) {
+      finish();
+      const { w } = now.current, there = pageFor(has(r.path, r.key), -Infinity, s) ?? { p: w?.page || 1, c: w?.copy };
+      was.current = s;
+      begin(r.path, s, there);
+      setOn(true);
+      w?.go(r.path, there);
+    } else to(s);
+    told.current = { ...told.current, s, t: performance.now(), settled: performance.now() + SETTLE_MS };
+  };
   return {
-    lines, on, start, finish,
+    lines, on, start, finish, seek,
     /** It may be remembered here. */
     may: !!w?.path && !!w.page && !!key,
     known: !!w?.known,
     /** All the player says, as it says it. Its place while it stands is no move: one that has ended is back at its start, and the page stays. */
     hear(v: PlayerView) {
-      const t = performance.now(), sounds = v.playing && !v.waits, rate = sounds ? v.tune.rate : 0, { s, settled } = told.current;
+      const t = performance.now(), sounds = v.playing && !v.waits, rate = sounds ? v.tune.rate : 0, { s, settled, t: then, rate: fast } = told.current;
       if (t < settled) { told.current = { ...told.current, s: place(), t, rate }; return; }
+      if (run.current && v.at > s + ((t - then) / 1000) * fast + SKIP_S) { seek(v.at); return; }
       if (run.current && v.at < s - BACK_S) finish(s);
       else if (!run.current && sounds && !held.current) to(v.at);
       told.current = { s: v.at, t, rate, settled: 0 };
     },
     /** The timeline is under a finger: the pages go with it. */
     drag(s: number) { held.current = true; if (!run.current) to(s); },
-    /** And is let go there. While remembering: what was done is kept, and it goes on from there, on that place's own page.
-     *  `again` false: a passage begins again, and the remembering is over, or a second time through would put out the first. */
-    seek(s: number, again = true) {
-      const r = run.current;
-      held.current = false;
-      if (r && !again) finish();
-      if (r && again) {
-        finish();
-        const { w } = now.current, there = pageFor(has(r.path, r.key), -Infinity, s) ?? { p: w?.page || 1, c: w?.copy };
-        was.current = s;
-        begin(r.path, s, there);
-        setOn(true);
-        w?.go(r.path, there);
-      } else to(s);
-      told.current = { ...told.current, s, t: performance.now(), settled: performance.now() + SETTLE_MS };
-    },
+    /** The timeline went away under the finger (they began to write): the recording is heard again. */
+    letGo() { held.current = false; },
     /** Another recording, or none. */
     fresh() { finish(); told.current = NOWHERE; was.current = -Infinity; held.current = late.current = false; },
     /** Changed by hand. */
