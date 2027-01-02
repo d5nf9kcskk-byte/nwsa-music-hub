@@ -55,6 +55,18 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
 - **Up and down only**, as in Newzik. No side docks and no standing tools: do not bring them
   back. The place is one number, the share of the free height (`barPlace`, 0 top, 1 bottom, `hub.partReader.bar`,
   version 2), so an edge stays an edge when the device turns; a place this version did not write is `BAR_START`.
+- **The whole bar is the handle** (#reader-bar-grab; Grant, 2027-01-01: "make it all movable if you're moving your finger or pencil
+  as you touch the marking bar"). `gripDown`, `gripMove` and `gripUp` are on the bar itself, never on the grip again. A press on a
+  button is the button's until it has gone `MOVED_PX` up or down; then the bar moves and `swallow` eats the click. Empty parts and
+  the grip go from `BAR_LIFT`. On a row that scrolls (`data-more`) sideways is the row's, and a pen held is moved
+  along it. A press that slid off its button is no press. Until it is a drag the BUTTON holds the pointer, or its click would go to the bar. The hands on the bar are `barHands`:
+  the Pencil's landing makes them `palms`, which press nothing, and so is any touch during its line, or while it rests on
+  the bar. Within `PALM_MS` after it a touch moves nothing, but a still tap presses its button (a wrong line, and the other hand on Undo at once). Of the hands at rest on the bar the one that MOVES has it (`barHands` keeps each press), whichever came
+  first; `restHands` forgets the presses when a drag begins, the page is touched or the bar is moved another way (`putBar`). The two that hold one pointer ask each other: `dragPens` lets a pen
+  go once the bar moves, and the bar gives way only to a pen held by ITS pointer (`data-held`, never the row's `data-moving`). A new button on
+  the bar needs nothing; one that does its work on `pointerdown` would break this. The dots (`::after` of the nav, `::before` of the
+  way out) are `flex: 1 1 0` with no gap of their own: never give them a width. Run `node scripts/reader-bar-grab.browser-check.mjs`
+  after a change to any of it, and try the row that scrolls in the iPad Simulator.
 - **A throw carries on to the edge** (#reader-throw; Grant: "if I throw it or push it in one direction, it needs to
   keep going in that direction"). `BAR_THROW` (500 points a second over the last 100 ms) is the one line between a
   throw and a drag; `barLand` decides where, `glide.ts` slides it there. Slower, it stays exactly where it was let go.

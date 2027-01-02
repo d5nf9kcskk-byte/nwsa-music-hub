@@ -1099,10 +1099,25 @@ Newzik's toolbar can be dragged out of the way; so can the Hub's (Grant,
 up. It never docks into a strip under the page, and while marking there is no
 such strip: the page has that room, and the page number is on the bar.
 
-- **The grip, Move.** The grey handle in the middle of the bar's top row. Drag it up or down the
-  page. Let go slowly, or hold still first, and it stays exactly there. It goes
-  up and down only, as Newzik's does. (Until 2026-12-30
-  it could also stand on the left or right side.)
+- **The whole bar is the handle (#reader-bar-grab).** Grant, 2027-01-01:
+  "grabbing any part of the marking bar in between the page numbers and the
+  Done button (anywhere at the top, or anywhere else where there isn't another
+  button to grab) should be the grab area." Press any part of it, with a finger
+  or the Pencil, and move up or down: the bar comes along. Let go slowly, or
+  hold still first, and it stays exactly there. It goes up and down only, as
+  Newzik's does. (Until 2026-12-30 it could also stand on the left or right
+  side.)
+- **A button is a handle too, once the press moves.** Held still, or slipping
+  less than 10 points up or down (`MOVED_PX`), a press is the button's. Farther,
+  it drags the bar and the button is not pressed. An empty part and Move follow
+  from 6 points (`BAR_LIFT`). Where the pens and tools scroll, sideways scrolls
+  them and up or down drags the bar. A pen held for a third of a second is
+  moved along the row, as before. A tap on an empty part does nothing.
+- **What shows it.** The grey handle, Move, in the middle of the top row, and
+  faint dots on both sides of it, in the empty room between the page number and
+  the buttons at the right. They take only what is left over, so no button
+  moves for them, and where there is no room there are none. A mouse shows a
+  hand.
 - **The throw (#reader-throw).** Let go while moving, with a finger or the
   Pencil, and the bar carries on in that direction all the way to the top or the
   bottom (Grant: "It should slide all the way down there in a very Apple way").
@@ -1124,10 +1139,13 @@ such strip: the page has that room, and the page number is on the bar.
   Move, so a page-turn pedal (which may send the arrow keys) always turns the
   page.
 - **Only the tools move.** A pen or a finger on Move never draws, turns or moves
-  the page. One pointer moves the bar (captured by the grip); a second one on it
-  is let be. When Done (or concert mode) ends marking in the middle of a drag,
-  the place is not kept. A touch just after the Pencil (a palm, by `PALM_MS`)
-  does not move it, and a stamp let go on it is not put on the page under it.
+  the page. One pointer moves the bar; while it does,
+  another on the bar moves and presses nothing. Of two fingers at rest
+  there, the one that moves has it, whichever came first. When Done (or concert mode) ends marking in the middle of a drag,
+  the place is not kept. A touch while the Pencil writes, or while it rests on the
+  bar, neither moves the bar nor presses a button on it. Just after it (`PALM_MS`)
+  a touch does not move the bar, but a tap presses its button. A stamp let go on
+  the bar is not put on the page under it.
   While it is being moved, another touch on the page does nothing. While it
   slides, a finger that reached for it and missed leaves no mark; the Pencil
   still writes.
