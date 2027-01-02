@@ -673,7 +673,7 @@
   :root[data-hub2="on"] body .dir-app :is(.dir-header-player, .dir-member-signout) { border-radius: 12px !important; padding-inline: 10px; height: auto; min-height: 44px; }
   /* Three tiles, one row at every width, each at least as wide as its longest word. */
   .dir-app:not(.dir-member) .dir-today-quick { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); }
-  .dir-app:not(.dir-member) .dir-quick-btn { padding-inline: 6px; }
+  .dir-app:not(.dir-member) .dir-quick-btn { padding-inline: 8px; }
 
   /* Pills and tags: the words clear the round ends. */
   .dir-app :is(.dir-alert-scope, .dir-event-status, .dir-group-picker-count, .dir-msg-replied, .dir-msg-topic,

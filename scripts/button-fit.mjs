@@ -89,7 +89,7 @@ const DEEP = AISO ? [
   [P, 't:More', 't:Add a person'],
   [P, 't:More', 't:Add a person', 't:New instrument'],
   // The executive director: the same screens, to read.
-  ...[['t:View'], ['t:Export'], ['t:More'], ['.pm-row-btn'], ['.pm-row-btn', 't:Parts'], ['.pm-row-btn', 't:Pay'], ['.pm-row-btn', 't:History'], [SENT], ['s:Whole roster']].map(s => ['/director?role=executive', ...s]),
+  ...[['t:View'], ['t:Export'], ['t:What the words mean'], ['.pm-row-btn'], ['.pm-row-btn', 't:Parts'], ['.pm-row-btn', 't:Pay'], ['.pm-row-btn', 't:History'], [SENT], ['s:Whole roster']].map(s => ['/director?role=executive', ...s]),
   [P, 't:More', 't:Contract templates'],
   [P, 't:More', 't:Contract templates', 's:Blank'],
   [P, 't:More', 't:Google Sheet'],

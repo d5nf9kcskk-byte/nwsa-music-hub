@@ -620,8 +620,10 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
   .pm-all { padding: 0 24px; }
   .pm-status button { min-height: 44px; }
   .pm-notice button { min-height: 44px; }
-  /* The count keeps its 44px to tap, and only the middle of it is painted. After .full and .short, whose background would fill it again. */
-  .dir-app .pm-fill { border: 10px solid transparent; background-clip: padding-box; padding: 2px 10px; margin-right: -10px; }
+  /* The count keeps its 44px to tap, and only the middle of it is painted. After .full and .short, whose background would fill it again.
+     Its line reaches as far to the right, so the paint ends where the card's lines do. */
+  .dir-app .pm-fill { border: 10px solid transparent; background-clip: padding-box; padding: 2px 10px; }
+  .pm-sec-head:has(> .pm-fill) { margin-right: -10px; }
   /* A fold's one line stands in the middle of its 44px. */
   .dir-tmpl-tokens summary { padding: 12px 0; line-height: 20px; }
   .dir-tmpl-tokens { margin-top: -8px; }

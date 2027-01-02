@@ -710,7 +710,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                     and an unticked one stays greyed while Admin is ticked. The
                     boxes always show what is stored, so an older entry holding
                     both shows both (and either can still be unticked). */}
-                <label className="tick-row" style={{ alignItems: 'flex-start', paddingInline: 0 }}>
+                <label className="tick-row" style={{ alignItems: 'flex-start', paddingInline: '0 4px' }}>
                   <input type="checkbox" className="tick" checked={hasDirector} onChange={() => {
                     toggleRole('director');
                     if (!hasDirector) setRoles(cur => cur.filter(x => !(SCOPED_ROLES as readonly string[]).includes(x)));
@@ -720,7 +720,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 {/* The scoped roles (#aiso-roles): stored as plain strings. Executive Director is view only, so it is held by
                     itself (#executive-view): beside a level that changes things it would mean nothing. */}
                 {SCOPED_ROLES.map(r => (
-                  <label key={r} className="tick-row" style={{ alignItems: 'flex-start', paddingInline: 0, color: hasDirector && !(roles as string[]).includes(r) ? 'var(--dir-text-muted)' : undefined }}>
+                  <label key={r} className="tick-row" style={{ alignItems: 'flex-start', paddingInline: '0 4px', color: hasDirector && !(roles as string[]).includes(r) ? 'var(--dir-text-muted)' : undefined }}>
                     <input type="checkbox" className="tick" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => {
                       toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>);
                       if (!(roles as string[]).includes(r)) setRoles(cur => cur.filter(x => (x as string) === r || ((x as string) !== 'executive' && r !== 'executive') || !(SCOPED_ROLES as readonly string[]).includes(x)));
