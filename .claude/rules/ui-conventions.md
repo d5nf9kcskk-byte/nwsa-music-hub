@@ -218,8 +218,7 @@ so every section was bare text on the season's bats. Rules for every screen:
   stored "Last, First".
 - **Fixtures can show every shell**: a `VITE_FIXTURES=1` build takes
   `?role=teacher|classroom|assistant` (AuthGate, fixtures only), so a layout
-  change can be looked at as each kind of user without signing in. An AISO
-  build holds none of those school shells: it says Nothing to open here.
+  change can be looked at as each kind of user without signing in.
 
 ## Fixes on both sites (Dec 2026, #shared-fixes)
 
@@ -256,8 +255,7 @@ These change the school site and AISO alike, on purpose.
 - **`/director` is `dist/director/index.html`**, a byte copy of `index.html`
   written by `org-statics`, in `globIgnores`. Pinned in `hub2.selfcheck.ts` §4.
 - **`changeNoteBesideStatus()`** is the reader where a note sits beside the
-  status (on a personnel build through `noteAlone()` or `noteAfterWord()`, so
-  "Cancelled" is said once); everywhere else stays `changeNoteFor()`. Google Calendar's notes use
+  status; everywhere else stays `changeNoteFor()`. Google Calendar's notes use
   `changeNoteFor(e, formatLang())` and are cut without splitting an emoji; the
   .ics stays English (`calendarText.ts`).
 - **The update notice** has Later and Refresh, takes `ORG.hub2.dark` colours,
@@ -295,8 +293,7 @@ These change the school site and AISO alike, on purpose.
   piece form from saving a rehearsal onto it. Pinned in
   `scripts/schedule-day-plan.selfcheck.mjs`.
 - **#office-guards and #uncancel are both orgs' now** for Edit Event, and the
-  announcement form asks "Discard changes?" too. On AISO every typed form does
-  (#hub-check, `ui-look.md`). `askToClose` lives in
+  announcement form asks "Discard changes?" too. `askToClose` lives in
   `src/shared/overlayBack.ts`. `cancelPostId(event, posts, events)` never
   offers a post another event also records. The post comes down only after
   the save resolves. Pinned in `schedule-day-plan.selfcheck.mjs` and

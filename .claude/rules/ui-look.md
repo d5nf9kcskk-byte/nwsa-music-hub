@@ -403,3 +403,8 @@ sitting. Each was wrong in several places at once, so it is a rule here:
   `#place`. The player page has its own (`noteLeftAt` in `MemberApp.tsx`).
 - **A rehearsal or concert with no time set says "Time TBA"**, on every card,
   and "Next" is never a call that is off or over.
+- **"Cancelled" is said once.** Beside the word itself a change note goes through
+  `noteAlone()` or `noteAfterWord()` on a personnel build, not the bare
+  `changeNoteFor()`.
+- **An AISO build holds none of the school's staff shells**: `?role=` for one of
+  them in the fixtures says "Nothing to open here."
