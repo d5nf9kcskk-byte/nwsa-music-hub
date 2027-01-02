@@ -1129,6 +1129,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const barDrag = useRef<{ id: number; by: Element; pen: boolean; button: boolean; rolls: boolean; t0: number; sx: number; sy: number; y: number; oy: number; at: number; home: number; area: ScreenBox; size: { w: number; h: number }; moved: boolean; trail: ReturnType<typeof trail> } | null>(null);
   /** The fingers on the bar, each with its press: of those at rest, the one that moves has the bar. Once the Pencil lands they are a palm's (`freeGrip`). */
   const barHands = useRef(new Map<number, typeof barDrag.current>());
+  /** What the fingers on the bar pressed no longer counts: none of them moves it again without a new press. */
+  const restHands = () => { for (const id of barHands.current.keys()) barHands.current.set(id, null); };
   /** The tools' panels are out of sight while the tools move. */
   const barMoving = useCallback((on: boolean) => { kitRef.current?.toggleAttribute('data-bar-moving', on); }, []);
   /** A slide under way (#reader-throw) is over: the tools are where it ends. They rest there from its first moment. */
@@ -1188,14 +1190,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The press is a drag from here on. The bar itself holds the pointer: a button can go while it is under the finger. */
   const gripLift = (d: NonNullable<typeof barDrag.current>, el: HTMLElement) => {
     d.moved = true;
-    for (const id of barHands.current.keys()) if (id !== d.id) { palms.current.add(id); barHands.current.delete(id); } // a finger that rested on a button: the button has gone
+    for (const id of barHands.current.keys()) if (id !== d.id) palms.current.add(id); // a finger that rested on a button: the button has gone
+    restHands();
     d.by = el;
     el.setPointerCapture(d.id);
     barMoving(true);
   };
   const gripMove = (e: ReactPointerEvent<HTMLElement>) => {
     const el = barRef.current, mine = barHands.current.get(e.pointerId);
-    if (mine && barDrag.current && !barDrag.current.moved) barDrag.current = mine;
+    if (mine && (!barDrag.current || barHands.current.get(barDrag.current.id))) barDrag.current = mine; // never from a mouse or the Pencil
     const d = barDrag.current;
     if (!d || !el || d.id !== e.pointerId) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
@@ -1222,7 +1225,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The hold went from the picture in a button to the button, or from the button to the bar.
     if (e.type === 'lostpointercapture' && d.by.hasPointerCapture(e.pointerId)) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-    barDrag.current = d.moved ? null : [...barHands.current.values()].find(Boolean) ?? null; // a finger still at rest there may move yet
+    barDrag.current = null;
     if (!d.moved) { // a tap: its click is the button's, but one that slid off the button (a hand's tap may slip MOVED_PX) has changed its mind
       const r = d.by.getBoundingClientRect(), slip = e.pointerType === 'mouse' ? 0 : MOVED_PX;
       if (e.type === 'pointerup' && (e.clientX < r.left - slip || e.clientX > r.right + slip || e.clientY < r.top - slip || e.clientY > r.bottom + slip)) swallow.current = true;
@@ -3687,7 +3690,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Not the Pencil, nor a finger on the grip: those are there to move the tools.
     const onTools = barDrag.current;
     if (onTools && !pen && (onTools.moved || e.timeStamp - onTools.t0 < PALM_MS || ((onTools.pen || onTools.by.matches('.dir-part-reader-grip')) && onTools.by.hasPointerCapture(onTools.id)))) return;
-    if (pen) freeGrip(); else barDrag.current = null;
+    if (pen) freeGrip(); else { barDrag.current = null; restHands(); }
     // Nor a finger while they slide: one that reached for them and missed leaves no mark. The Pencil always writes.
     if (!pen && barRef.current?.hasAttribute('data-glide')) { hushed.current = true; return; }
     // A second finger while the first pulls a shape's handle: the pull is let go, and neither does anything more. The page never saw
@@ -5184,7 +5187,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 or Space opens its menu; the up and down keys move the tools. */}
             <button type="button" className="dir-part-reader-grip" aria-expanded={sheet === 'bar'} aria-label="Move the marking tools"
               title="Move the tools: drag the bar up or down by any part of it, throw it to the top or bottom, or tap here for a menu. The up and down keys move it too."
-              onKeyDown={gripKey} onClick={e => { if (!barDrag.current) openSheet('bar', e.currentTarget); }}>
+              onKeyDown={gripKey} onClick={e => { if (!barDrag.current?.moved) openSheet('bar', e.currentTarget); }}>
               <i aria-hidden />
             </button>
             <span className="dir-part-reader-out">
