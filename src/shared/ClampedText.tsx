@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import './clampedText.css';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * Shows the first few lines of a long block and a "Read more" toggle, so a
  * long announcement at the top of a home page does not push the day's
@@ -19,7 +21,9 @@ export function ClampedText({ children, lines = 3, className = '', moreLabel = '
   }, [children, open]);
   // max-height rather than -webkit-line-clamp: the body is rich text with
   // block children (paragraphs, lists), which line-clamp does not cut.
-  const clamp = open ? undefined : { maxHeight: `${lines * 1.5}em`, overflow: 'hidden' };
+  // A post's line is 1.55 (.rt in richText.css): at 1.5 a whole three-line
+  // post was 2px too tall and offered a "Read more" with nothing behind it.
+  const clamp = open ? undefined : { maxHeight: `${lines * (typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ ? 1.55 : 1.5)}em`, overflow: 'hidden' };
   return (
     <>
       <div ref={ref} className={className} style={clamp}>{children}</div>

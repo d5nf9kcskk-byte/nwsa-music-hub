@@ -142,8 +142,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   (asks `signOutQuestion`, then AuthGate's sign-out), for players and staff.
   A personnel build's calendar import reads a `.ics` file only and its CSP
   names no `corsproxy.io`; the school keeps both (`csp.selfcheck.mjs` pins
-  both ways). One ensemble, no ensemble filter on the public calendar and
-  Schedule. Pinned in `adult-shell.selfcheck.mjs`.
+  both ways). One ensemble, no ensemble filter on the public calendar,
+  Schedule and Documents, and no chip, tag or section that only says its name. Pinned in `adult-shell.selfcheck.mjs`.
 - **Calendar opens on List on personnel builds** (Grant, 2026-12-19: "the
   default view on Calendar should be List View, not Month View"): the public
   calendar and the office's Schedule, unless a link names a date (that opens
@@ -245,6 +245,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
     it. There is no "Ask for time off" button, no `ask` prop, and no
     `timeOffOn()` / `TIME_OFF_WORDS`. Widen `excused` only with the
     allowlist pinned in `memberView.selfcheck.ts`.
+  - **Every call has the one day sheet on personnel builds** (Jan 2027):
+    `ConcertDaySheet` under "When & where" on the event's page (call time,
+    start to end, dress, place), for a rehearsal or a photo as for a concert.
+    The card under it keeps the pieces and only what the sheet does not say
+    (`personnelLook.css`, "Event page").
   - **A rehearsal has its own call time and dress on personnel builds**
     (#rehearsal-call): a ternary on the concert's day-sheet block in
     `EventForm.tsx`, so the school's form folds back to the concert block
@@ -323,7 +328,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
     after, as optional, and says truthfully what it adds (on an iPhone, alerts
     that buzz). An iPhone menu is named by its look and place: three lines at
     the left end of the address box, three dots at its right end, or the
-    Share square on older iPhones. Never "tap Share" alone. Pinned in
+    Share square on older iPhones. Never "tap Share" alone. On the page the
+    bookmark's steps are open and the Home Screen's are folded. Pinned in
     `playerPage.selfcheck.ts` and `passwordSetup.selfcheck.ts`.
   - **Players unsure of the technology** (#tech-averse; Grant, 2026-12-19:
     "some will outright reject it"). The measure: a 75-year-old who has never
@@ -388,8 +394,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   px font size on either. Pinned in `playerPage.selfcheck.ts`.
 - **`/director` on a personnel build goes through `PersonnelEntry.tsx`**: a
   device with a player's mark (`hub.memberUid`) opens MemberApp under
-  AuthGate without the staff app. Its `isPlayer` must match `pickShell`
-  (pinned); MemberApp imports `hub2Staff.css` itself for that reason.
+  AuthGate without the staff app. So does an invitation's address
+  (#first-sign-in), which draws the sign-in form with no office file at all:
+  the door carries the staff app's four style sheets for it. Its `isPlayer`
+  must match `pickShell` (pinned); MemberApp imports `hub2Staff.css` itself
+  for that reason.
 - A personnel org is English only (`getLang`), its program page has no cover
   and no Print button (they print their own program), and its typed
   signatures use the self-hosted Dancing Script (personnel builds only,
@@ -421,7 +430,9 @@ calendar, because if there's a change, they won't see it."
 - **One button, one sheet**: `src/shared/CalendarSync.tsx` (the button) and
   `member/CalendarSyncSheet.tsx` (loaded on the tap). On the Calendar, an
   event's page, the player page (never in Player view) and the office's
-  Schedule. A new place uses the same button.
+  Schedule. A new place uses the same button. In the sheet the device is one
+  list ("Steps for"), and the link is written out only when the browser would
+  not copy it.
 - What each entry says is `icsDescription` in `src/shared/ics.ts`, shared with
   the school (`calendars.md`); the program comes from `programOf()` here.
 - The season is kept ten minutes in a warm instance; who is asking and their

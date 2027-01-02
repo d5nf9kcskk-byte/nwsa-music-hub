@@ -282,7 +282,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `getUserMedia`, no recognition, no new dependency. The office's library is
   a header button
   (`LibraryButton`, a ternary on an existing child), not a tab: a tab would
-  change the school's bundle. The office's library also lists every posted
+  change the school's bundle. Back closes it, and a part open inside it closes first. The office's library also lists every posted
   part by piece (#library-shelf, `shelf` on `Library`, passed only by
   `LibrarySheet`): a list of Repertoire's parts, never copies, opened with
   the office's own marks keyed by the part's path. Do not pass `shelf` from

@@ -13,6 +13,7 @@ export function SavedVenues({ name, address, onPick }: { name: string; address: 
   const { locations, addLocation, updateLocation, deleteLocation } = useLocations();
   const saved = locations.find(l => key(l.room) === key(name));
   const typed = name.trim();
+  if (!locations.length && !typed) return null; // an empty row pushed the box off its label
   return (
     <div className="dir-field-row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
       {locations.length > 0 && (

@@ -348,7 +348,8 @@ seed that `set`s rather than merges.
   2026-11-04). Today's button used to sweep EVERY block on a date, on both
   campuses, and leave every private lesson standing, which is the
   #college-hs-calendar-deps mistake on a button. It now opens Change a Day
-  with `closing` (a `DirNavOpts` field, so it survives the URL): the
+  with `closing` (a `DirNavOpts` field, so it survives the URL; `create`, a
+  new form opened at once, on purpose does not, or Back would open it again): the
   day-cancel buttons read "Close the high school / college / both" (a day
   with only one campus on it names that campus, never "School"), swaps and
   combines are hidden, and the action carries `closed: true`. That changes the
@@ -444,5 +445,9 @@ first thing". Personnel builds; the school's calendar still opens the form.
 - **`<html>` follows the office's light or dark while the page is open**: the
   members' colours are set there, by another switch.
 - **A rehearsal's call time and dress are on `PubEventCard`** too.
+- **The office calendar's toolbar is three buttons**: the view, Sync to my
+  calendar, and More, which holds Quick Add and Import
+  (`schedule/calendarMore.css`). An event's kind is drawn by
+  `EventTypeIcon.tsx`, never by an emoji.
 
 Pinned in `scripts/adult-shell.selfcheck.mjs` and `hub2.selfcheck.ts` section 7.

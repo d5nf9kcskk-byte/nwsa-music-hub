@@ -9,6 +9,7 @@ import { webcalUrl } from '../../public/feedUrl';
 import { backdropClose } from '../../shared/backdropClose';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { Pick } from '../../shared/Pick';
 import type { CalendarSheetProps } from '../../shared/CalendarSync';
 import './calendarSync.css';
 
@@ -93,9 +94,12 @@ export function CalendarSyncSheet({ first, onClose }: CalendarSheetProps) {
         )}
         {mine?.player && which === 'calls' && <p className="cal-sync-quiet">The rehearsals and concerts your contract covers. If you have none yet, they appear here once the office sends your contract.</p>}
 
-        <div className="cal-sync-tabs" role="group" aria-label="Your device">
-          {DEVICES.map(([d, label]) => <button key={d} type="button" aria-pressed={device === d} onClick={() => setDevice(d)}>{label}</button>)}
-        </div>
+        {/* The Hub knows which device this is; the list is for setting up another one. */}
+        <label className="cal-sync-device">Steps for
+          <Pick className="cal-sync-pick" value={device} onChange={e => setDevice(e.target.value as Platform)}>
+            {DEVICES.map(([d, label]) => <option key={d} value={d}>{label}</option>)}
+          </Pick>
+        </label>
         <ol>{STEPS[device].map(s => <li key={s}>{s}</li>)}</ol>
 
         {error && <p className="cal-sync-error" role="alert">{error}</p>}
@@ -107,7 +111,8 @@ export function CalendarSyncSheet({ first, onClose }: CalendarSheetProps) {
             {device !== 'android' && apple}
             {device !== 'ios' && <a className="cal-sync-go" href={google} target="_blank" rel="noreferrer"><CalendarPlus size={18} aria-hidden /> Add to Google Calendar</a>}
             <div className="cal-sync-link">
-              <GrowTextarea readOnly rows={1} value={url} aria-label="Your calendar link" onFocus={e => e.target.select()} />
+              {/* Nobody reads it: it is here only when the browser would not copy it. */}
+              {error && <GrowTextarea readOnly rows={1} value={url} aria-label="Your calendar link" onFocus={e => e.target.select()} />}
               <button type="button" onClick={() => { void copy(); }}>{copied === url ? <><Check size={16} aria-hidden /> Copied</> : <><Copy size={16} aria-hidden /> Copy link</>}</button>
             </div>
             <p className="cal-sync-quiet">Your calendar app decides how often it looks for changes. Google can take up to a day. For a change on the same day, trust the Hub.</p>

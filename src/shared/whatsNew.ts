@@ -38,6 +38,34 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The look pass over every AISO screen (#hub-check). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-hub-check-office',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Fewer buttons in the office',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Calendar: Import and Quick Add are now under More.',
+      'Forms: New form opens at once, and a form keeps its less used buttons under More.',
+      'Contract templates: one list says what a new template starts from.',
+      'Take Roll shows the calls around today. Other dates opens the rest.',
+      'Player view: pick the player and the order from two lists. Back closes it.',
+      'A form asks before it throws away what you typed, and Back closes what is open.',
+    ],
+  }, {
+    id: '2027-01-02-hub-check-players',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Your page: one list for requests, and Back keeps your place',
+    audience: 'public' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Under Requests, choose what it is about from one list.',
+      'Open a rehearsal or a concert and go back: your page is where you left it.',
+    ],
+  }] : []),
   // The layer's name on the marking bar alone (#reader-layer-name). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-layer-name',
@@ -978,7 +1006,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'When the office posts an announcement, phones with alerts turned on get it right away. Tap the alert to read the post.',
       'A post can be for one or more sections, such as Violin I. Only those players get the alert, and everyone can still read it.',
-      'To turn alerts on, go to your own page in the Hub and find Alerts on this phone.',
+      'To turn alerts on, go to your own page in the Hub and find Alerts on this device.',
       'Edits to a post do not buzz anyone again.',
     ],
   }] : []),

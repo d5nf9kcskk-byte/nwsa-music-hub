@@ -25,6 +25,13 @@
 .cal-sync-tabs button { flex: 1; padding: 6px 4px; border: 1px solid var(--cs-line); border-radius: 12px; background: none; font-size: calc(var(--cs) * 14 / 16); font-weight: 600; line-height: 1.2; }
 .cal-sync-tabs button[aria-pressed="true"] { border-color: var(--hub2-ink); background: var(--hub2-ink); color: var(--hub2-surface); }
 
+.cal-sync-device { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 600; }
+.cal-sync-pick {
+  flex: 1; padding: 11px 36px 11px 12px; border: 1px solid var(--cs-line); border-radius: 12px; font-size: max(16px, var(--cs));
+  /* The gold arrow every other list has; this gold reads on the light sheet and on the dark one. */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A8741C' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat;
+}
+
 .cal-sync-sheet ol { margin: 0 0 14px; padding-left: 22px; }
 .cal-sync-sheet li + li { margin-top: 6px; }
 .cal-sync-sheet .cal-sync-go {
@@ -35,6 +42,7 @@
 /* 16px at least: an iPhone zooms the page on a smaller box. */
 .cal-sync-link textarea { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 10px; overflow-wrap: anywhere; border: 1px solid var(--cs-line); border-radius: 12px; background: none; color: inherit; font: inherit; font-size: max(16px, var(--cs)); }
 .cal-sync-link button, .cal-sync-reset button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid var(--cs-line); border-radius: 12px; background: none; font-weight: 600; }
+.cal-sync-link button { flex: 1 1 100%; }
 .cal-sync-sheet .cal-sync-quiet { color: var(--hub2-muted); font-size: calc(var(--cs) * 14 / 16); }
 .cal-sync-error { padding: 10px 12px; border: 1px solid currentColor; border-radius: 12px; font-weight: 600; }
 .cal-sync-reset { display: flex; flex-wrap: wrap; gap: 8px; }

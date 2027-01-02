@@ -96,7 +96,7 @@ interface SearchOverlayProps {
 function eventLabel(e: CalendarEvent, ensembleMap: Record<string, Ensemble>): string {
   if (e.title) return e.title;
   const names = e.ensembleIds.map(id => ensembleDisplayName(ensembleMap[id])).filter(Boolean).join(', ');
-  return names ? `${e.type} — ${names}` : e.type;
+  return names ? (__ORG_PERSONNEL__ ? `${names}: ${e.type}` : `${e.type} — ${names}`) : e.type;
 }
 
 /**

@@ -1,0 +1,25 @@
+/* More on the office calendar's toolbar, personnel builds only. The menu itself
+   is Personnel's (personnel.css); here its button is the size of the two beside
+   it, and no wider than its word. */
+.dir-app .dir-cal-toolbar > .pm-menuwrap { flex: none; min-width: 0; }
+.dir-app .dir-cal-toolbar > .pm-menuwrap > .dir-tool-btn { gap: 5px; padding: 7px 12px; font-size: 13px; }
+
+/* On a phone the menu spans the page, under the whole toolbar, and the three
+   buttons go without their icons and fill one line edge to edge; the list under
+   them is as wide. */
+@media (max-width: 599px) {
+  .dir-app .dir-cal-toolbar { position: relative; flex-wrap: nowrap; align-items: stretch; }
+  .dir-app .dir-cal-toolbar > .pm-menuwrap { position: static; }
+  .dir-app .dir-cal-toolbar > .pm-menuwrap > .pm-menu { left: 16px; right: 16px; }
+  .dir-app .dir-cal-toolbar .dir-tool-btn { justify-content: center; white-space: normal; }
+  .dir-app .dir-cal-toolbar .dir-tool-btn > svg { display: none; }
+  .dir-app .dir-cal-toolbar > * { flex: 1 1 auto; min-width: min-content; }
+  .dir-app .dir-cal-toolbar > .pm-menuwrap > .dir-tool-btn { width: 100%; height: 100%; }
+  .dir-app .dir-cal-toolbar + .dir-multi-filter > .dir-fm { max-width: none; }
+  .dir-app .dir-cal-toolbar:has(> [role="alert"]) { flex-wrap: wrap; }
+}
+/* With room, the list at the left and the buttons at the right are one line. */
+@media (min-width: 700px) {
+  .dir-app .dir-cal-toolbar { float: right; padding: 6px 16px 8px; }
+  .dir-app .dir-cal-toolbar + .dir-multi-filter { min-height: 58px; }
+}

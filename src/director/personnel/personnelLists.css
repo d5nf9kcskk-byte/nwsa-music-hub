@@ -12,7 +12,7 @@
 .pl h2:focus { outline: none; }
 .pl-picks { display: flex; flex-wrap: wrap; gap: 12px; }
 .pl-picks label { display: grid; gap: 4px; flex: 1 1 200px; min-width: 0; max-width: 360px; font-size: 13px; font-weight: 700; }
-.pl-picks .dir-select { width: 100%; min-height: 44px; }
+.pl-picks .dir-select { width: 100%; min-height: 44px; font-weight: 400; }
 .pl-about { display: grid; gap: 4px; font-size: 13px; color: var(--dir-text-muted); }
 .pl-about p { margin: 0; }
 .pl-about b { color: var(--dir-text); }

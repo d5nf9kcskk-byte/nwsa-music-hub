@@ -12,10 +12,12 @@ import './office.css';
  * Director sees it. There is no player-to-player messaging here: the section
  * link points at a WhatsApp/WeChat/GroupMe group that lives elsewhere.
  */
-export function MemberMessages({ personnelId, sections, mutedStyle }: {
+export function MemberMessages({ personnelId, sections, mutedStyle, toRequests }: {
   /** Every section the player plays in on their calls (playerSections): a
    *  doubler gets each section's chat, labelled by section. */
   personnelId: string; sections: string[]; mutedStyle: React.CSSProperties;
+  /** Goes to the Requests card, as its chip does. */
+  toRequests: () => void;
 }) {
   const { messages, send } = useThread(personnelId, 'member');
   const { thread, markRead } = useMyThread(personnelId);
@@ -46,11 +48,17 @@ export function MemberMessages({ personnelId, sections, mutedStyle }: {
           {' '}{TAX_ID_WORDS}
         </p>
         <p style={{ ...mutedStyle, marginTop: 8 }}>
-          Sick? Do not write it here, where nobody is emailed unless you tick the box. Tap this, and the office is emailed for you.
+          Sick? Tap “I am sick”, then “Send sick notice”. The office is emailed for you.
         </p>
         {/* Opens the sick choice in Requests, the one form that carries it (#sick-notice). */}
         <button type="button" className="dir-tool-btn" style={{ minHeight: 44 }}
-          onClick={() => { const b = document.getElementById('m-req-sick'); b?.click(); b?.focus({ preventScroll: true }); b?.scrollIntoView({ block: 'center' }); }}>
+          onClick={() => {
+            const s = document.getElementById('m-req-kind') as HTMLSelectElement | null;
+            if (!s) return;
+            s.value = 'sick';
+            s.dispatchEvent(new Event('change', { bubbles: true }));
+            toRequests(); // the heading gets the focus there: an iPhone opens a list that is given it by a tap
+          }}>
           I am sick
         </button>
       </section>

@@ -119,9 +119,16 @@ Grant asked for a much cleaner Personnel screen: the filters in one menu, and
 what can be put away put in menus. "Clarity and similarity of look are
 paramount."
 
-- **One row**: the concert, a search, View, Export, More. A new tool is a line
+- **One row**: the concert, a search, View, Export, More (someone who only
+  looks has What the words mean in place of More). A new tool is a line
   in More; a new way to narrow the list is a tick in View. Never a new button,
   chip, tile or side panel on the page.
+- **The player card closes on Back** and saves the box being typed in first.
+  A contract or form opened over it closes first, then the card, then Back
+  leaves Personnel. Pinned in `concertRoster.selfcheck.ts`.
+- **Take Roll opens the call it was asked for**, however far off: Today and
+  Who's Out hand over its day too (`date`), and the list reaches back or ahead
+  to it. The other days are in the fold Other dates.
 - **One menu** (`PersonnelMenu.tsx`): a small card under its own button, never
   a sheet from the side. Escape, a tap outside or Tab past the end closes it,
   and Escape gives focus back to the button. A tick keeps it open; a round mark
@@ -288,6 +295,9 @@ Grant: "If a button has to be used it should change size based on the text."
   stored value, the Google Sheet's words, the Countersign button and the
   printed signature lines stay "Countersigned".
 - **A message preview** may end in "…", after two lines.
+- **A `.dir-btn` told not to stretch** (`flex: 0 0 auto`) brings its own room
+  at the sides, in a rule heavier than the look's own 10px (`hub2Staff.css`),
+  or it looks like a ball.
 - **Check with `node scripts/button-fit.mjs`** (six widths, every screen;
   `--dark`, `--long`, `--self-test`). By hand, not in CI.
 

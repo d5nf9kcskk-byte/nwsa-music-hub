@@ -228,7 +228,7 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
     w.document.write(
       '<!doctype html><html><head><meta charset="utf-8">'
       + (__ORG_PERSONNEL__ ? `<title>${ORG.appName} QR kit</title>` : `<title>${ORG.appName} — QR kit</title>`)
-      + `<style>${QR_PRINT_CSS}</style></head><body>${body}</body></html>`,
+      + (__ORG_PERSONNEL__ ? `<style>${QR_PRINT_CSS}.dir-qr-launch{background:${ORG.themeColor}}</style></head><body>${body}</body></html>` : `<style>${QR_PRINT_CSS}</style></head><body>${body}</body></html>`),
     );
     w.document.close();
     w.focus();

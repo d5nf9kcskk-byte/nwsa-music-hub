@@ -16,7 +16,8 @@ interface Props {
  *  rendering component, so it can never drift from the real thing. */
 export function AnnouncementPreview({ announcement, ensembleMap, onClose }: Props) {
   // Escape closes, Tab stays inside, and focus goes back to the row's title.
-  const panelRef = useModalA11y<HTMLDivElement>(onClose);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const panelRef = __ORG_PERSONNEL__ ? useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true }) : useModalA11y<HTMLDivElement>(onClose);
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Announcement preview">

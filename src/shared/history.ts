@@ -1,7 +1,7 @@
 /**
  * History (#history, personnel orgs only): who did what, when, to which
  * record, and what it said before. Pure: what is kept, what never is, and the
- * words. No imports, so the app, the functions and the scripts load it bare.
+ * words. Its one import has none, so the app, the functions and the scripts load it bare.
  *
  *   functions/src/history.ts        writes the rows, on every Firestore change
  *   src/director/historyStamp.ts    the browser's side: whose change it was
@@ -11,6 +11,8 @@
  * file has never heard of is recorded too, by field names with no values,
  * until somebody lists it here (history.selfcheck.ts fails until they do).
  */
+import { displayName } from './personName.ts';
+
 export const HISTORY = 'history';
 /** The signed note that rides in the same save as a change and says whose it was. */
 export const WHO = 'historyWho';
@@ -342,7 +344,8 @@ const one = (noun: string) => /^(contact details|contract wording|phone alerts)/
 
 /** What was done, without who or when: "marked Sam Example Excused, Rehearsal, Sat, Jan 2, 2027". */
 export function sentence(r: HistoryRow): string {
-  const who = r.players?.[0]?.name || 'a player', about = r.about, c = col(r.col);
+  const said = r.players?.[0]?.name, who = said ? displayName(said) : 'a player', c = col(r.col);
+  const about = r.about && r.about === said ? who : r.about; // kept "Last, First", said "First Last"
   if (r.act === 'did') return [DID[r.did ?? ''] ?? 'did something:', r.detail].filter(Boolean).join(' ');
   if (r.act === 'missed') return `${r.did === 'delete' ? 'may have deleted' : 'saved'} ${one(c.noun)}, and the details did not reach the history`;
   switch (r.col) {
