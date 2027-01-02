@@ -1015,7 +1015,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const woLive = useRef(false);
   /** The marked copy last made for Save or Print (#reader-marked-pdf), until the marks change. */
   // The kept marked copy, good only while nothing it shows has changed: every change to marks, layers or settings counts `changed` up.
-  const copy = useRef<{ at: number; file: File; short: boolean } | null>(null);
+  // `short`: the words for what it lacks.
+  const copy = useRef<{ at: number; file: File; short: string } | null>(null);
   const changed = useRef(0);
   const keys = useRef(new Map<string, string>());
   const store = useRef(new Map<string, PartMarks>());
@@ -2121,8 +2122,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const markedCopy = async (): Promise<File> => {
     const plain = asFile(bytes, fileName);
     if (!marks) return plain;
+    // Still opening, or it will not open here: which page is which is not known yet. Never without the marks and without a word.
+    if (!pages) { setInkNote(MARKS_LEFT_OUT); return plain; }
     const at = changed.current;
-    if (copy.current?.at === at) return copy.current.file;
+    if (copy.current?.at === at) {
+      const { file, short } = copy.current;
+      if (short) setInkNote(n => (n.endsWith(TAP_AGAIN) ? n : short)); // its note may have gone since (Mark, then Done)
+      return file;
+    }
     const overlays: PageOverlay[] = [];
     let missing = false;
     const line = { up: true };
@@ -2145,13 +2152,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const file = asFile(await markedPdf(bytes, overlays), `${fileName.replace(/\.pdf$/i, '')} (marked).pdf`);
       // Kept only if nothing changed while it was made: a mark written meanwhile must not be missing from the next hand-over.
       // One that lacks something (`short`: a picture that could not be had, no signal) is kept only until it is handed over.
-      copy.current = at === changed.current ? { at, file, short: missing } : null;
+      copy.current = at === changed.current ? { at, file, short: missing ? PICTURE_LEFT_OUT : '' } : null;
       if (missing) setInkNote(PICTURE_LEFT_OUT);
       return file;
-    } catch { copy.current = { at, file: plain, short: true }; setInkNote(MARKS_LEFT_OUT); return plain; }
+    } catch { copy.current = { at, file: plain, short: MARKS_LEFT_OUT }; setInkNote(MARKS_LEFT_OUT); return plain; }
   };
   /** Making the copy can outlast the tap a phone's share sheet needs: the copy is kept, and the next tap hands it over at once. */
   const hand = async (go: (f: File) => Promise<boolean | 'again'>) => {
+    setInkNote(n => ([MARKS_LEFT_OUT, PICTURE_LEFT_OUT].includes(n) ? '' : n)); // said of the last copy, not of this one
     // What the copy lacks is said first.
     if ((await go(await markedCopy())) === 'again') { setInkNote(n => (n.endsWith(TAP_AGAIN) ? n : [MARKS_LEFT_OUT, PICTURE_LEFT_OUT].includes(n) ? `${n} ${TAP_AGAIN}` : TAP_AGAIN)); return; }
     if (copy.current?.short) copy.current = null; // the next one tries again for what this one lacks
@@ -5106,7 +5114,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </p>
               <div>
                 <button type="button" className="dir-tool-btn" style={action} onClick={retry}>Try again</button>
-                {saves && <button type="button" className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }}>
+                {saves && <button type="button" className="dir-tool-btn" style={action} onClick={() => { void hand(savePart); }}>
                   <Download size={18} aria-hidden /> Save
                 </button>}
               </div>

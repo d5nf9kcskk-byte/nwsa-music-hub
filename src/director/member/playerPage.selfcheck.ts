@@ -904,9 +904,13 @@ check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(read
 check(/const retry = \(\) => \{ if \(failed === 'app'\) location\.reload\(\); else \{ setFailed\(null\); setAttempt\(n => n \+ 1\); \} \};/.test(reader)
   && /\{failed === 'app' \? 'Try again reloads the app, then open the part again\.' : 'Try again\.'\}/.test(reader) && /\}, \[bytes, attempt\]\);/.test(reader),
   'Try again reloads the app when pdf.js did not load, says so, and otherwise loads the part again');
-check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>]*onClick=\{\(\) => \{ void savePart\(asFile\(bytes, fileName\)\); \}\}>[^]*?\) : !doc/.test(reader)
+check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>]*onClick=\{\(\) => \{ void hand\(savePart\); \}\}>[^]*?\) : !doc/.test(reader)
   && /\{saves && ' Or save it and open it in Files or forScore\.'\}/.test(reader),
   'a part that will not open offers Try again, and Save only where Save can work');
+check(/if \(!marks\) return plain;\s*\/\/[^\n]*\n\s*if \(!pages\) \{ setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && !/savePart\(asFile/.test(reader),
+  'saved before it has opened, or when it will not open, a part goes without its marks only with a word about it');
+check(/const hand = async \([^\n]*\n\s*setInkNote\(n => \(\[MARKS_LEFT_OUT, PICTURE_LEFT_OUT\]\.includes\(n\) \? '' : n\)\);/.test(reader),
+  'what was said of the last copy is not left standing over the next one');
 // Save on a phone or tablet is the share sheet and nothing else: no share
 // sheet for files, no Save button, and never an <a download> on a touch
 // screen (WebKit 290847). A computer downloads.
@@ -1665,10 +1669,11 @@ check(/if \(onSheet\.current\) h\+\+;/.test(reader) && /onSheet\.current = on; i
 check(/store\.current\.set\(ref\.path, new Map\(pages\)\.set\(doc, \{ \.\.\.was, sha256: ref\.sha256, strokes: applyPatch\(/.test(reader),
   'a new mark is among the kept ones at once, so no redraw takes it off the screen while the Hub\'s listener has yet to answer');
 check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length\) return plain;/.test(reader)
-  && /catch \{ copy\.current = \{ at, file: plain, short: true \}; setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
+  && /catch \{ copy\.current = \{ at, file: plain, short: MARKS_LEFT_OUT \}; setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
   'a part with no marks, or set to go without them, is handed over as posted; one that cannot take them says so; pdf-lib loads only then');
 check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\) return 'again';/.test(reader) && /if \(\(await go\(await markedCopy\(\)\)\) === 'again'\) \{ setInkNote\(n => \(n\.endsWith\(TAP_AGAIN\) \? n : \[MARKS_LEFT_OUT, PICTURE_LEFT_OUT\]\.includes\(n\) \? `\$\{n\} \$\{TAP_AGAIN\}` : TAP_AGAIN\)\); return; \}\s*if \(copy\.current\?\.short\) copy\.current = null;/.test(reader)
-  && /if \(copy\.current\?\.at === at\) return copy\.current\.file;/.test(reader) && /copy\.current = at === changed\.current \? \{ at, file, short: missing \} : null;/.test(reader)
+  && /if \(copy\.current\?\.at === at\) \{\s*const \{ file, short \} = copy\.current;\s*if \(short\) setInkNote\(n => \(n\.endsWith\(TAP_AGAIN\) \? n : short\)\);[^\n]*\n\s*return file;\s*\}/.test(reader)
+  && /copy\.current = at === changed\.current \? \{ at, file, short: missing \? PICTURE_LEFT_OUT : '' \} : null;/.test(reader)
   && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && (reader.match(/copy\.current = null;/g) ?? []).length === 1,
   'when making the copy outlasts the tap, the copy is kept and the next tap hands it over; any change to marks, layers or settings (and nothing else: not a repaint) makes a new one, and a copy that a change overtook is not kept; one that lacks a picture or the marks is kept for that next tap only, and says so');
 // "Save all my parts" (#save-all): the concert's own book, through the reader's own Save, so the marks are drawn by the one code that draws them.
@@ -1725,7 +1730,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select, and a photo that finishes after the reader is closed is on its page');
   check(/Math\.min\(x1 - x0, y1 - y0\) < MIN_PICTURE\) \{ setInkNote\(SNIP_SMALL\); return; \}/.test(reader) && /createImageBitmap\(file, \{ imageOrientation: 'from-image' \}\)/.test(reader),
     'a snippet too small to keep is refused before anything is made, and a photo is turned the way the camera says');
-  check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /short: missing \}/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
+  check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /short: missing \? PICTURE_LEFT_OUT : '' \}/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
     'Save and Print wait for every picture, and a copy that lacks one is never kept once it is handed over');
 }
 
@@ -2649,8 +2654,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !draw && <button className="dir-part-reader-icon" ref=\{changesBtn\} aria-expanded=\{sheet === 'file'\}/.test(reader)
     && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<Row Icon=\{Share\}/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
-    // The Save button, Export, and "Save all my parts" with the note's own button (#save-all): each asks `saves` or `viewOnly` first.
-    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 4 && /if \(!saveAll \|\| !saves \|\| !doc\) return;/.test(reader) && /\{saves && \(inkNote\.endsWith\(TAP_AGAIN\) \|\| inkNote === MARKS_LATE\) && /.test(reader)
+    // The Save button, Export, the screen of a part that will not open, and "Save all my parts" with the note's own button
+    // (#save-all): each asks `saves` or `viewOnly` first.
+    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 5 && /if \(!saveAll \|\| !saves \|\| !doc\) return;/.test(reader) && /\{saves && \(inkNote\.endsWith\(TAP_AGAIN\) \|\| inkNote === MARKS_LATE\) && /.test(reader)
     && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => \{ if \(!\(e\.target as Element\)\.closest\('input, textarea'\)\) e\.preventDefault\(\); \} : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),

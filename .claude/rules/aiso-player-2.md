@@ -235,7 +235,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   part with no marks, or `bare`, goes as posted. A phone refuses a file made
   long after the tap, so the copy is kept for the next one; a copy that lacks
   a picture or the marks is kept for that one tap and the note says what it
-  lacks. Personnel, Parts shows the
+  lacks. Saved while it opens, or where it will not open, it goes as posted, and
+  the note says so. Personnel, Parts shows the
   OWNER who has their part (#reader-fetch-table) from `partFetches`, which
   the rules open to the Owner alone because the privacy page says so:
   change the two together or not at all. Not built: a
