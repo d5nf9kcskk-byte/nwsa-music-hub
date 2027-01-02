@@ -60,7 +60,7 @@ import { keptSplit, splitAt, splitOn, withSplit, withoutSplit, type Split } from
 import SplitLine, { type SplitGrip } from './SplitLine';
 import { SLOW_MS, markAt, scrollFirst } from './scrollFirst';
 import ScrollMark from './ScrollMark';
-import { SETTINGS_KEY, SETUP_KEYS, readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
+import { CAME_EVENT, KEPT_EVENT, SETTINGS_KEY, SETUP_KEYS, readSettings, writeSettings, pedalBy, type ReaderSettings, type Pedal } from './readerSettings';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
 /**
@@ -1454,6 +1454,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setStyles(keptStyles()); setPens(keptPens()); setRecentColors(keptColors()); setEraseMode(keptErase()); setShape(keptShape());
     setStampSizes(keptJson(STAMP_SIZE_KEY, {})); setFavs(keptJson(STAMP_FAV_KEY, [])); setRecent(keptJson(STAMP_RECENT_KEY, [])); setRs(readSettings());
     window.dispatchEvent(new Event(SETTINGS_KEY));
+    window.dispatchEvent(new Event(CAME_EVENT));
   });
   useEffect(() => {
     if (__ORG_STANDALONE__ || !account) return;
@@ -1463,9 +1464,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const hide = () => { if (document.hidden) on.settle(); };
     const tab = (e: StorageEvent) => { if (e.key?.startsWith('hub.partReader.') && ([...SETUP_KEYS.whole, ...SETUP_KEYS.split] as string[]).includes(e.key.slice(15))) on.elsewhere(); };
     setup.current = on;
+    const wrote = () => on.changed();
     window.addEventListener('storage', tab);
+    window.addEventListener(KEPT_EVENT, wrote);
     document.addEventListener('visibilitychange', hide);
-    return () => { window.removeEventListener('storage', tab); document.removeEventListener('visibilitychange', hide); setup.current = null; on.stop(); };
+    return () => { window.removeEventListener(KEPT_EVENT, wrote); window.removeEventListener('storage', tab); document.removeEventListener('visibilitychange', hide); setup.current = null; on.stop(); };
   }, [account]);
   useEffect(() => { setup.current?.changed(); }, [styles, pens, recentColors, eraseMode, shape, stampSizes, favs, recent, rs]);
   const lastTap = useRef<{ t: number; at: Pt } | null>(null);

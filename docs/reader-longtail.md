@@ -49,7 +49,8 @@ shut. Nothing of it shows in concert mode or in print, and it goes with the
 click when the reader closes or the Hub goes to the background.
 
 The tempo, beats, sound, volume and the choice above are remembered on the
-device (`localStorage`); the Hub's servers are told nothing.
+device (`localStorage`) and follow the player's sign-in with the rest of the
+reader's setup (#reader-tool-settings).
 
 **Count-in** (#reader-count-in; 1 to 4 bars, off by default, on the same
 card, remembered with the rest). With it on, each Play of a recording or a
@@ -398,7 +399,7 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
 
 - **The window** (`ReaderYouTube.tsx`, `youtubePlayer.ts`): 400 points
   wide until someone sizes it, in a corner, with a strip above it that holds the grip, YouTube's
-  mark, Larger and Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
+  mark, Minimize, Larger and Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
   Pushed off a side it pauses and leaves a tab that brings it back. Larger, it
   spans the top of the page and a handle sets its height; the reader is told
   how much room it takes (`onRoom`). It begins at the lower right, on a phone at
@@ -411,13 +412,16 @@ music. It opens from "Find on YouTube" in the piece's recordings. Rules:
   and the button goes small, middle, large. The size is kept on the device. Where it has no place, it is
   drawn smaller for as long as that lasts. On an 11-inch iPad (834 by 1194) the smallest covers about 4.7 percent of
   the screen; 400 points wide covers about 10.
+- **A line** (#reader-tube-line): Play, the video's name and Close, 46 points tall and at most 360 wide. Two fingers
+  closing once more on the smallest make it, or Minimize, or an arrow key at the smallest. The video pauses, because YouTube
+  allows no sound without its picture. Play, or two fingers apart, brings the window back at its size and corner.
 - **What opens beside it** is never under it (`lay()`, `standsAt()`). It moves to
   the nearest free corner for a menu or a card, and a tool's card is made shorter
   under a window at the top. With no free place it steps aside and pauses, and
   goes on when that closes. It keeps off the marking tools and the piano wherever
   they are dragged. Beside a score it is the small one only.
 - **The reader opens it through a ref** (`YouTubeDoor`): `search()` opens the
-  sheet, `open(video, tell)` puts a kept video in the window and gives back the
+  sheet, `open(video, tell, name)` puts a kept video in the window and gives back the
   same `Player` a take has, so one bar drives both. It answers `null` when the
   person has not agreed to YouTube, never plays by itself, and says `closed`
   when its own Close was pressed. It plays eight speeds and has no pitch.
