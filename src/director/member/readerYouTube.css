@@ -16,12 +16,26 @@
 }
 .dir-reader-tube-box[data-at^="t"] { top: calc(var(--tube-top) + 8px); }
 .dir-reader-tube-box[data-at^="b"] { bottom: calc(var(--tube-bottom) + 8px); }
-.dir-reader-tube-box[data-at$="l"] { left: calc(12px + var(--rd-l, 0px)); }
-.dir-reader-tube-box[data-at$="r"] { right: calc(12px + var(--rd-r, 0px)); }
+.dir-reader-tube-box[data-at$="l"] { left: calc(var(--line-in, 12px) + var(--rd-l, 0px)); }
+.dir-reader-tube-box[data-at$="r"] { right: calc(var(--line-in, 12px) + var(--rd-r, 0px)); }
 .dir-reader-tube-box[data-away] { box-shadow: none; }
 .dir-reader-tube-box[data-away="left"] { left: auto; right: 100%; }
 .dir-reader-tube-box[data-away="right"] { right: auto; left: 100%; }
 .dir-reader-tube-box[data-out] { visibility: hidden; }
+/* In sight again, its buttons take the keys at once. With less motion asked for, every element has a moment's transition, `visibility` too, one after the other down the tree. */
+.dir-reader-tube-box > .dir-reader-tube-strip, .dir-reader-tube-box > .dir-reader-tube-strip > button { transition-property: none; }
+/* A line with the video's name (#reader-tube-line). Paused, its frame is out of sight where it was in the page: moved or taken away, it would load again. */
+.dir-reader-tube > .dir-reader-tube-box[data-away="line"] { --line-in: 12px; width: min(360px, calc(100% - 2 * var(--line-in) - var(--rd-l, 0px) - var(--rd-r, 0px))); box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
+.dir-reader-tube-box[data-away="line"] > iframe { position: absolute; top: 0; left: 0; visibility: hidden; }
+.dir-reader-tube-box[data-away="line"] > .dir-reader-tube-wrong { display: none; }
+.dir-reader-tube-box[data-away="line"] > .dir-reader-tube-strip { height: auto; min-height: 44px; container-type: normal; }
+.dir-reader-tube-box[data-away="line"] .dir-reader-tube-grip { padding: 6px 4px; }
+.dir-reader-tube-box[data-away="line"] .dir-reader-tube-grip > span { min-width: 0; font-size: min(var(--m-15, 15px), 6vw); overflow-wrap: anywhere; }
+/* Between the page's arrows on a phone, which are 48 from its edge, and 32 under 600 wide (member.css). */
+@media (max-height: 480px) { .dir-reader-tube > .dir-reader-tube-box[data-away="line"] { --line-in: 52px; } }
+@media (max-width: 599px) { .dir-reader-tube > .dir-reader-tube-box[data-away="line"] { --line-in: 36px; } }
+/* Let go now, the pinch makes it that line. */
+.dir-reader-tube-box[data-line-next] > .dir-reader-tube-strip { background: #e2b257; color: #0e1b33; }
 /* YouTube asks for 200 by 200 at least: --tube-wide and --tube-high (youtubePlayer.ts) never give it less. */
 .dir-reader-tube-box > iframe { display: block; flex: none; width: max(200px, 100% - 20px); height: var(--tube-high); border: 0; background: #000; }
 .dir-reader-tube-box[data-at$="r"] > iframe { margin-left: min(20px, 100% - 200px); }
@@ -43,16 +57,17 @@
 .dir-reader-tube-strip > :is(button, a) { flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .dir-reader-tube-strip > .dir-reader-tube-grip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 0 0 12px; touch-action: none; cursor: grab; }
 .dir-reader-tube-strip > .dir-reader-tube-word { width: auto; padding: 0 8px; color: #e2b257; font-size: var(--m-15, 15px); font-weight: 700; text-decoration: underline; white-space: nowrap; }
-/* A narrow strip: the grip and Close stay, then what was just said with its button, then Larger. */
-@container (max-width: 289px) {
-  .dir-reader-tube-grip > span:not([data-said]), .dir-reader-tube-grip:has([data-said]) > svg, .dir-reader-tube-word ~ .dir-reader-tube-size { display: none !important; }
+/* A narrow strip: the grip and Close stay, and what was just said, with its button where it has one. */
+@container (max-width: 333px) {
+  .dir-reader-tube-grip > span:not([data-said]), .dir-reader-tube-grip:has([data-said]) > svg, .dir-reader-tube-grip:has([data-said]) ~ :is(.dir-reader-tube-less, .dir-reader-tube-size) { display: none !important; }
   .dir-reader-tube-strip > .dir-reader-tube-grip { padding-left: 8px; }
   .dir-reader-tube-strip > .dir-reader-tube-grip > span { font-size: min(var(--m-13, 13px), 6cqi); }
   .dir-reader-tube-strip > .dir-reader-tube-word { font-size: min(var(--m-15, 15px), 7cqi); }
   .dir-reader-tube-strip > .dir-reader-tube-grip:not(:has([data-said])) { justify-content: center; }
 }
-/* The smallest: two lines of what was just said fit in the thin strip. */
+/* The smallest: two lines of what was just said fit in the thin strip, and its five buttons side by side. */
 @container (max-width: 219px) {
+  .dir-reader-tube-strip > :is(button, a):not(.dir-reader-tube-word) { width: 40px; }
   .dir-reader-tube-strip > .dir-reader-tube-grip > span { font-size: 11px; line-height: 1.1; }
   .dir-reader-tube-strip > .dir-reader-tube-word { font-size: 13px; }
 }
@@ -61,7 +76,7 @@
 .dir-reader-tube-grip[aria-disabled] { cursor: default; }
 .dir-reader-tube-grip > svg { flex: none; }
 /* Held on a small phone and in a narrow window, or the largest words would stand over the video. */
-.dir-reader-tube-grip > span { font-size: min(var(--m-13, 13px), 4vw, 4.5cqi); line-height: 1.2; text-align: left; }
+.dir-reader-tube-grip > span { font-size: min(var(--m-13, 13px), 4vw, 3.9cqi); line-height: 1.2; text-align: left; }
 .dir-reader-tube-wrong > p { margin: 0; padding: 4px 12px 10px; font-size: var(--m-15, 15px); line-height: 1.35; }
 .dir-reader-tube-wrong :is(button, a) { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-right: 14px; padding: 0; border: 0; background: none; color: #e2b257; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .dir-reader-tube-pull { flex: none; display: grid; place-items: center; height: 24px; touch-action: none; cursor: ns-resize; }
@@ -123,8 +138,8 @@
 @media (max-height: 480px) {
   /* Safari's own bars leave a phone on its side some 260 points: there it covers a bar, before its own buttons leave the screen. */
   .dir-reader-tube-box:not([data-big]) { max-height: 100%; overflow: hidden; }
-  .dir-reader-tube-box[data-at^="t"]:not([data-big]) { top: max(0px, min(calc(var(--tube-top) + 2px), calc(100% - 246px))); }
-  .dir-reader-tube-box[data-at^="b"]:not([data-big]) { bottom: max(0px, min(calc(var(--tube-bottom) + 8px), calc(100% - 246px))); }
+  .dir-reader-tube-box[data-at^="t"]:not([data-big], [data-away="line"]) { top: max(0px, min(calc(var(--tube-top) + 2px), calc(100% - 246px))); }
+  .dir-reader-tube-box[data-at^="b"]:not([data-big], [data-away="line"]) { bottom: max(0px, min(calc(var(--tube-bottom) + 8px), calc(100% - 246px))); }
   .dir-reader-tube-box[data-big] { top: max(0px, min(var(--tube-top), calc(100% - var(--tube-tall)))); }
 }
 @media (min-height: 481px) { .dir-part-reader[data-tube] > .dir-part-reader-duo:not([data-on]) .dir-part-reader-arrow { top: calc(50% + var(--tube-room) / 2); } }
