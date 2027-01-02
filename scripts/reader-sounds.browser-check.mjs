@@ -756,6 +756,12 @@ const sizeOf = async (w, h) => {
     const over = await listed(), low = await box(), by = [low.x + low.w / 2, low.y + low.h - 12]; check(over && low.big && !low.out, `${name}: a short large one and the open list have room for each other (${Math.round(low.h)})`);
     await touch('touchStart', [by]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[by[0], by[1] + n * 25]]); await sleep(30); } await touch('touchEnd', []); await sleep(300);
     const more = await box(); await sane('pulled taller over the open list', more); check(more.h > low.h + 100 && !await g.ev(HAS('Close Recordings')), `${name}: and the list goes (${Math.round(more.h)})`);
+    // By its keys too, and the keys stay on the handle: on the page they would turn it.
+    const PULL = `document.querySelector('.dir-reader-tube-pull')`, NO = `document.querySelector('.dir-part-reader-pageno').textContent`;
+    await g.ev(`${PULL}.focus()`); for (let n = 0; n < 7; n++) await g.key('ArrowUp');
+    const again = await listed(), on = await g.ev(NO), lower = await box(); await g.ev(`${PULL}.focus()`); for (let n = 0; n < 9; n++) await g.key('ArrowDown'); await sleep(300);
+    const keyed = await box(); await sane('made taller by its keys over the open list', keyed);
+    check(again && !lower.out && !await g.ev(HAS('Close Recordings')) && keyed.h > lower.h + 170 && await g.ev(`document.activeElement === ${PULL}`) && await g.ev(NO) === on, `${name}: the list goes, and every key was the handle's (${Math.round(lower.h)} to ${Math.round(keyed.h)}, page ${on} to ${await g.ev(NO)})`);
     await g.ev(`document.querySelector('.dir-reader-tube-pull').focus()`); for (let n = 0; n < 7; n++) await g.key('ArrowUp'); for (let n = 0; n < 4 && (await box()).w !== 222; n++) await press();
     const beside = await listed(), t = await box(), t1 = mid(t.grip), t2 = mid(t.edge), to = [t.at[1] === 'r' ? 6 : w - 6, t.at[0] === 'b' ? 90 : h - 90];
     await touch('touchStart', [t1]); await touch('touchStart', [t1, t2]); for (let n = 1; n <= 8; n++) { await touch('touchMove', [t1, t2.map((v, i) => v + (to[i] - v) * n / 8)]); await sleep(16); } await touch('touchEnd', [t1]); await touch('touchEnd', []); await sleep(300);

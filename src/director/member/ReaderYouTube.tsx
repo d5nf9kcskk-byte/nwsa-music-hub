@@ -777,7 +777,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const by = ({ ArrowUp: -24, ArrowDown: 24 } as Record<string, number | undefined>)[e.key];
     if (!by) return;
     e.preventDefault(); e.stopPropagation();
+    const handle = e.currentTarget as HTMLElement;
     setTall(asksTall(tall + by));
+    handle.focus({ preventScroll: true }); // the list, going, gives the keys to the page, and the next press would turn it
   };
   // Behind a sheet or a card it keeps its room, or the page would jump twice. Marking, it gives way at its top and ends where it did.
   const taken = large && !aside && video ? began + tall : 0;
