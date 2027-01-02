@@ -52,6 +52,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'It works for a recording you added, one shared with you, and one you made of yourself. Only you have these turns.',
     ],
   }] : []),
+  // A player changes their own contact details (#my-profile). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-my-profile',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Players can change their own details',
+    audience: 'both' as const,
+    expires: '2027-02-01',
+    bullets: [
+      'On a player\u2019s own page, My profile shows their email, phone, mailing address and how they are paid, with a button to change them.',
+      'The office sees the change in Personnel at once, and the personnel sheet gets the new email and phone.',
+    ],
+  }] : []),
   // A player's own order of the pages (#reader-rearrange). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-rearrange',

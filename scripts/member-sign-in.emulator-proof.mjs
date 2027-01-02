@@ -57,7 +57,7 @@ import {
 import { getStorage, connectStorageEmulator, ref, getBytes, uploadString, listAll } from 'firebase/storage';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
-import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { requestSetup, staffSendLink, completeSetup } from '../functions/src/passwordSetup.ts';
 import { DAILY_CAP, MAIL_LINE } from '../functions/src/memberMail.ts';
@@ -67,6 +67,7 @@ import { markAll } from '../functions/src/memberRows.ts';
 import { memberFromToken, memberLoginReceipt } from '../functions/src/memberToken.ts';
 import { assignChair, principalDesks, servePart } from '../functions/src/memberPart.ts';
 import { addPart } from '../functions/src/partAdd.ts';
+import { saveDetails } from '../functions/src/memberDetails.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
 import { readSetupLink } from '../src/shared/passwordSetupLink.ts';
 import { CONFIRM_FIRST, inviteMember } from '../src/director/hooks/memberInvite.ts';
@@ -335,6 +336,22 @@ say(againCode === 6, 'the next page load of the same sign-in adds none', String(
 await expect('the owner reads the player\'s sign-in in Sign-in history', 'allow', () => getDoc(doc(o, 'loginEvents', receipt.id)));
 await expect('the player cannot read the sign-in log', 'deny', () => getDoc(doc(a, 'loginEvents', receipt.id)));
 say(await staffFromToken(claims, load) === null, 'and no staff function honours a player\'s password sign-in');
+// My profile (#my-profile): the real saveDetails, for the personnelId memberFromToken found.
+{
+  const card = adminDb.doc('personnelContacts/p1');
+  const before = (await card.get()).data();
+  await card.set({ w9Status: 'on-file', emailFromSheet: 'typo@orchestra.test', emailFromSheetAt: 5 }, { merge: true });
+  await expect('the player cannot write their contact record directly', 'deny', () => setDoc(doc(a, 'personnelContacts', 'p1'), { phone: '1' }, { merge: true }));
+  const saved = await saveDetails(adminDb, m.director.personnelId, { email: 'ana.new@orchestra.test', phone: '404 555 0123', address: '2 Oak St, Atlanta', w9Status: 'requested' }, FieldValue.delete(), ['check']);
+  const now = (await card.get()).data();
+  say(saved.status === 200 && now.email === 'ana.new@orchestra.test' && now.phone === '(404) 555-0123' && now.address === '2 Oak St, Atlanta', 'the player changes their own email, phone and address', JSON.stringify(now));
+  say(now.w9Status === 'on-file' && now.payMethod === 'zelle' && !('emailFromSheet' in now) && !('emailFromSheetAt' in now), 'nothing else moves, and an address waiting from the sheet is settled');
+  say((await adminDb.doc(`directors/${ANA}`).get()).exists && !(await adminDb.doc('directors/ana.new@orchestra.test').get()).exists, 'and they still sign in with the same address');
+  const no = await saveDetails(adminDb, 'p1', { phone: '404 555 0199', payHandle: '021000021 123456789' }, FieldValue.delete(), ['check']);
+  say(no.status === 400 && (await card.get()).get('phone') === '(404) 555-0123', 'a bank number is refused, and nothing sent with it is kept', String(no.status));
+  await expect('and the office can still save that record', 'allow', () => setDoc(doc(staff.director.db, 'personnelContacts', 'p1'), { phone: '(404) 555-0124' }, { merge: true }));
+  await card.set(before);
+}
 // memberPart: the real servePart, for the personnelId memberFromToken found.
 const bucket = getAdminStorage(admin).bucket(BUCKET);
 const own = await servePart(adminDb, bucket, m.director.personnelId, 'members/parts/demo-piece/Violins I v2.pdf', TODAY);

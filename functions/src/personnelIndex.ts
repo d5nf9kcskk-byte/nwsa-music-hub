@@ -13,7 +13,9 @@
  *   passwordSetup   a player's invitation and own password (#member-sign-in).
  *   memberHome      a player's own roster row, contracts, payments, extra seats and
  *                   the calls they are excused from, as a projection
- *                   (src/shared/memberView.ts).
+ *                   (src/shared/memberView.ts). Also their change to their
+ *                   own email, phone, mailing address and how they are paid
+ *                   ({ details }, memberDetails.ts, #my-profile).
  *   memberPart      one of a player's own parts, as bytes (memberPart.ts):
  *                   Storage members/parts/** is staff-only (#parts-guard).
  *                   Also a principal's change to one chair of their own
@@ -100,6 +102,7 @@ import { youtube } from './youtubeSearch.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
 import { sectionPrint } from './sectionPrint.ts';
 import { acceptContract } from './memberContractAccept.ts';
+import { saveDetails } from './memberDetails.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
 import { renamePart } from './partRename.ts';
@@ -420,6 +423,8 @@ export const passwordSetup = capped.onRequest(async (req, res) => {
  * A signed-in player's own records (#member-sign-in). POST, Bearer token.
  * The token must be a member sign-in the rules would honour (memberToken.ts);
  * the person is the entry's `personnelId`, never anything the caller sends.
+ * With { details } in the body their own email, phone, mailing address or how
+ * they are paid is changed first (memberDetails.ts, #my-profile).
  * Answers { ok: true, view } (src/shared/memberView.ts). Here, in memberPart
  * and in memberContractAccept, a player whose roster row is gone or Inactive
  * gets 403 and nothing else (playerEnded in memberToken.ts, #roster-ended).
@@ -438,6 +443,11 @@ export const memberHome = capped.onRequest(async (req, res) => {
   try {
     if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     const db = getFirestore();
+    const details: unknown = req.body?.details;
+    if (details !== undefined) {
+      const saved = await saveDetails(db, personnelId, details, FieldValue.delete(), (ORG as { payMethods?: string[] }).payMethods);
+      if (saved.status !== 200) { refuse(saved.status, saved.message); return; }
+    }
     const [person, contact, contracts, payments, concerts, marks] = await Promise.all([
       db.doc(`personnel/${personnelId}`).get(),
       db.doc(`personnelContacts/${personnelId}`).get(),
