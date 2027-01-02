@@ -1,8 +1,10 @@
 /**
  * iPhone keyboard vs. fixed drawers (#ios-keyboard, Dec 2026).
  *
- * iOS Safari ignores `interactive-widget=resizes-content`: the keyboard does
- * not shrink the layout viewport or `dvh`, it PANS the visual viewport. A
+ * On iOS the keyboard does not shrink the layout viewport or `dvh`, it PANS
+ * the visual viewport. (Up to 27.2 iOS ignored index.html's
+ * `interactive-widget=resizes-content`; from 27.3 it obeys it, so
+ * `initKeyboardViewport` takes it back there. Android needs it.) A
  * `position: fixed; inset: 0` drawer therefore keeps its full height behind
  * the keyboard, its Save/Cancel footer lands mid-screen over the fields, and
  * a drag pans the page instead of scrolling the form (Grant, 2026-12-11,
@@ -87,8 +89,11 @@ export function initKeyboardViewport() {
   // stops a person's own pinch zoom. iOS only (-webkit-touch-callout exists
   // nowhere else): on Android the same words WOULD block pinch zoom.
   const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  // And iOS 27.3+ would end the page above the keyboard, or above an iPad's
+  // small bar, leaving a band at the foot (#page-fills): everything here
+  // counts on the page keeping its height.
   if (meta && CSS.supports('-webkit-touch-callout', 'none') && !/maximum-scale/.test(meta.content)) {
-    meta.content += ', maximum-scale=1';
+    meta.content = `${meta.content.replace('resizes-content', 'resizes-visual')}, maximum-scale=1`;
   }
   const root = document.documentElement.style;
   let frame = 0;

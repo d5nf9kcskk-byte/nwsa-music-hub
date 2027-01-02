@@ -74,7 +74,9 @@
 .pub-cta-btn:active { opacity: 0.9; }
 
 /* ── Ensemble direct buttons ── */
-.pub-ens-btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Two to a line; a name too long for half the width takes what it needs (#no-cut-words). */
+.pub-ens-btn-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.pub-ens-btn-grid > * { flex: 0 1 calc(50% - 5px); box-sizing: border-box; }
 .pub-ens-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 13px 13px;
@@ -91,6 +93,8 @@
 .pub-upcoming-date { width: 88px; }
 
 /* ── Event cards: changed tag + details link ── */
+/* A tag goes to the next line whole: with no space before it, it broke inside its word. */
+.pub-cancelled-tag, .pub-changed-tag { display: inline-block; }
 .pub-changed-tag {
   font-size: 10px; font-weight: 700; text-transform: uppercase;
   background: #fef3c7; color: #b45309; padding: 2px 7px; border-radius: 8px;
@@ -755,6 +759,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--pub-purple); ou
   background: #2a1518; border-color: #7f1d1d;
 }
 [data-pub-theme='dark'] .pub-alert-banner.changed { background: #2a2310; border-color: #6b5d1d; }
+[data-pub-theme='dark'] :is(.pub-absence-error, .pub-checkin-hint.warn),
 [data-pub-theme='dark'] .pub-alert-title,
 [data-pub-theme='dark'] .pub-alert-row svg,
 [data-pub-theme='dark'] .pub-alert-group-in-banner .pub-alert-group-title,
@@ -906,7 +911,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--pub-purple); ou
 .app-status-strip.error { background: #7f1d1d; color: #fee2e2; }
 .app-status-strip svg { flex-shrink: 0; }
 .app-status-dismiss {
-  margin-left: auto; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; margin-left: auto; display: flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; border: none; border-radius: 50%;
   background: rgba(255, 255, 255, 0.15); color: inherit; cursor: pointer;
 }

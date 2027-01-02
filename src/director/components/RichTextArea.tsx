@@ -183,7 +183,8 @@ export function RichTextArea({ value, onChange, placeholder, rows = 3, className
     <div className="dir-rte">
       {picker}
       <div className="dir-rte-toolbar">
-        {TOOLS.map((tool, i) => ('sep' in tool ? (
+        {/* On AISO the three line sizes are words in the Style list below, so their buttons and one divider go. */}
+        {(__ORG_PERSONNEL__ ? TOOLS.filter((t, i) => 'sep' in t ? i !== 4 : !t.line?.includes('#')) : TOOLS).map((tool, i) => ('sep' in tool ? (
           <span key={`sep-${i}`} className="dir-rte-sep" aria-hidden="true" />
         ) : (
           <button
@@ -203,26 +204,55 @@ export function RichTextArea({ value, onChange, placeholder, rows = 3, className
             {tool.icon}
           </button>
         )))}
-        <select
-          className="dir-rte-font"
-          value=""
-          disabled={preview}
-          title="Font"
-          aria-label="Font"
-          /* Resets to the "Font" placeholder after each pick: this applies a
-             face to the selection, it does not report the current one. */
-          onChange={e => {
-            const v = e.target.value;
-            e.target.value = '';
-            // "none" is the REMOVE action, not a face — writing font:default
-            // would fail the parser's closed list and show literal brackets.
-            applyFont(v === 'none' ? '' : (v as RichFont));
-          }}
-        >
-          <option value="" disabled>Font</option>
-          {FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-          <option value="none">Default</option>
-        </select>
+        {__ORG_PERSONNEL__ ? (
+          /* The line sizes and the faces in one list. It resets like the Font box below, and works on the
+             selection the text box keeps while the list is open. An empty prefix takes any size off a line. */
+          <select
+            className="dir-rte-font"
+            value=""
+            disabled={preview}
+            title="Style"
+            aria-label="Style"
+            onChange={e => {
+              const v = e.target.value;
+              e.target.value = '';
+              if (v === 'plain') setLinePrefix('');
+              else if (v.includes('#')) setLinePrefix(v);
+              else applyFont(v === 'none' ? '' : (v as RichFont));
+            }}
+          >
+            <option value="" disabled>Style</option>
+            <option value="plain">Normal text</option>
+            <option value="# ">Big heading</option>
+            <option value="## ">Heading</option>
+            <option value="-# ">Small print</option>
+            <optgroup label="Font">
+              {FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+              <option value="none">Default</option>
+            </optgroup>
+          </select>
+        ) : (
+          <select
+            className="dir-rte-font"
+            value=""
+            disabled={preview}
+            title="Font"
+            aria-label="Font"
+            /* Resets to the "Font" placeholder after each pick: this applies a
+               face to the selection, it does not report the current one. */
+            onChange={e => {
+              const v = e.target.value;
+              e.target.value = '';
+              // "none" is the REMOVE action, not a face — writing font:default
+              // would fail the parser's closed list and show literal brackets.
+              applyFont(v === 'none' ? '' : (v as RichFont));
+            }}
+          >
+            <option value="" disabled>Font</option>
+            {FONTS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+            <option value="none">Default</option>
+          </select>
+        )}
         <button
           type="button"
           className={`dir-rte-btn dir-rte-preview${preview ? ' on' : ''}`}

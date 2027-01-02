@@ -24,6 +24,8 @@ import { SeatingChartCard } from './components/SeatingChartCard';
 import { SubscribeButton } from './components/SubscribeButton';
 import { GradientHero } from './components/GradientHero';
 import { fmtShortDate } from '../shared/dates';
+import { isOver, orgClock } from '../shared/memberView';
+import { ORG } from '../org';
 import { t, tn, useLang, getLang } from '../shared/i18n';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import { chartPieceIds } from '../shared/concertRosters';
@@ -42,7 +44,7 @@ import { staffForGroupPage } from '../director/groupStaff';
 function meetingDaysLabel(days: number[] | undefined): string | null {
   const valid = (days ?? []).filter(d => d >= 0 && d <= 6);
   if (valid.length === 0) return null;
-  return [...new Set(valid)].sort((a, b) => a - b).map(d => WEEKDAY_LABELS[d]).join(' · ');
+  return [...new Set(valid)].sort((a, b) => a - b).map(d => WEEKDAY_LABELS[d]).join('\u00a0· ');
 }
 
 export function PublicEnsemble() {
@@ -174,7 +176,10 @@ export function PublicEnsemble() {
   }
 
   // The one answer the hero must never bury: the next thing on the calendar.
-  const nextEvent = [...upcomingConcerts, ...upcomingRehearsals, ...upcomingClasses, ...upcomingOther]
+  // On AISO never one that is off or already over.
+  const nextEvent = (__ORG_PERSONNEL__
+    ? [...upcomingConcerts, ...upcomingRehearsals, ...upcomingOther].filter(e => e.status !== 'Cancelled' && !isOver(e, today, orgClock(ORG.timezone).now))
+    : [...upcomingConcerts, ...upcomingRehearsals, ...upcomingClasses, ...upcomingOther])
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99'))[0];
 
   // A class leads with its documents (#classes): a student opening Music Theory
@@ -257,7 +262,7 @@ export function PublicEnsemble() {
             // and the page only ever carried the other half.
             meetingDaysLabel(ensemble.meetingDays),
             formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime) || null,
-          ].filter(Boolean).join(' · ')}
+          ].filter(Boolean).join('\u00a0· ')}
         </div>
         {/* The semester this group runs, stored on the group — a class with
             none says nothing rather than borrowing the district's current
@@ -271,13 +276,13 @@ export function PublicEnsemble() {
             <span>{t('misc.next')}:</span>
             {fmtShortDate(nextEvent.date)}
             {nextEvent.startTime ? ` · ${formatTime(nextEvent.startTime)}` : ''}
-            {' · '}{nextEvent.title || nextEvent.type}
+            {'\u00a0· '}{nextEvent.title || nextEvent.type}
             <ChevronRight size={15} style={{ marginLeft: 'auto', flex: 'none' }} />
           </Link>
         )}
       </GradientHero>
 
-      {staff.length > 0 && <PublicGroupStaffPanel staff={staff} />}
+      {__ORG_PERSONNEL__ ? staff.length > 0 && <p className="pub-muted">Conductor: {staff.map(s => s.name).join(', ')}</p> : staff.length > 0 && <PublicGroupStaffPanel staff={staff} />}
 
       <EnsembleAlerts
         ensembleId={id}
@@ -301,7 +306,7 @@ export function PublicEnsemble() {
 
       {upcomingRehearsals.length > 0 && (
         <>
-          <h2 className="pub-section-title">Rehearsal schedule</h2>
+          <h2 className={__ORG_PERSONNEL__ ? 'pub-subsection-title' : 'pub-section-title'}>Rehearsal schedule</h2>
           {upcomingRehearsals.map(e => (
             <PubEventCard key={e.id} event={e} ensembleMap={ensembleMap} piecesById={piecesById} showDate showNotes ensembleIds={[id]} />
           ))}
@@ -319,7 +324,7 @@ export function PublicEnsemble() {
 
       {upcomingConcerts.length > 0 && (
         <>
-          <h2 className="pub-section-title">Concert schedule</h2>
+          <h2 className={__ORG_PERSONNEL__ ? 'pub-subsection-title' : 'pub-section-title'}>Concert schedule</h2>
           {upcomingConcerts.map(e => e.ensembleIds.includes(id)
             ? <PubEventCard key={e.id} event={e} ensembleMap={ensembleMap} piecesById={piecesById} showDate showNotes ensembleIds={[id]} />
             // Audience only: name the groups that PLAY, never this one.
@@ -329,7 +334,7 @@ export function PublicEnsemble() {
 
       {upcomingOther.length > 0 && (
         <>
-          <h2 className="pub-section-title">Event schedule</h2>
+          <h2 className={__ORG_PERSONNEL__ ? 'pub-subsection-title' : 'pub-section-title'}>Event schedule</h2>
           {upcomingOther.map(e => (
             <PubEventCard key={e.id} event={e} ensembleMap={ensembleMap} piecesById={piecesById} showDate showNotes ensembleIds={[id]} />
           ))}
@@ -378,7 +383,7 @@ export function PublicEnsemble() {
               (showAllRoster ? members : members.slice(0, 12)).map(s => (
                 <Link key={s.id} to={`/student/${s.id}`} className="pub-roster-row pub-lookup-row">
                   <span className="pub-roster-name">{s.name}</span>
-                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join(' · ')}</span>
+                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join('\u00a0· ')}</span>
                 </Link>
               ))
             )}

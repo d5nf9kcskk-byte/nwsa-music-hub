@@ -25,6 +25,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import { backToHead } from '../quiet/backToHead';
 import { DirBack, DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import { Fold } from '../quiet/Fold';
+import { plainError } from '../../shared/plainError';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra has no Move a Student screen for this one to hand off to,
@@ -372,7 +373,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
       setPlanAction(null);
       setPick(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the change — try again.');
+      setError(plainError(e, 'Could not save the change. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -400,7 +401,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
       setPick(null);
       setConfirmSwap(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the swap — try again.');
+      setError(plainError(e, 'Could not save the swap. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -443,7 +444,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
       setPick(null);
       setConfirmCombine(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not combine the blocks — try again.');
+      setError(plainError(e, 'Could not combine the blocks. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -462,7 +463,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
         return ids.length > 0 ? { ...p, ids } : null;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not revert — try again.');
+      setError(plainError(err, 'Could not revert. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -479,7 +480,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
         </div>
         <div className="dir-ens-sub">
           {formatTimeRange(e.startTime, e.endTime) || 'No time set'}
-          {e.location ? ` · ${e.location}` : ''}
+          {e.location ? `\u00a0· ${e.location}` : ''}
           {e.changeNote ? ` · ⚠ ${e.changeNote}` : ''}
         </div>
       </div>
@@ -803,8 +804,8 @@ function SwapList({ events, ensembleMap, onPick }: {
               <div key={e.id} className="dir-ens-sub">
                 <span className="dir-cal-dot" style={{ display: 'inline-block', background: e.type === 'Concert' ? CONCERT_COLOR : ensembleColor(ensembleMap[e.ensembleIds[0]]), marginRight: 6 }} />
                 {e.title || e.ensembleIds.map(id => ensembleMap[id]?.name).filter(Boolean).join(' + ') || e.type}
-                {' · '}{formatTimeRange(e.startTime, e.endTime) || 'No time set'}
-                {e.status === 'Cancelled' ? ' · Cancelled' : ''}
+                {'\u00a0· '}{formatTimeRange(e.startTime, e.endTime) || 'No time set'}
+                {e.status === 'Cancelled' ? '\u00a0· Cancelled' : ''}
                 {e.changeNote ? ` · ⚠ ${e.changeNote}` : ''}
               </div>
             ))}
@@ -975,7 +976,7 @@ function CancelSheet({ event, name, onApply, onClose }: {
       }
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
       setBusy(false);
     }
   }
@@ -1035,8 +1036,8 @@ function MiniBoard({ events, labelOf, baseline }: {
             : cols[p].map(e => (
               <div key={e.id} className={`dir-plan-mini-row ${base && base[e.id] !== sig(e) ? 'changed' : ''}`}>
                 <strong>{labelOf(e)}</strong>
-                {' '}{formatTimeRange(e.startTime, e.endTime)}{e.location ? ` · ${e.location}` : ''}
-                {e.status === 'Cancelled' ? ' · Cancelled' : ''}
+                {' '}{formatTimeRange(e.startTime, e.endTime)}{e.location ? `\u00a0· ${e.location}` : ''}
+                {e.status === 'Cancelled' ? '\u00a0· Cancelled' : ''}
               </div>
             ))}
         </div>
@@ -1473,7 +1474,7 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
       await onApply(data, notify ? notifyTitle : undefined);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
       setBusy(false);
     }
   }

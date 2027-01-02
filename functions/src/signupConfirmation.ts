@@ -25,6 +25,7 @@
  */
 import { icsCalendar, icsEvent } from '../../src/shared/ics.ts';
 import { slotCalendarEvent } from '../../src/shared/signupBooking.ts';
+import { formKindOf } from '../../src/shared/formKind.ts';
 import { isTimeslotQuestion } from '../../src/shared/signupSlots.ts';
 import type { SignupForm, SignupResponse } from '../../src/director/types.ts';
 
@@ -188,22 +189,25 @@ export function buildConfirmation(
   const title = form.title || 'your sign-up';
   const who = firstName(response.studentName);
 
+  // A permission slip is a form handed in, not a sign-up (the page's own words, su.done.*).
+  const signup = formKindOf(form) === 'signup' || times.length > 0;
+  const record = `Keep this email. It is your record of what you ${signup ? 'signed up for' : 'sent'}.`;
   const subject = times.length === 1
     ? `Your time for ${title}: ${times[0].label}`
-    : `You're signed up: ${title}`;
+    : signup ? `You're signed up: ${title}` : `We have your form: ${title}`;
 
   const timeLinesText = times.map(t => `  ${t.label}`);
   const textParts = [
     `Hi ${who},`,
     '',
-    `You're signed up for ${title}.`,
+    signup ? `You're signed up for ${title}.` : `We have your form: ${title}.`,
   ];
   if (times.length > 0) {
     textParts.push('', times.length === 1 ? 'Your time:' : 'Your times:', ...timeLinesText);
   }
   textParts.push(
     '',
-    'Keep this email — it is your record of what you signed up for.',
+    record,
     `If you need to change anything, email ${branding.contactEmail}.`,
     '',
     `— ${branding.orgName}`,
@@ -218,8 +222,8 @@ export function buildConfirmation(
 
   const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.55;color:#18181b">
 <p>Hi ${escapeHtml(who)},</p>
-<p>You're signed up for <strong>${escapeHtml(title)}</strong>.</p>
-${timeHtml}<p style="color:#52525b">Keep this email — it is your record of what you signed up for. If you need to change anything, email <a href="mailto:${escapeHtml(branding.contactEmail)}">${escapeHtml(branding.contactEmail)}</a>.</p>
+<p>${signup ? `You're signed up for <strong>${escapeHtml(title)}</strong>` : `We have your form: <strong>${escapeHtml(title)}</strong>`}.</p>
+${timeHtml}<p style="color:#52525b">${record} If you need to change anything, email <a href="mailto:${escapeHtml(branding.contactEmail)}">${escapeHtml(branding.contactEmail)}</a>.</p>
 <p style="color:#52525b">— ${escapeHtml(branding.orgName)}</p>
 </div>`;
 

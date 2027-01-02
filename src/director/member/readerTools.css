@@ -31,6 +31,13 @@
 .dir-reader-beat[data-on] { background: currentColor; }
 .dir-reader-beats { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .dir-reader-audio { width: 100%; min-height: 44px; }
+/* From the home page (#reader-home-tools): no reader under the card, so what holds it covers and takes nothing. */
+.dir-part-reader.dir-home-tools { display: block; padding-top: env(safe-area-inset-top); background: none; pointer-events: none; }
+.dir-home-tools > * { pointer-events: auto; }
+/* Its point aims at a button of the reader's foot, and there is none. */
+.dir-home-tools .dir-part-reader-changes::after { display: none; }
+/* Shut, it is gone and the click with it: the reader's line about going on does not hold here. */
+.dir-home-tools .dir-reader-metro > p:not([role]) { display: none; }
 /* ── The metronome and tuner cards (Newzik's): a head, rounded groups, big read-outs. ── */
 .dir-reader-head { display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); align-items: center; gap: 8px; flex: none; font-size: var(--m-16); container-type: inline-size; }
 /* Large text on a small phone: Close and Settings were on top of the title. It takes the line under them. */
@@ -44,7 +51,7 @@
 .dir-reader-head > .dir-reader-pill ~ .dir-reader-pill { grid-column: 3; grid-row: 1; justify-self: end; }
 .dir-reader-head:has(> .dir-reader-head-two) { grid-template-columns: auto minmax(0, 1fr) auto; }
 .dir-reader-head:has(> .dir-reader-head-two) > b { min-width: 0; overflow-wrap: break-word; text-align: center; }
-.dir-reader-head > .dir-reader-head-two { grid-column: 3; grid-row: 1; justify-self: end; display: flex; gap: 6px; }
+.dir-reader-head > .dir-reader-head-two { grid-column: 3; grid-row: 1; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .dir-reader-pill { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--dir-border); border-radius: 999px; background: var(--rd-tile); color: var(--rd-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .dir-reader-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--rd-tile); }
 .dir-reader-group p { margin: 0; color: var(--dir-text-muted); }
@@ -52,10 +59,13 @@
 /* One column for what sits at the right of a line: every list, the A box and the beats stepper are one width, so their
    edges and arrows line up. iOS draws its own list with the words against the edges: appearance off, one box, words in
    the middle with the same room both sides, and the arrow drawn here (gradients, so it takes the text's colour). */
-.dir-reader-line > :is(select, input.dir-reader-pitch, .dir-reader-tool-row) { box-sizing: border-box; flex: 0 1 calc(max(16px, var(--m-16, 16px)) * 15); min-width: 0; max-width: 100%; margin-left: auto; }
-.dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: none; appearance: none; min-height: 44px; margin-block: 0; padding: 0 28px 0 12px; border: 1px solid var(--dir-border); border-radius: 10px; background-color: var(--rd-paper); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); text-align: center; text-align-last: center; }
-.dir-reader-line > select { background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 11px center; background-size: 6px 6px; background-repeat: no-repeat; cursor: pointer; }
+.dir-reader-line > :is(select, .pick, input.dir-reader-pitch, .dir-reader-tool-row, .dir-reader-seg) { box-sizing: border-box; flex: 0 1 calc(max(16px, var(--m-16, 16px)) * 15); min-width: 0; max-width: 100%; margin-left: auto; }
+.dir-reader-line > :is(select, .pick, input.dir-reader-pitch) { -webkit-appearance: none; appearance: none; min-height: 44px; margin-block: 0; padding: 0 28px 0 12px; border: 1px solid var(--dir-border); border-radius: 10px; background-color: var(--rd-paper); color: inherit; font: inherit; font-size: max(16px, var(--m-16, 16px)); text-align: center; text-align-last: center; }
+.dir-reader-line > .pick { display: flex; align-items: center; justify-content: center; padding-block: 4px; cursor: pointer; }
+.dir-reader-line > :is(select, .pick) { background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 17px center, right 11px center; background-size: 6px 6px; background-repeat: no-repeat; cursor: pointer; }
 @media (forced-colors: active) { .dir-reader-line > :is(select, input.dir-reader-pitch) { -webkit-appearance: auto; appearance: auto; } }
+/* The transposition's box has no system list to hand back, and forced colors drops the drawn arrow: a letter for it. */
+@media (forced-colors: active) { .dir-reader-line > .pick::after { content: '\25BE' / ''; position: absolute; right: 10px; pointer-events: none; } }
 .dir-reader-line > .dir-reader-tool-row { flex-wrap: nowrap; justify-content: space-between; }
 .dir-reader-line input[type="range"] { flex: 1; min-width: 120px; min-height: 44px; accent-color: var(--rd-accent); }
 .dir-reader-line input[type="checkbox"] { width: 24px; height: 24px; }
@@ -66,7 +76,7 @@
    width, and the tempo stands over its four buttons. In em, so it follows the player's text size. */
 .dir-reader-group { container-type: inline-size; }
 @container (max-width: 26em) {
-  .dir-reader-line > :is(select, input.dir-reader-pitch, .dir-reader-tool-row) { flex-basis: 100%; }
+  .dir-reader-line > :is(select, .pick, input.dir-reader-pitch, .dir-reader-tool-row, .dir-reader-seg) { flex-basis: 100%; }
 }
 @container (max-width: 24em) {
   .dir-reader-tempo .dir-reader-tool-row { flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -135,14 +145,22 @@ input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { 
 .dir-part-reader[data-draw] .dir-part-reader-drone { z-index: 1; bottom: calc(118px + env(safe-area-inset-bottom)); }
 /* A phone sideways: left of the right-hand page arrow, which stands that high. */
 @media (max-height: 500px) { .dir-part-reader[data-draw] .dir-part-reader-drone { right: calc(56px + var(--rd-r)); } }
-/* The piano has the foot of the screen: the fork goes to the top, off its keys. */
-.dir-part-reader:has(> .dir-reader-piano) > .dir-part-reader-drone { bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
+/* The piano has the foot of the screen: the fork goes to the top, off its keys, and under a piano moved up there. */
+.dir-part-reader:has(> .dir-reader-piano) > .dir-part-reader-drone { z-index: 2; bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
 /* Settings: the common pitches, the one in use filled. */
 .dir-reader-page .dir-reader-tool-row > button[aria-pressed="true"] { background: var(--rd-on); border-color: var(--rd-on); color: var(--rd-on-ink); }
 .dir-reader-tuner, .dir-reader-pipe { animation: rd-tool-fade 300ms ease-out; }
 .dir-reader-page { animation: rd-tool-in 350ms ease-out; }
 @keyframes rd-tool-fade { from { opacity: 0; } }
 @keyframes rd-tool-in { from { transform: translateX(24px); opacity: 0; } }
+/* The count before a recording (#reader-count-in): a clear sheet over the whole reader that takes the tap, its dots on a plate in the
+   middle, a row a bar. Under a video's window (readerYouTube.css, 5 and later in the page): nothing may lie over one. */
+.dir-reader-count { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--rd-ink); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.dir-reader-count > span { --dot: min(36px, calc((100vw - 64px - var(--rd-l, 0px) - var(--rd-r, 0px)) / var(--n) * 0.72)); display: grid; grid-template-columns: repeat(var(--n), var(--dot)); gap: calc(var(--dot) * 0.38); padding: 22px; border: 1px solid var(--dir-border); border-radius: 22px; background: color-mix(in srgb, var(--rd-paper) 92%, transparent); }
+.dir-reader-count i { box-sizing: border-box; aspect-ratio: 1; border: 2px solid currentColor; border-radius: 50%; }
+.dir-reader-count i[data-first] { border-radius: 22%; }
+.dir-reader-count i[data-on] { background: currentColor; }
+@media print { .dir-reader-count { display: none; } }
 /* The beat you can see: a frame round the whole screen, cut on and off, never faded. */
 .dir-reader-flash { position: fixed; inset: 0; z-index: 2147483000; border: 10px solid rgb(48 208 81); pointer-events: none; visibility: hidden; }
 /* The copy that melts away as the reader closes is taken on a beat as it stands: no frame on it. */

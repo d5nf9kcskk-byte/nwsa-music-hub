@@ -72,9 +72,28 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   **It is no turn in the conversation.** `officeMessageSent` moves the
   thread's `broadcastAt` and leaves `lastAt`/`lastFrom`/`lastText`, so a
   message to everyone never hides a player's message the office has not read.
-  A thread that holds nothing else gets both, equal, and `onlyBroadcasts()`
-  keeps it out of the office's inbox. `memberUnread()` and `readStamp()` count
-  `broadcastAt` too.
+  A thread that holds nothing else gets both, equal (`onlyBroadcasts()`).
+  `memberUnread()` and `readStamp()` count `broadcastAt` too.
+- **A message sent for the office shows as sent wherever the office looks**
+  (#sent-shows; Grant, 2027-01-01: "Just because you send them doesn't mean
+  that they shouldn't show up as sent from me on the Hub"). Two messages
+  Claude had sent were under Sent, reading "On the Hub 4" with no sender, and
+  nowhere in Conversations, which opens first. `inboxRows()` in `officeCore.ts` now
+  puts every message that went out in Conversations as ONE row at its time
+  (a tap opens it in Sent), and lists a player who has only been sent such
+  messages after the conversations. It raises no unread count. Sent says "From
+  you" or the address, and to whom. "Sent" is on the player's page, "Emailed"
+  is the email. A list that fails to load says so and tries again
+  (`watchCollection`), never "Nothing sent yet". Pinned in
+  `officeCore.selfcheck.ts`.
+- **A message Claude sends for Grant is a `memberMailQueue` request**, the
+  same one Write to players makes: `byEmail` Grant's own staff address, `subject`,
+  `body`, `audience` (with `section`, `personnelId` or `eventId`), `email:
+  false` unless Grant asked for the email, `queuedAt`. NEVER written straight into
+  `threads` or `mail`: those are not on the Sent list, and no function counts
+  them. Check it with `parseRequest()` and `planRecipients()`
+  (`functions/src/memberMail.ts`) first, then read back `status` and `counts`.
+  One fixed id per message, so a second run cannot send it twice.
 - **The mail count** (#332). Write to players shows "N of 175 emails
   left today" once the box is ticked.
   `useMailLeft()` in `src/director/office/useOffice.ts` reads
@@ -128,7 +147,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   password gets the ping, once for every ticked message, inside the same
   daily cap; the box is not offered for a player with no sign-in. Messages is the personnel
   org's `messages` tab (the public Contact Us inbox is its "Website form"
-  pane), so there is no new tab and no new nav row.
+  pane), so there is no new tab and no new nav row. Chat links and Website form
+  are under More there (Jan 2027), and the count of new website messages stands
+  on More itself: with Conversations' own it makes up the menu's count.
 - **The office hears about it only if the player ticks the box** (Dec 2026,
   #email-opt-in). A ticked message (`officeMessageSent`) or request
   (`memberRequestFiled`) sends the office (`contactEmail`) a short email with no text, linking to Messages or
@@ -162,7 +183,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   message and is not a custodian of any conversation between players.
 - **Phone alerts for players** (#player-push; Grant, 2026-12-11, reversing
   the earlier "not built"). A player turns them on from their own page
-  ("Alerts on this phone", `member/MemberAlerts.tsx` + `member/memberPush.ts`).
+  ("Alerts on this device", `member/MemberAlerts.tsx` + `member/memberPush.ts`).
   A same-day change or cancellation with a change note, to a service that
   CALLS them, buzzes the phone. Who it reaches is `calledIds()` given the
   events, over the contracts the player's page sees, across
@@ -199,6 +220,19 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   call changes and announcements do not alert the office. Pinned in
   `pushSend.selfcheck.ts`, `pushAlerts.selfcheck.ts` and
   `member-messages.emulator-proof.mjs`.
+- **The screen test** (#screen-test, Jan 2027; Grant: the keyboard does not
+  come back and a gap stays at the foot of his iPad after another app). "Screen
+  test" in the admin menu, touch devices, `runsTheOffice()` only
+  (`office/returnLog.ts`, `office/ScreenTest.tsx`, drawn by
+  `OfficeAlerts.tsx`). It is always on there: each return to the Hub writes the
+  app version, the sizes the page reads, the kind of box in focus and the
+  events that came, the last six in `localStorage`. It sends nothing and keeps
+  no typed word, label or hint. It is there because neither fault can be made
+  in the Simulator (#keyboard-return in `ui-conventions.md`). Once the
+  cause is known delete it: those two files and `returnLog.selfcheck.ts` (which
+  pins it), its two lines in `OfficeAlerts.tsx`, its step in
+  `.github/actions/self-checks/action.yml`, this rule, and the pointer to it
+  in `ui-conventions.md`.
 - **Every new announcement alerts phones, once** (#announce-push; Grant,
   2026-12-26: "any post should push to the people it applies to if specified.
   If not specified, it should push to everyone"; and a ping is never an
@@ -304,7 +338,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   not this rule.
 - **A shared address sends once.** The second player gets a `shared` row
   with `with`. Sent pills come from `broadcastPill()` and `tally()`. A
-  `queued` row older than `STALE_MS` (one day) reads "Not sent". A request
+  `queued` row older than `STALE_MS` (one day) reads "Not emailed". A request
   with neither `counts.sent` nor `counts.failed` predates the counts and reads
   "To N players", never "Not sent"; `memberMailSend` writes both at 0 before
   any mail.
@@ -316,7 +350,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   replace: leaveOverlays() })` (`src/shared/overlayBack.ts`): the new page
   takes the overlays' history entry. A pushed move is undone by that entry's
   pop, and on a phone the Schedule day page keeps the entry until Schedule
-  unmounts, so waiting for the pop never ends.
+  unmounts, so waiting for the pop never ends. The office's `go()` does it for
+  every menu row (#hub-check).
 - **On AISO the urgent-post relay** (`announcements/urgentRelay.ts`) is a
   no-op: AISO has no family push, and players get phone alerts through their
   own page.

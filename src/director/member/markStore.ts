@@ -2,8 +2,11 @@ import { collection, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDo
 import { db, persisting } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
+import { currentDirectorRoles } from '../currentDirector';
+import { looksOnly } from '../scopedRoles';
 import { addUnheard, applyPatch, markKey, pageDocId, pagesPath, pageWrite, settleUnheard, type Spill, type StrokePatch, type Unheard } from './markings';
 import { layerPagesPath } from './layers';
+import { track } from './saved';
 import { FIRST, liveOwn, mergeOwn, ownPath, readOwn, type OwnPatch } from './ownLayers';
 
 /**
@@ -103,6 +106,7 @@ export function watchSetup(uid: string, on: (v: unknown) => void): () => void {
 /** Written only over the copy it was made from (`was`), so a device never writes over one it has not seen. Needs the signal:
  *  with none it fails, and the change waits on the device. */
 export function putSetup(uid: string, v: string, was: unknown): Promise<void> {
+  if (looksOnly({ roles: currentDirectorRoles() })) return Promise.resolve(); // the Executive Director's stays on the device (#executive-view)
   if (!db) return putDoc('readerSetup', uid, { v });
   const at = doc(db, 'readerSetup', uid);
   return runTransaction(db, async t => { if ((await t.get(at)).get('v') !== was) throw new Error('changed'); t.set(at, { v }); });
@@ -209,12 +213,12 @@ const wasRead = (ownerId: string, key: string, now?: boolean): boolean => {
 };
 /**
  * Calls `ready` once what a part keeps in `field` is really in hand, its bookmarks (`bm`, #reader-bookmarks), its crops
- * (`crop`, saved always with `pc`, #reader-crop), its jumps and smart buttons (`btn`, #reader-jumps) or its half turn lines (`hs`, #reader-half-split): the Hub's copy; a copy here that holds it, or that began as the Hub's
+ * (`crop`, saved always with `pc`, #reader-crop), its jumps and smart buttons (`btn`, #reader-jumps), its half turn lines (`hs`, #reader-half-split) or the order of its pages (`ord`, #reader-rearrange): the Hub's copy; a copy here that holds it, or that began as the Hub's
  * (`wasRead`); or this device's own word that there is no settings doc. With no signal and none of those, an empty list is
  * not known to be empty, and saving over it would lose every one on the part. "Nothing unsent" is no proof: a
  * setting sent from a device that never read the part leaves a copy here with that one setting in it and nothing unsent.
  */
-export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop' | 'btn' | 'hs', ready: () => void): () => void {
+export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop' | 'btn' | 'hs' | 'ord', ready: () => void): () => void {
   if (!db) { ready(); return () => {}; }
   const ref = doc(db, `markings/${ownerId}/parts`, key);
   // No copy here any more: forget the part, or one this device makes after this would be trusted next time.
@@ -225,12 +229,15 @@ export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop' | '
   }, () => {});
 }
 
+/** The settings placed by hand: the player's own layers, bookmarks, crops and turns, jumps and smart buttons, half turn lines, the order of the pages. */
+const PLACED = ['own', 'bm', 'crop', 'pc', 'turn', 'btn', 'hs', 'ord'];
 /** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */
 export function writePrefs(ownerId: string, key: string, partPath: string, prefs: Record<string, unknown>, failed: () => void = () => {}): void {
   const path = `markings/${ownerId}/parts`;
   const data = { path: partPath.slice(0, 500), prefs };
-  if (db) void setDoc(doc(db, path, key), data, { merge: true }).catch(failed);
-  else if (FIXTURES_ON) void fxPut(path, [[key, data]], true).catch(failed);
+  // What they placed by hand is what the saved sign answers for (#reader-saved); a switch or a zoom only makes it wait.
+  const placed = Object.fromEntries(PLACED.filter(k => k in prefs).map(k => [k, prefs[k]]));
+  void track(`${path}/${key}`, Object.keys(placed).length ? { prefs: placed } : {}, () => (db ? setDoc(doc(db, path, key), data, { merge: true }) : FIXTURES_ON ? fxPut(path, [[key, data]], true) : Promise.reject(new Error('no database')))).catch(failed);
 }
 
 /** Save one change to the player's own layers on a part (#reader-own-layers): the one way the list is written, always a patch and always merged, so it never takes a layer off that another device added. */
@@ -241,17 +248,31 @@ export function writeOwn(ownerId: string, key: string, partPath: string, patch: 
 /**
  * Read a part's marks once, so the app's own offline copy (firestoreCache.ts)
  * has them before the hall: the settings, which name the player's own layers
- * (#reader-own-layers), and the marks on each of those.
+ * (#reader-own-layers), and the marks on each of those. Hands back whether the Hub answered for all of it.
  */
-export async function primeMarks(ownerId: string, key: string): Promise<void> {
-  if (!db) return;
+export async function primeMarks(ownerId: string, key: string): Promise<boolean> {
+  if (!db) return true;
   const store = db;
   const read = (k: string) => getDocs(collection(store, pagesPath(ownerId, k)));
   const [part, marks] = await Promise.all([getDoc(doc(store, `markings/${ownerId}/parts`, key)), read(key)]);
   const path: unknown = part.get('path');
   const own = typeof path === 'string' ? await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id))))) : [];
   // Last, and only when the Hub answered for all of it: a list of marks that came from here, empty, would never be asked for again.
-  if ([part, marks, ...own].every(s => !s.metadata.fromCache)) wasRead(ownerId, key, true);
+  const heard = [part, marks, ...own].every(s => !s.metadata.fromCache);
+  if (heard) wasRead(ownerId, key, true);
+  return heard;
+}
+
+/**
+ * For a copy to keep (#save-all): waits for the Hub's own answer on all the marks of a part, the player's, what others have sent on it
+ * and, for a writer, their draft. A listener is told of this device's older copy first, and cannot say so. False with no signal.
+ */
+export async function marksAsked(ownerId: string, key: string, draftKey: string): Promise<boolean> {
+  if (!db) return true;
+  const store = db;
+  const fresh = (path: string) => getDocs(collection(store, path)).then(s => !s.metadata.fromCache);
+  // Shared layers refused (PartReader's `handed`) are an answer too.
+  return (await Promise.all([primeMarks(ownerId, key), fresh(layerPagesPath(key)).catch(() => true), !draftKey || fresh(pagesPath(ownerId, draftKey))])).every(Boolean);
 }
 
 /**
@@ -312,7 +333,8 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
   if (db || late) {
     // Its own object, so that Redo sending one patch twice is two writes to settle.
     const mine = { ...patch };
-    const id = pageDocId(page, spill), sent = db ? setDoc(doc(db, path, id), pageWrite(patch, deleteField(), sha256, on), { merge: true }) : new Promise(r => setTimeout(r, late)).then(fxWrite);
+    const id = pageDocId(page, spill), store = db;
+    const sent = track(`${path}/${id}`, Object.keys(patch).length ? { strokes: patch } : { sha256 }, () => (store ? setDoc(doc(store, path, id), pageWrite(patch, deleteField(), sha256, on), { merge: true }) : new Promise(r => setTimeout(r, late)).then(fxWrite)));
     if (Object.keys(patch).length) setUnheard(path, id, addUnheard(unheard.get(path)?.get(id), mine, sha256));
     const tell = (own: boolean) => markSubs.get(path)?.forEach(f => f(own));
     const settled = () => { const w = unheard.get(path)?.get(id); if (w) setUnheard(path, id, settleUnheard(w, mine)); };
@@ -322,5 +344,5 @@ export function writeMarks(ownerId: string, key: string, page: number, spill: Sp
     // ponytail: with no signal, a second tab's change to a mark this tab has just changed too shows here only once both are kept.
     return sent.then(() => { settled(); markSubs.get(path)?.forEach(f => f(false, { id, patch: mine })); }, e => { settled(); tell(false); throw e; });
   }
-  return FIXTURES_ON ? fxWrite() : Promise.reject(new Error('no database'));
+  return FIXTURES_ON ? track(`${path}/${pageDocId(page, spill)}`, { strokes: patch }, fxWrite) : Promise.reject(new Error('no database'));
 }

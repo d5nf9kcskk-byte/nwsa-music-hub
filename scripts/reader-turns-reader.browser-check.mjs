@@ -3,7 +3,7 @@
  * Page turns in the reader itself (#reader-curl, #reader-half-split, #reader-scroll-first), in a real Chrome with touches: a concert's whole
  * book open as a player has it. By hand, about two minutes. The small page's own check is reader-turns.browser-check.mjs.
  *
- *   node scripts/reader-turns-reader.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only curl|half|hands|tall|glides|time]
+ *   node scripts/reader-turns-reader.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only curl|half|hands|tall|glides|pairs|pinch|time]
  *
  * `--only time` says how long a press takes to show its page, and can be asked of another build with --url.
  */
@@ -24,8 +24,16 @@ const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port
 const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--remote-debugging-pipe', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 let id = 0, buf = '';
 const wait = new Map(), errors = [];
-p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
+p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else if (m.method === 'Fetch.requestPaused') void seated(m); else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); } });
 const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
+
+/** The sample player has no part on the program's last piece, so their book ends on its TACET page (#concert-front), which has
+ *  no Fit width and no Crop. Here that piece has a flute part, by the sample data as the page asks for it: the book ends on music. */
+async function seated({ params, sessionId }) {
+  const was = await (await fetch(params.request.url)).text(), body = was.replace(/(\[\s*["']Score["'],\s*)(?=["']Violins I["'])/, '$1"Flute 1-2", ');
+  if (body === was) check(false, 'the sample data still has the piece this check gives a flute part');
+  await raw('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }], body: Buffer.from(body).toString('base64') }, sessionId);
+}
 
 const CANVAS = `document.querySelector('.dir-part-reader-page canvas[role="img"]')`, AREA = `document.querySelector('.dir-part-reader-area')`, DOT = '.dir-part-reader-split-dot', MARK = `document.querySelector('.dir-part-reader-scrollmark')`;
 const BUTTON = n => `[...document.querySelectorAll('.dir-part-reader button, .dir-app button')].filter(b => b.offsetWidth && !b.closest('[inert]')).find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`;
@@ -63,7 +71,13 @@ async function open(w, h, { half = false, less = false, hide = false } = {}) {
   };
   const g = { send, ev, until, touch, go, row, key, sheet, spot, slide, shot, marks, look, says, live, turn, write, enter, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
   const has = { 'hub.partReader.hinted': '1', 'hub.partReader.markTip': '1', 'hub.fixture.apart': '1', 'hub.partReader.settings': `{"autoHide":${hide}}`, ...(half ? { 'hub.partReader.half': '1' } : {}) };
+  // Every canvas there is, in the page or not, and the most they ever came to.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const all = new Set(), make = document.createElement; window.peak = 0; window.sheets = () => [...all].map(r => r.deref()).filter(Boolean);
+    const count = () => { window.peak = Math.max(window.peak, window.sheets().reduce((n, c) => n + c.width * c.height, 0)); };
+    document.createElement = function (n, ...a) { const e = make.call(this, n, ...a); if (n === 'canvas') all.add(new WeakRef(e)); return e; };
+    for (const k of ['width', 'height']) { const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, k); Object.defineProperty(HTMLCanvasElement.prototype, k, { ...d, set(v) { d.set.call(this, v); count(); } }); } })()` });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of Object.entries(${JSON.stringify(has)})) localStorage.getItem(k) ?? localStorage.setItem(k, v);` });
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*/fixturesAdult.ts*' }] });
   await send('Page.navigate', { url: `${base}/director?role=member` });
   await enter();
   return g;
@@ -220,9 +234,10 @@ async function glides(w, h) {
   // Zoomed and moved to the right, the mark is at the left of what is in sight.
   await g.ev(`${AREA}.scrollTop = 0`); const c = await g.ev(`(() => { const r = ${AREA}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.5]; })()`); for (let i = 0; i < 2; i++) { await g.touch('touchStart', [c]); await g.touch('touchEnd', []); await sleep(60); } await sleep(900);
   await g.ev(`${AREA}.scrollLeft = 200`); await sleep(200); await press('PageDown'); await sleep(700); now = await at(); check(now.mark && now.mark[0] > -2 && now.mark[0] < now.mark[1] / 2, `${name}: zoomed, the mark is in sight (${now.mark})`); await g.shot('zoomed-mark'); await g.done();
-  // A pedal that ends marking by finger lands where it lands without.
-  const lands = async mark => { g = await open(w, h); if (h >= 450) await wide(); if (mark) { await g.go('Mark'); await sleep(700); } const before = await at(); await press('PageDown'); await sleep(900); const t = await at(); await g.done(); return [t.top, before.top]; };
-  const [plain] = await lands(false), [after, from] = await lands(true); check(Math.abs(after - plain) <= 3, `${name}: a pedal that ends marking lands where it does without (${after} from ${from}, ${plain} without)`);
+  // While marking, a pedal goes on by what the tools leave in sight: nothing is passed over unread.
+  const KIT = `document.querySelector('.dir-part-reader-tools')?.getBoundingClientRect()`;
+  g = await open(w, h); if (h >= 450) await wide(); await g.go('Mark'); await sleep(700); const from = (await at()).top, seen = await g.ev(`${KIT}.top - document.querySelector('.dir-part-reader-room').getBoundingClientRect().top`); await press('PageDown'); await sleep(900); const by = (await at()).top - from;
+  check(await g.ev(`!!${KIT}`) && by <= seen && by > seen / 2, `${name}: a pedal while marking goes on by less than the tools leave in sight (${by} of ${Math.round(seen)})`); await g.done();
 }
 
 async function tall(w, h) {
@@ -338,6 +353,68 @@ async function turnsOnly() {
   check(c === '[[0,1]]' && / page 2 of /.test(await g.says()) && /top of the next page/.test(await g.live()), `${n}: two presses in one go curl the whole page (${c})`); await g.done();
 }
 
+/** Two fingers: in as far as MAX_ZOOM, for no more canvas than at 2 (#reader-zoom-far); under full size the page gives and springs back (#reader-pinch-small). */
+async function pinch(w, h, less = false) {
+  const name = `pinch, ${w} by ${h}${less ? ', less motion' : ''}`, g = await open(w, h, { less }), full = await g.sheet(), mid = [w / 2, h / 2];
+  const two = d => [[mid[0], mid[1] - d / 2], [mid[0], mid[1] + d / 2]];
+  const fingers = async (from, to, hold) => { await g.touch('touchStart', [two(from)[0]]); await g.touch('touchStart', two(from)); for (let i = 1; i <= 10; i++) { await g.touch('touchMove', two(from + ((to - from) * i) / 10)); await sleep(16); } await hold?.(); await g.touch('touchEnd', []); };
+  const small = () => g.ev(`(() => { const e = document.querySelector('.dir-part-reader-page'); return [e.style.transform, e.hasAttribute('data-glide'), e.getAnimations().map(a => a.transitionProperty).join()]; })()`);
+  // Smaller than it fits.
+  await g.ev(`(() => { const e = document.querySelector('.dir-part-reader-page'); window.shrunk = 0; new MutationObserver(() => { if (/scale/.test(e.style.transform)) window.shrunk++; }).observe(e, { attributes: true, attributeFilter: ['style'] }); })()`);
+  let down = null; await fingers(300, 90, async () => { down = await g.sheet(); await g.shot(`pinched-small${less ? '-less' : ''}`); });
+  const going = await small(); await sleep(600); const rest = await g.sheet(), after = await small();
+  if (less) check(Math.abs(down[2] - full[2]) < 1 && !await g.ev('window.shrunk'), `${name}: the page stays as it is, at every moment`);
+  else {
+    check(down[2] < full[2] * 0.9 && down[2] >= full[2] * 0.74 && Math.abs(down[1] + down[3] / 2 - full[1] - full[3] / 2) < full[3] * 0.08, `${name}: it gives a little, where the fingers are (${Math.round(down[2])} of ${Math.round(full[2])})`);
+    check(going[1] && going[2] === 'transform', `${name}: and springs back (${going})`);
+  }
+  check(rest.every((x, i) => Math.abs(x - full[i]) < 1) && !after[0] && !after[1], `${name}: to where it was, with nothing left on it (${rest.map(Math.round)}; ${after})`);
+  // A line begun while it springs lies under the pen.
+  if (!less) {
+    await g.go('Mark'); await sleep(500); const was = await g.sheet(), to = [0.3, 0.3];
+    await fingers(300, 90); const a = [was[0] + was[2] * to[0], was[1] + was[3] * to[1]];
+    await g.slide(a, [a[0] + 60, a[1]]); const m = (await g.marks()).at(-1);
+    check(m && Math.abs(m.pts[0] / 612 - to[0]) < 0.02 && Math.abs(m.pts[1] / 792 - to[1]) < 0.02, `${name}: a line begun as it springs back is where it was drawn (${m && [(m.pts[0] / 612).toFixed(2), (m.pts[1] / 792).toFixed(2)]})`);
+    await g.go('Done'); await sleep(900);
+  }
+  // Bigger: how far, and what it costs.
+  const cost = () => g.ev(`window.sheets().reduce((n, c) => n + c.width * c.height, 0) / 1e6`), at = [], fit = (await g.sheet())[2]; // a mark made has given the top bar one button more
+  for (const [from, to] of [[100, 200], [100, 400]]) {
+    await g.ev('window.peak = 0'); await fingers(from, to); await sleep(2500);
+    const s = await g.sheet(); at.push({ z: s[2] / fit, page: await g.ev(`${CANVAS}.width * ${CANVAS}.height / 1e6`), all: await cost(), peak: await g.ev('window.peak / 1e6') });
+  }
+  await g.shot('zoomed-most');
+  const [b, c] = at, say = o => `${o.z.toFixed(2)} times: the page ${o.page.toFixed(1)}, all ${o.all.toFixed(1)}, at most ${o.peak.toFixed(1)} million pixels`;
+  check(Math.abs(c.z - 4.5) < 0.03, `${name}: two fingers go to four and a half times (${c.z.toFixed(2)})`);
+  check(c.page <= 4096 * 4096 / 1e6 && c.all < 75, `${name}: ${say(b)}; ${say(c)}`);
+  await g.done();
+}
+
+/** Two pages side by side, one page a turn (#reader-single), and Slow scroll (#reader-scroll-first): each by its row in Settings. */
+async function pairs(w, h) {
+  const name = `two pages, ${w} by ${h}`, g = await open(w, h);
+  const set = async (page, row) => { await g.go('More'); await g.row('Settings'); await g.row(page); const off = await g.ev(`!!${ROW(row)}?.disabled`); if (!off) await g.row(row); await shut(g); await sleep(900); return !off; };
+  check(!await set('Page turn', 'One page at a time'), `${name}: with one page showing, One page at a time cannot be tapped`);
+  await set('Display', 'Landscape double page');
+  const nos = async () => (await g.says()).match(/pages? (\d+)(?: and (\d+))? of/).slice(1).filter(Boolean).join(), walk = async (to, n) => { const out = [await nos()]; for (let i = 0; i < n; i++) { await g.turn(to, 700); out.push(await nos()); } return out.join(' '); };
+  const two = await walk('on', 1); check(two === '1,2 3,4' || two === '1,2 3', `${name}: two at a time (${two})`); await g.turn('back');
+  const right = await g.look();
+  check(await set('Page turn', 'One page at a time'), `${name}: now it can`);
+  const on = await walk('on', 1); check(on === '1,2 2,3', `${name}: one at a time (${on})`);
+  const left = await g.look(), half = (l, from) => Array.from({ length: 60 }, (_, y) => l.slice(y * 40 + from, y * 40 + from + 20)).flat(), far = (a, b) => a.reduce((s, x, i) => s + Math.abs(x - b[i]), 0) / a.length;
+  check(far(half(right, 20), half(left, 0)) < 4 && far(half(right, 0), half(left, 0)) > 2, `${name}: the page at the right is now at the left (${far(half(right, 20), half(left, 0)).toFixed(1)}, against ${far(half(right, 0), half(left, 0)).toFixed(1)})`);
+  await g.shot('one-at-a-time');
+  const back = await walk('back', 1); check(back === '2,3 1,2', `${name}: and back the same way (${back})`);
+  await set('Display', 'Landscape double page'); await set('Display', 'Fit width');
+  const took = () => g.ev(`new Promise(done => { const a = ${AREA}, from = a.scrollTop; let t0 = 0, last = from, still = 0; const f = t => { const y = a.scrollTop; if (y !== from && !t0) t0 = t; still = t0 && y === last ? still + 1 : 0; last = y; if (still > 4) done(t - t0); else requestAnimationFrame(f); }; requestAnimationFrame(f); document.querySelector('.dir-part-reader-arrow[data-to="on"]').click(); setTimeout(() => done(0), 4000); })`);
+  const quick = await took(); await g.key('PageUp', 33); await sleep(900);
+  await set('Page turn', 'Slow scroll'); const slow = await took();
+  check(quick > 200 && quick < 500 && slow > 1000 && slow < 1600, `${name}: Slow scroll takes its time (${Math.round(quick)} ms, then ${Math.round(slow)} ms)`);
+  const a = await g.says(); for (let i = 0; i < 6 && await g.says() === a; i++) { await g.key('PageDown', 34); await sleep(60); }
+  await sleep(700); check(await g.says() !== a, `${name}: quick presses still get to the next page at once`);
+  await g.done();
+}
+
 /** How long from a press to the page on the screen, with the pages ahead ready. The processor is slowed four times. */
 async function time() {
   for (const half of [false, true]) {
@@ -350,7 +427,7 @@ async function time() {
   }
 }
 
-const jobs = { curl: () => curl(834, 1194).then(() => curl(375, 812)).then(turnsOnly), half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
+const jobs = { pinch: () => pinch(834, 1194).then(() => pinch(375, 812)).then(() => pinch(834, 1194, true)), pairs: () => pairs(1194, 834), curl: () => curl(834, 1194).then(() => curl(375, 812)).then(turnsOnly), half: () => half(834, 1194).then(() => half(375, 812)), hands: () => hands(834, 1194).then(() => words(834, 1194)).then(() => words(375, 812)).then(() => words(744, 1133)).then(() => words(1194, 834)), tall: () => tall(1194, 834).then(() => tall(812, 375)), glides: () => glides(1194, 834).then(() => glides(812, 375)), time };
 try {
   if (server) for (let i = 0; i < 300 && !(await fetch(base).then(r => r.ok, () => false)); i++) await sleep(200);
   for (const [name, job] of Object.entries(jobs)) if (!arg('--only') || arg('--only') === name) await job().catch(e => check(false, `${name}: ${e.stack}`));

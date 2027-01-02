@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { ClipboardList, ClipboardCheck, Users, Calendar, Music, Megaphone, Clock, MapPin, UserCog, Armchair, FolderOpen, UserPlus, AlertTriangle, ChevronRight, Mail } from 'lucide-react';
 import { SeatingManager } from '../seating/SeatingManager';
 import { EnsembleRosterEditor } from './EnsembleRosterEditor';
+import { EventTypeIcon } from '../schedule/EventTypeIcon';
+import { noteAfterWord } from '../../shared/changeNoteEs';
 import { GroupStaffPanel } from '../components/GroupStaffPanel';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
@@ -16,6 +18,8 @@ import { groupScheduleAlerts, groupUrgentAnnouncements } from '../../shared/grou
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import type { DirNavigate } from '../types-nav';
 import { forSections } from '../../shared/postAudience';
+import { isOver, orgClock } from '../../shared/memberView';
+import { ORG } from '../../org';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra's hub keeps the calendar, the music and the paperwork; the
@@ -40,7 +44,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
   const [addingStudents, setAddingStudents] = useState(false);
 
   const mine = useMemo(
-    () => events
+    () => (__ORG_PERSONNEL__ ? events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now)) : events)
       .filter(e => e.ensembleIds.includes(ensembleId) && e.status !== 'Cancelled' && e.date >= today)
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99')),
     [events, ensembleId, today],
@@ -109,7 +113,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
               ensemble.defaultLocation,
               (ensemble.meetingDays ?? []).map(d => WEEKDAY_LABELS[d]).join(' '),
               formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime),
-            ].filter(Boolean).join(' · ')}
+            ].filter(Boolean).join('\u00a0· ')}
           </div>
         </div>
         {!__ORG_PERSONNEL__ && (
@@ -168,8 +172,11 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                   className="dir-today-alert"
                   onClick={() => onNavigate('announcements', { announcementId: a.id })}
                 >
-                  <span className="dir-alert-scope">{(__ORG_PERSONNEL__ ? forSections(a) : '') || (a.ensembleId == null ? 'Everyone' : ensemble.name)}</span>
-                  {' '}{a.title}{a.body ? ` — ${preview(a.body, 80)}` : ''}
+                  {/* The heading over the rows says whose they are; on a personnel build only sections are left to say. */}
+                  {__ORG_PERSONNEL__
+                    ? forSections(a) && <span className="dir-alert-scope">{forSections(a)}</span>
+                    : <span className="dir-alert-scope">{a.ensembleId == null ? 'Everyone' : ensemble.name}</span>}
+                  {' '}{a.title}{a.body ? (__ORG_PERSONNEL__ ? ` · ${preview(a.body, 80)}` : ` — ${preview(a.body, 80)}`) : ''}
                 </button>
               )}
             />
@@ -182,16 +189,16 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                 <button
                   key={e.id}
                   type="button"
-                  className="dir-today-alert"
+                  className={__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'}
                   onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}
                 >
-                  <span className="dir-alert-scope">
+                  {__ORG_PERSONNEL__ ? null : <span className="dir-alert-scope">
                     {e.ensembleIds.includes(ensembleId) ? ensemble.name : 'Everyone'}
-                  </span>
+                  </span>}
                   {' '}
                   {e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: {e.title || e.type}
-                  {' · '}{fmtDay(e.date)}
-                  {e.changeNote ? ` — ${e.changeNote}` : ''}
+                  {'\u00a0· '}{fmtDay(e.date)}
+                  {__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : e.changeNote ? ` — ${e.changeNote}` : ''}
                 </button>
               )}
             />
@@ -209,7 +216,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                 onClick={() => onNavigate('schedule', { date: nextMeeting.date, eventId: nextMeeting.id })}
               >
                 <span className="dir-today-name">
-                  {fmtDay(nextMeeting.date)}{nextMeeting.date === today ? ' — today' : ''}
+                  {fmtDay(nextMeeting.date)}{nextMeeting.date === today ? (__ORG_PERSONNEL__ ? ' · today' : ' — today') : ''}
                   <ChevronRight size={15} className="dir-today-open-chev" />
                 </span>
               </button>
@@ -240,7 +247,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
         ) : (
           upcomingConcerts.map(c => (
             <button key={c.id} className="dir-ens-row dir-sc-pick" onClick={() => onNavigate('schedule', { date: c.date, eventId: c.id })}>
-              <span className="dir-today-icon">{EVENT_TYPE_ICON[c.type]}</span>
+              <span className="dir-today-icon">{__ORG_PERSONNEL__ ? <EventTypeIcon type={c.type} size={16} /> : EVENT_TYPE_ICON[c.type]}</span>
               <div className="dir-ens-info">
                 <div className="dir-ens-name">{c.title || c.type}</div>
                 <div className="dir-ens-sub">{fmtDay(c.date)}{c.startTime ? ` · ${formatTimeRange(c.startTime, c.endTime)}` : ''}{c.location ? ` · ${c.location}` : ''}</div>

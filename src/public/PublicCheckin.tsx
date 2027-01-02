@@ -34,6 +34,7 @@ import {
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import type { Student } from '../director/types';
 import './checkin.css';
+import { EmailText } from '../shared/EmailText';
 
 /** Wall-clock time at the SCHOOL, not on the viewer's device. At the venue
  *  these agree; on a phone still set to another timezone they do not, and a
@@ -378,7 +379,7 @@ export function PublicCheckin() {
           {guestWho && (
             <p className="pub-checkin-who">
               <GraduationCap size={18} aria-hidden />
-              <span>{guestWho.name} · {guestWho.email}</span>
+              <span>{guestWho.name} · <EmailText>{guestWho.email}</EmailText></span>
               <button
                 type="button"
                 className="pub-linkish"
@@ -508,7 +509,7 @@ function WhoStep({ students, q, setQ, onPick, collegeDoor, onCollege }: {
           <li key={s.id}>
             <button type="button" onClick={() => onPick(s)}>
               <span className="name">{s.name}</span>
-              <span className="meta">{[s.grade, s.instrument].filter(Boolean).join(' · ')}</span>
+              <span className="meta">{[s.grade, s.instrument].filter(Boolean).join('\u00a0· ')}</span>
             </button>
           </li>
         ))}

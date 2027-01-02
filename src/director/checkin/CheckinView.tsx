@@ -24,6 +24,7 @@ import type { DirNavigate } from '../types-nav';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 import './checkin.css';
+import { EmailText } from '../../shared/EmailText';
 
 /** The eventId that means "every concert's scans" rather than one concert. */
 const EVERY = '__every';
@@ -471,11 +472,11 @@ function Row({ row, showConcert, tally, onPhoto, onRemove }: {
       <div className="dir-checkin-who">
         <div className="dir-checkin-name">{row.studentName}</div>
         <div className="dir-field-hint">
-          {[row.grade, row.instrument].filter(Boolean).join(' · ')}
+          {[row.grade, row.instrument].filter(Boolean).join('\u00a0· ')}
           {showConcert ? ` · ${row.eventTitle}` : ''}
           {row.attendance ? ` · ${row.attendance === 'required' ? 'Required' : 'Optional'}` : ''}
         </div>
-        <div className="dir-field-hint dir-checkin-email">{row.email}</div>
+        <div className="dir-field-hint dir-checkin-email"><EmailText>{row.email}</EmailText></div>
         {tally && (
           <div className="dir-field-hint">This semester: {tally.required} required · {tally.optional} optional</div>
         )}

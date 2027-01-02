@@ -65,7 +65,10 @@ export function PageSlider({ word, p, count, say, onGo }: { word: string; p: num
   );
 }
 
-export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, room, ink, onDone, onCancel }: {
+/** A page the player put in (#reader-rearrange) is no page of the part, so nothing can be kept on it. */
+export const BLANK_SPOT = 'This is a blank page you put in. Choose a page with music.';
+
+export default function PlaceMode({ doc, first, count, page, plus = 0, blank, jumps, room, ink, onDone, onCancel }: {
   doc: PDFDocumentProxy;
   /** The part's first page in what is open (a concert book runs its parts on), and how many it has. */
   first: number; count: number;
@@ -73,6 +76,8 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
   page: number;
   /** Added to a page of the part to say it as the reader does: a piece may be two parts, one after the other. */
   plus?: number;
+  /** Is this one a blank page of the player's own? */
+  blank?: (p: number) => boolean;
   jumps: readonly Jump[];
   /** The most jumps this part can hold now. */
   room: number;
@@ -127,6 +132,7 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
     // Done typing: a tap beside the spots only puts the keyboard away. It never begins a jump nobody meant.
     if (document.activeElement === name.current) { box.current?.focus({ preventScroll: true }); if (!t.closest('.place-spot')) return; }
     const [x, y] = point(e, size), hit = t.closest<HTMLElement>('.place-spot')?.dataset.i, i = hit ? Number(hit) : next, was = list[i]?.[side];
+    if (!hit && blank?.(at[side])) { setNote(BLANK_SPOT); return; }
     if (!hit && !list[next] && full) { setNote(`This part holds no more than ${room} jumps. Take one off first.`); return; }
     if (hit && was) { if (i !== cur) choose(i, side); } else { put(side, i, onPage(at[side], x, y, size)); setCur(i); }
     drag.current = { id: e.pointerId, side, i, dx: hit && was ? was.x - x : 0, dy: hit && was ? was.y - y : 0 };
@@ -169,7 +175,7 @@ export default function PlaceMode({ doc, first, count, page, plus = 0, jumps, ro
             </span>
           ); })}
           {/* For the keyboard and a screen reader, which cannot tap a place on the music. */}
-          {!pair?.[s] && !(full && !pair) && <button type="button" className="place-middle" onClick={() => {
+          {!pair?.[s] && !(full && !pair) && !blank?.(at[s]) && <button type="button" className="place-middle" onClick={() => {
             put(s, cur, onPage(at[s], size.width / 2, size.height / 2, size));
             requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-side="${s}"] .place-at[data-on] .place-spot`)?.focus());
           }}>Put the {WORD[s]} spot in the middle</button>}

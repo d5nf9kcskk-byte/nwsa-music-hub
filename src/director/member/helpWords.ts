@@ -30,7 +30,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: 'Your music',
     target: '#m-parts',
-    text: `Under My parts, each concert lists its pieces in concert order. Tap Open all my music at the top to read them all in one book, or tap a piece to see your part for it. Tap the right side of the page to turn it, the left side to go back. A part you have opened stays on this phone, so it opens with no internet. With your music open, tap the note sign at the bottom to add your own recordings of a piece and play them. One the orchestra shares with your part is there too, marked From the orchestra. ${YOUTUBE}Tap the microphone there, then the red button, to record yourself: it counts 3, 2, 1, then you play. What you record stays on this device only, and signing out deletes it, after a warning. To keep one, tap the three dots beside it, then Share.`,
+    text: `Under My parts, each concert lists its pieces in concert order. Tap Open all my music at the top to read them all in one book, or tap a piece to see your part for it. Tap the right side of the page to turn it, the left side to go back. A part you have opened stays on this device, so it opens with no internet. With your music open, tap the note sign at the bottom to add your own recordings of a piece and play them. One the orchestra shares with your part is there too, marked From the orchestra. ${YOUTUBE}Tap the microphone there, then the red button, to record yourself: it counts 3, 2, 1, then you play. What you record stays on this device only, and signing out deletes it, after a warning. To keep one, tap the three dots beside it, then Share.`,
   },
   {
     title: 'Your contract and pay',
@@ -45,12 +45,12 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: 'Bigger words',
     target: '.dir-member-aa',
-    text: 'Tap Aa at the top of the page to make the words bigger. This phone remembers your choice.',
+    text: 'Tap Aa at the top of the page to make the words bigger. This device remembers your choice.',
   },
 ];
 
 /** The last word of the tour: reassurance, and where to find it again. */
-export const TOUR_DONE = 'That is everything. Nothing is sent or signed until you tap a button that says so. To see this again, tap Help in the menu.';
+export const TOUR_DONE = 'That is everything. Nothing is sent or signed until you tap a button that says so. To see this again, tap Help in the menu. If you do not see it there, tap More.';
 
 /** The first-visit greeting, before the tour. */
 export const welcomeLine = (first: string): string =>

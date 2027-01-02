@@ -6,6 +6,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { OrgConfig } from './src/org/types';
+import { FIRST_SIGN_IN_PAGE } from './src/shared/passwordSetupLink';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -260,6 +261,23 @@ function fontPreload(): Plugin {
   };
 }
 
+/**
+ * Personnel builds only: fontsource's one-weight files carry no unicode-range,
+ * so every page fetched six or seven latin-ext files (70 to 84 kB) that no
+ * letter on it needed, and waited for them before the right ones. These are
+ * the letters fontsource's own whole-weight files give latin-ext, so a page
+ * that holds one (Dvořák) still fetches the weight it needs.
+ * hub2Fonts.ts lists them; hub2.selfcheck.ts compares the range with fontsource's own.
+ */
+const LATIN_EXT = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF';
+function fontRanges(): Plugin {
+  return {
+    name: 'personnel-font-ranges',
+    enforce: 'pre',
+    transform: (code, id) => (/@fontsource\/[^/]+\/latin-ext-\d+\.css$/.test(id) ? code.replace(/\}\s*$/, `  unicode-range: ${LATIN_EXT};\n}\n`) : null),
+  };
+}
+
 function swStamp(): Plugin {
   return {
     name: 'nwsa-sw-stamp',
@@ -401,6 +419,8 @@ function orgStatics(): Plugin {
       if (existsSync(indexPath)) {
         mkdirSync(resolve(ROOT, 'dist', 'director'), { recursive: true });
         copyFileSync(indexPath, resolve(ROOT, 'dist', 'director', 'index.html'));
+        // An invitation's own address (#first-sign-in), the same way.
+        if (ORG.features.personnel && !STANDALONE) copyFileSync(indexPath, resolve(ROOT, 'dist', FIRST_SIGN_IN_PAGE));
       }
       // Prune OTHER orgs' assets (logos, org-specific collateral) from dist
       // so they neither ship nor enter the SW precache — runs before
@@ -414,7 +434,7 @@ function orgStatics(): Plugin {
         for (const asset of [...other.assets, ...(other.buildOnlyAssets ?? [])]) {
           if (ORG.assets.includes(asset)) continue; // shared asset
           const p = resolve(ROOT, 'dist', asset);
-          if (existsSync(p)) rmSync(p);
+          if (existsSync(p)) rmSync(p, { recursive: true });
         }
       }
     },
@@ -463,6 +483,11 @@ export default defineConfig(({ mode }) => {
   // Every other build gets no option at all, so its bytes cannot move.
   ...(STANDALONE ? { build: { rolldownOptions: { treeshake: { moduleSideEffects: [{ test: /\/src\/public\/[^?]*\.tsx?$/, sideEffects: false }] } } } } : {}),
   ...(SOUND_TEST ? { build: { rolldownOptions: { input: { index: resolve(ROOT, 'index.html'), soundTest: resolve(ROOT, 'sound-test.html') } } } } : {}),
+  // Every save in an orchestra's Hub says whose it is (#history): each
+  // `firebase/firestore` import there is historyStamp.ts, which is that
+  // package with a signed note added to every write. No key at all for the
+  // school or the standalone reader, so their bundles cannot move.
+  ...(ORG.features.personnel && !STANDALONE ? { resolve: { alias: [{ find: /^firebase\/firestore$/, replacement: resolve(ROOT, 'src/director/historyStamp.ts') }] } } : {}),
   define: {
     // `buildOnlyAssets` is the prune list's alone (see OrgConfig), so it is
     // left out here and adding a file to it changes no bundle.
@@ -506,7 +531,7 @@ export default defineConfig(({ mode }) => {
     react(),
     orgStatics(),
     ...(READER_BUILT ? [pdfjsWasm()] : []),
-    ...(ORG.features.personnel ? [fontPreload(), quietPages()] : []),
+    ...(ORG.features.personnel ? [fontPreload(), fontRanges(), quietPages()] : []),
     VitePWA({
       // Prompt flow: the new SW installs and WAITS; src/pwa.ts shows the
       // refresh toast and only then posts SKIP_WAITING. (The old hand-rolled
@@ -570,6 +595,9 @@ export default defineConfig(({ mode }) => {
           'assets/*-latin-ext-*.woff2',
           // A copy of index.html for the /director address (org-statics).
           'director/index.html',
+          // And one for an invitation (#first-sign-in). Never precached: a
+          // phone with an older copy of the Hub must get it from the network.
+          ...(ORG.features.personnel ? [FIRST_SIGN_IN_PAGE] : []),
         ],
         // Legacy-cache migration runs inside the SW's own activate (see
         // public/sw-cleanup.js) — never from the page, where it would race

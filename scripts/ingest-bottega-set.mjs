@@ -171,11 +171,16 @@ export function plan(m) {
  * page shows. `partsWere` is what member-parts.mjs clear left on the card: a
  * part whose bytes were already posted keeps its date (none, if it had none),
  * so re-posting a set never makes an unchanged part look new. Else, today.
+ * A name given in the Hub (#part-rename) is kept too, until the manifest itself
+ * gives that file another name than it had.
  */
 export function dated(parts, partsWere, now) {
-  let were;
-  try { were = new Map(JSON.parse(partsWere ?? '[]').map(p => [p.sha256, p.changedAt])); } catch { were = new Map(); }
-  return parts.map(p => {
+  let list;
+  try { list = JSON.parse(partsWere ?? '[]'); } catch { list = []; }
+  const were = new Map(list.map(p => [p.sha256, p.changedAt]));
+  return parts.map(was => {
+    const name = list.find(x => x.label && x.path === was.path && x.was === was.label)?.label;
+    const p = name ? { ...was, label: name } : was;
     const at = were.has(p.sha256) ? were.get(p.sha256) : now;
     return typeof at === 'number' ? { ...p, changedAt: at } : p;
   });
@@ -386,6 +391,8 @@ function selfcheck() {
   const days = (were, now = 9) => dated([{ sha256: 'a' }, { sha256: 'b' }, { sha256: 'c' }], were, now).map(x => x.changedAt ?? '-').join();
   assert(days('[{"sha256":"a","changedAt":5},{"sha256":"b"}]') === '5,-,9', 'an unchanged part keeps its date');
   assert(days(undefined) === '9,9,9' && days('rubbish') === '9,9,9', 'a first post dates every part today');
+  const named = (path, label) => dated([{ path, label, sha256: 'n' }], '[{"sha256":"a","path":"p/2.pdf","was":"Trumpet 2","label":"Trumpet 2 & 3"}]', 9)[0].label;
+  assert(named('p/2.pdf', 'Trumpet 2') === 'Trumpet 2 & 3' && named('p/2.pdf', 'Trumpet 2-4') === 'Trumpet 2-4' && named('p/3.pdf', 'Trumpet 2') === 'Trumpet 2', 'a name given in the Hub is kept on a re-post, unless the manifest renamed the file (#part-rename)');
   console.log('ingest-bottega-set self-check OK');
 }
 

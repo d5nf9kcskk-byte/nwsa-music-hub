@@ -60,7 +60,7 @@ export async function recShare(db: Firestore, caller: LibraryCaller, body: Recor
     const posted = (Array.isArray(piece.get('memberParts')) ? piece.get('memberParts') as { label?: unknown }[] : []).map(m => m?.label);
     if ('parts' in share && share.parts.some(p => !posted.includes(p))) return no(409, 'The parts of this piece have changed. Close this and choose again.');
     tx.update(ref, { share });
-    tx.set(shareRef(db, id), { owner: caller.owner, piece: row.piece, at: now });
+    tx.set(shareRef(db, id), { owner: caller.owner, piece: row.piece, share, at: now });
     return { status: 200 as const };
   });
 }

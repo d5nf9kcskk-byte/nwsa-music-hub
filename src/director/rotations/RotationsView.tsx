@@ -10,6 +10,7 @@ import { todayStr, musicEnsembles, WEEKDAY_LABELS, parseDate } from '../utils';
 import { useModalA11y } from '../../shared/useModalA11y';
 import type { Student, Ensemble, RosterOverride } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Rotations — the single reference point for standing weekly rotations
@@ -94,12 +95,12 @@ function weeklySummary(g: RotationGroup, ensembleMap: Record<string, Ensemble>):
   const line = [...daysByPlace.entries()]
     .sort((a, b) => a[1][0] - b[1][0])
     .map(([place, days]) => `${days.map(d => WEEKDAY_LABELS[d]).join('/')}: ${place}`)
-    .join(' · ');
+    .join('\u00a0· ');
   if (line) return line;
   // Degenerate group (e.g. a lone import doc): describe the docs literally.
   return g.docs
     .map(d => `Out of ${ensembleMap[d.ensembleId]?.name ?? d.ensembleId} on ${(d.days ?? []).map(x => WEEKDAY_LABELS[x]).join('/')}`)
-    .join(' · ');
+    .join('\u00a0· ');
 }
 
 function fmtLong(d: string) {
@@ -132,7 +133,7 @@ export function RotationsView() {
     setError('');
     try {
       await deleteOverrides(g.docs.map(d => d.id), `Removed ${g.student.name}'s rotation — restore?`);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not delete — try again.'); }
+    } catch (e) { setError(plainError(e, 'Could not delete. Try again.')); }
   }
 
   async function handleSave(student: Student, w: ReturnType<typeof rotationWrites>, replacing?: RotationGroup) {
@@ -248,7 +249,7 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
       onClose();
     } catch (e) {
       setSaving(false);
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     }
   }
 

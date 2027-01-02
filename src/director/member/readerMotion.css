@@ -12,16 +12,19 @@
    they are away (member.css), so nothing hidden can be pressed or reached; the page under them does not move. The strip and
    the foot travel together, by both their heights; what floats and what is said fades where it is. Never as the reader opens (`data-bars` is not there until they first go).
    A browser that cannot hold `display` for a transition drops the whole line, and the bars go at once. */
-.dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip, .dir-part-reader-hint) {
+.dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip, .dir-part-reader-hint, .dir-part-reader-leaving) {
   transition: translate 200ms ease-out, opacity 200ms ease-out, display 200ms allow-discrete;
 }
 .dir-part-reader[data-bars="off"] > .dir-part-reader-head { translate: 0 -100%; pointer-events: none; }
 .dir-part-reader[data-bars="off"] > :is(.dir-part-reader-foot, .dir-part-reader-scrub) { translate: 0 calc(var(--foot-h, 56px) + 56px); pointer-events: none; }
 .dir-part-reader[data-bars="off"] > :is(.dir-part-reader-float, .dir-part-reader-tip, .dir-part-reader-hint) { opacity: 0; }
+/* As marking opens the strip and the foot go the same way: barsLeave.ts puts them here for it, under the tools. */
+.dir-part-reader-leaving { position: absolute; z-index: 0; left: 0; right: 0; bottom: 0; translate: 0 100%; pointer-events: none; }
 @starting-style {
   .dir-part-reader[data-bars="on"] > .dir-part-reader-head { translate: 0 -100%; }
   .dir-part-reader[data-bars="on"] > :is(.dir-part-reader-foot, .dir-part-reader-scrub) { translate: 0 calc(var(--foot-h, 56px) + 56px); }
   .dir-part-reader[data-bars="on"] > :is(.dir-part-reader-float, .dir-part-reader-tip, .dir-part-reader-hint) { opacity: 0; }
+  .dir-part-reader-leaving { translate: 0 0; }
 }
 /* The page number a turn shows while the bars are away (#reader-pills): six tenths of a second, then it fades. Each turn is a
    new one, so this starts again by itself; it is only opacity, so nothing under it moves. */
@@ -29,17 +32,28 @@
 @starting-style { .dir-part-reader > .dir-part-reader-flash { opacity: 1; } }
 /* A panel grows out of its button in a fifth of a second (#reader-cards), as Newzik's do; where its button is, is its
    transform-origin (member.css). `scale` and not `transform`, which is what places the marking tools' panels. */
-.dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray), .dir-part-reader-changes-at:not([data-tool]) > .dir-part-reader-changes, .dir-part-reader-changes-at::before { transition: scale 200ms ease-out, opacity 200ms ease-out; }
+.dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray), .dir-part-reader-changes-at:not([data-tool]) > .dir-part-reader-changes, .dir-part-reader-changes-at::before, .dir-part-reader-kit::before { transition: scale 200ms ease-out, opacity 200ms ease-out; }
+/* The marking tools' panels go back into it as they shut (shrinkBack.ts), a little faster. */
+.dir-part-reader-kit > [data-open="off"]:not(.dir-layers) { scale: .15; opacity: 0; transition-duration: 180ms; pointer-events: none; }
+@starting-style { .dir-part-reader-kit > [data-open="off"]:not(.dir-layers) { scale: 1; opacity: 1; } }
+/* The cards under the bars and the Setlist go back too: shrinkBack.ts puts their holder back, and what is in it shrinks. */
+.dir-part-reader-changes-at[data-open="off"] > :is(.dir-part-reader-sheet, .dir-part-reader-changes), .dir-part-reader-changes-at[data-open="off"]::before { opacity: 0; transition-duration: 180ms; }
+.dir-part-reader-changes-at[data-open="off"] > :is(.dir-part-reader-sheet, .dir-part-reader-changes) { scale: .15; }
+/* Put back, an open group of the menu stays open and does not unroll again. Marking takes the top bar away, and the card goes with it. */
+.dir-part-reader-changes-at[data-open="off"] .dir-part-reader-sub { transition: none; }
+.dir-part-reader[data-draw] > .dir-part-reader-changes-at[data-open="off"] { display: none; }
 /* What a row of the "…" menu opens unrolls under it. */
 .dir-part-reader-sub { transition: grid-template-rows 300ms ease-out; }
 @starting-style {
   .dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray), .dir-part-reader-changes-at:not([data-tool]) > .dir-part-reader-changes { scale: .15; opacity: 0; }
-  .dir-part-reader-changes-at::before { opacity: 0; }
+  .dir-part-reader-changes-at::before, .dir-part-reader-kit::before { opacity: 0; }
   .dir-part-reader-sub { grid-template-rows: 0fr; }
+  /* Put back to shrink, a card starts whole. */
+  .dir-part-reader-changes-at[data-open="off"] > :is(.dir-part-reader-sheet, .dir-part-reader-changes), .dir-part-reader-changes-at[data-open="off"]::before { scale: 1; opacity: 1; }
 }
 /* The pens make room for the one being moved (#reader-pen-order); the one in the hand follows it, with no lag. */
 @media (prefers-reduced-motion: no-preference) { .dir-part-reader-pens[data-moving] > button:not([data-held]) { transition: transform 150ms ease-out; } }
 /* The copy that melts as the reader shuts (hub2Dissolve.ts) is put back in the page, which would start its bars over. */
 .dir-part-reader.hub2-ghost *, .dir-part-reader.hub2-ghost *::before { transition: none !important; }
 /* Reduced motion: the same resting place, with no travel. The page number still says itself, and goes without a fade. */
-@media (prefers-reduced-motion: reduce) { [data-glide], .dir-part-reader[data-bars] > * { transition: none; } .dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray, .dir-part-reader-sub, .dir-part-reader-changes), .dir-part-reader-changes-at::before { transition: none !important; } .dir-part-reader[data-bars] > .dir-part-reader-flash { transition: opacity 0s 600ms; } }
+@media (prefers-reduced-motion: reduce) { [data-glide], .dir-part-reader[data-bars] > * { transition: none; } .dir-part-reader :is(.dir-part-reader-sheet, .dir-part-reader-tray, .dir-part-reader-sub, .dir-part-reader-changes), .dir-part-reader-changes-at::before, .dir-part-reader-kit::before { transition: none !important; } .dir-part-reader[data-bars] > .dir-part-reader-flash { transition: opacity 0s 600ms; } }

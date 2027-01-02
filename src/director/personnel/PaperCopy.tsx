@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Printer } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { ORG } from '../../org';
-import { formatDate, toDateStr } from '../utils';
+import { formatDate, keepTimes, toDateStr } from '../utils';
 import { callLine } from '../member/playerPage';
 import { displayName } from '../../shared/personName';
 import { printViaPopup } from '../../shared/printPopup';
@@ -32,13 +32,13 @@ export function PaperCopy({ name, section, calls, office }: { name: string; sect
       <div className="dir-signup-print-host" aria-hidden="true">
         <div ref={sheet} className="paper-calls">
           <h1 style={{ fontSize: 28, margin: '0 0 4px' }}>{who}: your calls</h1>
-          <p style={{ fontSize: 18, margin: '0 0 20px' }}>{[ORG.orgFullName, section].filter(Boolean).join(' · ')}</p>
+          <p style={{ fontSize: 18, margin: '0 0 20px' }}>{[ORG.orgFullName, section].filter(Boolean).join('\u00a0· ')}</p>
           {calls.length === 0
             ? <p style={{ fontSize: 20 }}>No calls on the calendar yet.</p>
             : <ol style={{ fontSize: 20, lineHeight: 1.5, paddingLeft: 24, margin: 0 }}>
               {calls.map(e => (
                 <li key={e.id} style={{ marginBottom: 14 }}>
-                  <b>{callLine(e)}</b>
+                  <b>{keepTimes(callLine(e))}</b>
                   {e.venueAddress ? <><br />{e.venueAddress}</> : null}
                   {e.dress ? <><br />Wear: {e.dress}</> : null}
                 </li>

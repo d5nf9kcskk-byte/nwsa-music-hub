@@ -239,6 +239,10 @@ const MEMBER_KEY = 'hub.memberUid';
 const local = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 export function rememberMember(uid: string): void { try { local()?.setItem(MEMBER_KEY, uid); } catch { /* private mode */ } }
 export function forgetMember(): void { try { local()?.removeItem(MEMBER_KEY); } catch { /* private mode */ } }
+/** The saved sign's notes of what was not sent yet (`PRE` in saved.ts): whether there are any, and all of them gone. They go only once the person
+ *  has agreed to lose it and the store is empty. Not in clearParts: that runs with the store still full. */
+export const hasUnsent = (): boolean => { try { return Object.keys(localStorage).some(k => k.startsWith('hub.unsent.')); } catch { return false; } };
+export function forgetUnsent(): void { try { for (const k of Object.keys(localStorage)) if (k.startsWith('hub.unsent.')) localStorage.removeItem(k); } catch { /* private mode */ } }
 export const rememberedMember = (uid: string): boolean => { try { return !!uid && local()?.getItem(MEMBER_KEY) === uid; } catch { return false; } };
 /** Whose library this account's is (#reader-library), so it lists and opens with no signal, before the Hub has said who is signed in. */
 const OWNER_KEY = 'hub.libraryOwner';
@@ -270,7 +274,8 @@ export type OpenEntry = { part: { path: string; label: string }; pieceTitle: str
 export type OpenWhat =
   | { kind: 'part'; path: string; label: string; pieceTitle: string }
   | { kind: 'book' | 'next'; call: { id: string; title?: string; type?: string; /** The book's first page (#concert-front). A note without one is a book without one, so its page numbers still hold. */ front?: ConcertSheet }; entries: OpenEntry[] };
-export interface OpenPlace { uid: string; what: OpenWhat; owner: string; page: number; at: number }
+/** `page`: as posted. `place`: where it was in the player's own order (#reader-rearrange), which may hold it twice. */
+export interface OpenPlace { uid: string; what: OpenWhat; owner: string; page: number; place?: number; at: number }
 const str = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const isWhat = (w: unknown): w is OpenWhat => {
   const o = w as { kind?: unknown; path?: unknown; label?: unknown; pieceTitle?: unknown; call?: { id?: unknown }; entries?: unknown } | null;
@@ -288,7 +293,7 @@ export function openPlace(uid: string, now = Date.now()): OpenPlace | null {
   try {
     const p = JSON.parse(local()?.getItem(OPEN_KEY) ?? 'null') as Partial<OpenPlace> | null;
     return p && uid && p.uid === uid && isWhat(p.what) && typeof p.owner === 'string'
-      && typeof p.page === 'number' && Number.isInteger(p.page) && p.page >= 1
+      && typeof p.page === 'number' && Number.isInteger(p.page) && p.page >= 1 && (p.place === undefined || Number.isInteger(p.place))
       && typeof p.at === 'number' && now >= p.at && now - p.at <= RESUME_MS ? p as OpenPlace : null;
   } catch { return null; }
 }

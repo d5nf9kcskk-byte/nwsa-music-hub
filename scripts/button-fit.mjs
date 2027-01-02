@@ -9,13 +9,16 @@
  *                               [--dark] [--text 130] [--names] [--long] [--json <file>] [--shots <folder> [--every]] [--jobs 6] [--dist <folder>]
  *                               [--again <a --json file>, to look again only where it found a fault]
  *                               [--part 1/4, to share the walk between four runs]
+ *                               [--notes, every error, banner, question and "saved" line drawn at once, with long words in it]
  *   node scripts/button-fit.mjs --self-test    one bad example of each kind, to see that each is caught
  *
  * Without --url it builds the site twice and serves it: with the fixtures, and with a made-up Firebase setup for the
  * sign-in screen. --dist <folder> keeps the two builds there and uses them again (remove it after a change). Without --route it walks every screen: each page, its folds, one button of each kind pressed, and the
  * deep places listed in DEEP. --text 130 draws every word at 130% in boxes of the same size. --names gives the made-up
  * people and concerts long real-world names. --long puts a much longer label into one of each kind of button.
- * A preview (cut-words.mjs) may end in "…".
+ * A preview (cut-words.mjs) may end in "…". An email address may turn only after its @ or a dot (EmailText).
+ * --notes needs a --dist folder of its own. After the walk it opens the shut-in messages one at a time (notes.vite.mjs),
+ * then lists every message that no screen showed, and why.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -30,18 +33,21 @@ const has = name => argv.includes(`--${name}`);
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const WIDTHS = (arg('widths') ?? '320,375,440,768,1024,1280').split(',').map(Number);
 const JOBS = Number(arg('jobs') ?? 6);
-const DARK = has('dark'), LONG = has('long'), NAMES = has('names'), TEXT = Number(arg('text') ?? 100);
+const DARK = has('dark'), LONG = has('long'), NAMES = has('names'), NOTES = has('notes'), TEXT = Number(arg('text') ?? 100);
 const ORG = arg('org') ?? 'aiso', AISO = ORG === 'aiso';
 const SHOTS = arg('shots');
 const [SHARE, SHARES] = (arg('part') ?? '1/1').split('/').map(Number);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// The sign-in screen, and an invitation's own page before and after its link (#first-sign-in).
+const SIGN_IN = AISO ? [['/director'], ['/director', 't:Set up or reset'], ['/first-sign-in.html'], ['/first-sign-in.html#setup=abcdefghijklmnopqrstuvwx&for=amara.okwuosa@example.org']] : [['/director']];
 
 const PREVIEWS = ALLOWED.flatMap(p => p.css ?? []).join(', ');
 const STAFF = ['', '/roll', '/requests', '/schedule', '/whosOut', '/ensembles', '/concerts', '/repertoire', '/documents', '/signups', '/announcements', '/messages', '/directors', '/setup'];
 const PUBLIC = ['/', '/calendar', '/concerts', '/ensembles', '/repertoire', '/announcements', '/documents', '/forms', '/contact', '/no-such-page'];
 const ROUTES = AISO ? [
   ...[...STAFF, '/personnel', '/ensembleHub?ensemble=orchestra', '/schedule?event=fx-new-years-concert', '/schedule?event=fx-dress'].map(p => `/director${p}`),
-  '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director/directors?role=owner', '/director?role=member',
+  '/director?role=owner', '/director?role=personnel', '/director?role=librarian', '/director?role=executive', '/director/directors?role=owner', '/director/history?role=owner', '/director?role=member',
   ...PUBLIC, '/ensemble/orchestra', '/piece/fx-blue-danube', '/event/fx-new-years-concert', '/event/fx-dress', '/event/fx-sectional-cancelled',
   '/program/fx-new-years-concert', '/form/fx-signup-players',
 ] : [
@@ -82,8 +88,11 @@ const DEEP = AISO ? [
   [P, 't:More'],
   [P, 't:More', 't:Take Roll'],
   [P, 't:More', 't:Add a person'],
+  [P, 't:More', 't:Add a person', 't:New instrument'],
+  // The executive director: the same screens, to read.
+  ...[['t:View'], ['t:Export'], ['t:What the words mean'], ['.pm-row-btn'], ['.pm-row-btn', 't:Parts'], ['.pm-row-btn', 't:Pay'], ['.pm-row-btn', 't:History'], [SENT], ['s:Whole roster']].map(s => ['/director?role=executive', ...s]),
   [P, 't:More', 't:Contract templates'],
-  [P, 't:More', 't:Contract templates', 't:Blank'],
+  [P, 't:More', 't:Contract templates', 's:Blank'],
   [P, 't:More', 't:Google Sheet'],
   [P, 't:More', 't:Import a spreadsheet'],
   [P, 't:More', 't:What the words mean'],
@@ -91,6 +100,10 @@ const DEEP = AISO ? [
   [P, '.pm-row-btn', 't:Parts'],
   [P, '.pm-row-btn', 't:Pay'],
   [P, '.pm-row-btn', 't:History'],
+  // Who changed what, the Owner's alone: on a card, a contract and a call.
+  [`${P}?role=owner`, '.pm-row-btn', 't:History', 't:Who changed what'],
+  [`${P}?role=owner`, '.pm-row-btn', 't:Pay', '.dir-pers-contract-open', 't:Who changed what'],
+  ['/director/schedule?event=fx-dress&role=owner', 't:Who changed what'],
   [P, SENT],
   [P, PART],
   [P, PART, 't:Open the contract'],
@@ -99,6 +112,7 @@ const DEEP = AISO ? [
   // The contract form, the player's full form, and a contract not yet sent.
   [P, '.pm-row-btn', 't:Pay', 't:New contract'],
   [P, '.pm-row-btn', 't:More details'],
+  [P, 's:Whole roster', 't:Feldstein, Micah', 't:More details', 't:Delete person'],
   [P, `${ST}[aria-label^="Contract: Not sent"]`],
   [P, `${ST}[aria-label^="Contract: Not sent"]`, 't:Pay', '.dir-pers-contract-open'],
   [P, 'input.tick'],
@@ -115,12 +129,27 @@ const DEEP = AISO ? [
   ['/director/messages', 't:Sent'],
   ['/director/messages', 't:Sent', '.off-row'],
   ['/director/messages', '.off-row'],
+  ['/director/messages', 't:More'],
+  ['/director/messages', 't:More', 't:Chat links'],
+  ['/director/messages', 't:More', 't:Website form'],
   ['/director/requests', 't:Sheet music'],
   ['/director?role=member', 't:Open'],
   ['/director?role=member', 't:More'],
   ['/director/schedule', '.dir-fab'],
-  ['/director/schedule', 't:Import'],
+  ['/director/schedule', 't:More'],
+  ['/director/schedule', 't:More', 't:Import'],
+  ['/director/schedule', 't:More', 't:Quick Add'],
+  ['/director/roll', 't:Other dates'],
+  ['/director/history?role=owner', '?t:Filter'],
+  ['/director/directors?role=owner', 't:Edit renata'],
+  ['/director/directors?role=owner', 't:Edit theodora'],
+  ['/director/directors?role=owner', 't:Remove'],
+  ['/director/directors?role=owner', 't:Add an admin'],
+  // The musicians' page as the office opens it: its two lists, and what it opens.
+  ['/director?role=owner', 't:Player view'],
+  ['/director?role=owner', 't:Player view', 's:Score order'],
   ['/director/concerts', '.dir-open-title'],
+  ['/director/repertoire', 't:Edit', 't:Delete'],
   ['/director/documents', 't:New'],
   ['/director/announcements', 't:New'],
   ['/director/signups', 't:New'],
@@ -169,7 +198,7 @@ function measure(previews, wide) {
   const clippedBox = el => { if (getComputedStyle(el).position === 'fixed') return null; for (let e = el.parentElement; e; e = e.parentElement) { const s = getComputedStyle(e); if (/(hidden|clip|auto|scroll)/.test(s.overflowX)) return { e, s }; if (s.position === 'fixed') return null; } return null; };
   const canvas = document.createElement('canvas').getContext('2d');
   const SKIP = '[inert], .dir-sr, .sr-only, .off-sr, .pub-sr, .visually-hidden, svg, script, style, noscript, option';
-  const named = (el, kind, words, numbers) => out.push({ kind, where: `${el.tagName.toLowerCase()}.${(typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).join('.')}`, words: words.trim().replace(/\s+/g, ' ').slice(0, 60), numbers });
+  const named = (el, kind, words, numbers) => out.push({ kind, where: `${el.tagName.toLowerCase()}.${(typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).join('.')}`, words: words.trim().replace(/\s+/g, ' ').slice(0, 60), numbers, note: el.closest('[data-note]')?.dataset.note });
   // What hides or holds an element, from the inside out: the boxes that cut, up to the first that scrolls that way.
   const holders = new Map();
   const held = el => {
@@ -201,37 +230,54 @@ function measure(previews, wide) {
   // One lies over the other on purpose: from either up to what holds both, there is a layer (a drawer, a bar that sticks).
   const layered = (a, b) => [[a, b], [b, a]].some(([x, y]) => { for (let e = x; e && !e.contains(y); e = e.parentElement) { const s = getComputedStyle(e); if (/fixed|sticky|absolute/.test(s.position) || (s.position === 'relative' && s.zIndex !== 'auto')) return true; } return false; });
   const spans = [], range0 = document.createRange(), seenCut = new Set();
+  // The box a word's line belongs to, and the word before it in that box.
+  const blockOf = el => { let b = el; while (getComputedStyle(b).display === 'inline' && b.parentElement) b = b.parentElement; return b; };
+  let before = null;
   const words0 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = words0.nextNode());) {
     const el = n.parentElement;
     if (!n.data.trim() || el.closest(SKIP) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const size = parseFloat(getComputedStyle(el).fontSize), h = held(el);
     if (size < 2 || h.gone) continue;
-    let cut = 0, off = 0, side = 0, split = '';
+    let cut = 0, half = 0, off = 0, side = 0, split = '', dot = '';
+    const block = blockOf(el);
     for (const m of n.data.matchAll(/[^\s]+/g)) {
       range0.setStart(n, m.index); range0.setEnd(n, m.index + m[0].length);
       const rects = [...range0.getClientRects()].filter(q => q.width > 0.5);
+      // The dot between two facts ends a line (keepTimes), and never starts one.
+      if (m[0][0] === '·' && rects[0] && before?.block === block && rects[0].top > before.bottom - 3) dot = n.data.slice(m.index);
+      if (rects.length) before = { block, bottom: rects.at(-1).bottom };
       for (const q of rects) {
         if (q.right < -500) continue; // parked far off the screen: the print sheets
         const t = q.top + Math.max(0, (q.height - size) / 2), b = t + Math.min(q.height, size);
+        if (b - h.b > 2 && h.b - t > 2) half = Math.max(half, h.b - t);
         cut = Math.max(cut, h.l - q.left - 1.5, q.right - h.r - 1.5, (h.t - t) - size * 0.25, (b - h.b) - size * 0.25);
         if (!h.scrollX) off = Math.max(off, q.right - wide, -q.left);
         else if (h.scrollX.clientHeight > innerHeight * 0.6 && h.scrollX.clientWidth > wide * 0.5) side = Math.max(side, h.scrollX.scrollWidth - h.scrollX.clientWidth);
         const seen = { n, el, l: Math.max(q.left, h.sl), r: Math.min(q.right, h.sr), t: Math.max(t, h.st), b: Math.min(b, h.sb), w: m[0] };
         if (seen.r - seen.l > 1 && seen.b - seen.t > 3) spans.push(seen);
       }
-      // An address or a link has no place to break; an ordinary word does not break at all.
-      if (!/:\/\/|@|www\./.test(m[0])) for (const k of m[0].matchAll(/[^\s/\-–—\u00ad\u200b]+/g)) {
+      // A link has no place to break; an address turns after its @ and its dots; an ordinary word does not break at all.
+      const mail = /\w@/.test(m[0]);
+      if (!/:\/\/|www\./.test(m[0])) for (const k of m[0].matchAll(mail ? /[^\s@.\-]+/g : /[^\s/\-–—\u00ad\u200b]+/g)) {
         if (/[@_]|\.\w+[./]|^\W*$/.test(k[0]) || k[0].length < 3) continue;
+        if (mail) { // one piece of it longer than the whole line has to turn somewhere
+          let box = el; while (box.clientWidth === 0 && box.parentElement) box = box.parentElement;
+          const s = getComputedStyle(el), b = getComputedStyle(box);
+          canvas.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+          if (canvas.measureText(k[0]).width > box.clientWidth - parseFloat(b.paddingLeft) - parseFloat(b.paddingRight) - 2) continue;
+        }
         range0.setStart(n, m.index + k.index); range0.setEnd(n, m.index + k.index + k[0].length);
         const lines = new Set([...range0.getClientRects()].filter(q => q.width > 0.5).map(q => Math.round(q.top / (size * 0.6))));
         if (lines.size > 1) split = k[0];
       }
     }
     if (cut > 0 && !(previews && el.closest(previews))) { const key = el; if (!seenCut.has(key)) { seenCut.add(key); named(el, 'cut', n.data, `${px(cut)} hidden`); } }
+    if (half && previews && el.closest(previews)) named(el, 'half a line', n.data, `${px(half)} of it in sight`);
+    if (dot) named(el, 'dot', dot, 'a line starts with the dot');
     if (off > 1.5) named(el, 'past edge', n.data, `${px(off)} off the screen`);
     if (side > 1 && !h.scrollX.matches('.gb-scroll')) { // the gradebook is a sheet of columns: it scrolls on purpose
-      const end = h.scrollX.getBoundingClientRect().right + 1, wider = [...h.scrollX.querySelectorAll('*')].filter(e => e.checkVisibility() && e.getBoundingClientRect().right + h.scrollX.scrollLeft > end).at(-1);
+      const end = h.scrollX.getBoundingClientRect().right + 1, wider = [...h.scrollX.querySelectorAll('*')].filter(e => !e.closest('svg, [aria-hidden="true"]') && e.checkVisibility() && e.getBoundingClientRect().right + h.scrollX.scrollLeft > end).at(-1);
       named(h.scrollX, 'sideways', n.data, `the page is ${px(side)} wider than the screen${wider ? `, for ${wider.tagName.toLowerCase()}.${wider.getAttribute('class') ?? ''} "${wider.textContent.trim().slice(0, 30)}"` : ''}`);
     }
     if (split) named(el, 'broken', n.data, `"${split}" is split over two lines`);
@@ -280,7 +326,7 @@ function measure(previews, wide) {
     const words = (tag === 'SELECT' ? el.selectedOptions[0]?.textContent : el.textContent).trim().replace(/\s+/g, ' ').slice(0, 60);
     if (!words) continue;
     const where = `${tag.toLowerCase()}.${cls.trim().split(/\s+/).join('.')}`;
-    const add = (kind, numbers) => out.push({ kind, where, words, numbers: `${numbers}; box ${px(r.width)}x${px(r.height)}` });
+    const add = (kind, numbers) => out.push({ kind, where, words, numbers: `${numbers}; box ${px(r.width)}x${px(r.height)}`, note: el.closest('[data-note]')?.dataset.note });
     if (tag === 'SELECT') {
       canvas.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
       const need = canvas.measureText(el.selectedOptions[0]?.textContent ?? '').width;
@@ -293,7 +339,8 @@ function measure(previews, wide) {
     if (clip && /(hidden|clip)/.test(clip.s.overflowX)) { const c = clip.e.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1) add('past edge', `${px(Math.max(r.right - c.right, c.left - r.left))} past its row`); }
     else if (clip && r.width > clip.e.clientWidth + 1) add('past edge', `${px(r.width - clip.e.clientWidth)} wider than the box it scrolls in`);
     else if (!clip && (r.right > wide + 1 || r.left < -1)) add('past edge', `${px(Math.max(r.right - wide, -r.left))} off the screen`);
-    else if (tag === 'BUTTON' && !/absolute|fixed/.test(s.position)) { const c = el.parentElement.getBoundingClientRect(); if (c.width > 0 && r.right > c.right + 1 && !/(auto|scroll)/.test(getComputedStyle(el.parentElement).overflowX)) add('past edge', `${px(r.right - c.right)} wider than its place`); }
+    // A margin below 0 is a text link's touch area, over the edge on purpose.
+    else if (tag === 'BUTTON' && !/absolute|fixed/.test(s.position)) { const c = el.parentElement.getBoundingClientRect(), over = r.right + Math.min(0, parseFloat(s.marginRight) || 0) - c.right; if (c.width > 0 && over > 1 && !/(auto|scroll)/.test(getComputedStyle(el.parentElement).overflowX)) add('past edge', `${px(over)} wider than its place`); }
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let worst = null, cornerWorst = null, pastWorst = 0;
     const range = document.createRange();
@@ -343,6 +390,23 @@ function longer() {
     if (!last) continue;
     seen.add(key); last.data += ' for the whole concert';
   }
+}
+
+/** --notes: every message on the page gets long words. Gives back which ones are on it. */
+function wordy() {
+  const seen = [];
+  for (const el of document.querySelectorAll('[data-note]:not(.dir-save-cue)')) { // "Saved" and "Saving" are all that one ever says
+    if (el.closest('[inert]') || !el.checkVisibility() || el.getBoundingClientRect().width < 4) continue;
+    seen.push(el.dataset.note);
+    if (el.closest('button, a, [class*="pill"], [class*="-tag"], [class*="badge"]')) continue; // a label: these few words are all it ever says
+    if (el.dataset.long) continue;
+    el.dataset.long = '1';
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), words = 'Hernández-Montenegro de la Vega, Isabella Guadalupe: that did not reach the Hub, so nothing was changed. Check the internet, then try again.';
+    let first = null;
+    for (let n; !first && (n = walk.nextNode());) if (n.data.trim().length > 2 && !n.parentElement.closest('button, a, [aria-hidden=true], .dir-sr, .dir-tray, .app-status-strip')) first = n;
+    if (first) first.data += ` ${words}`; else if (!el.children.length) el.append(words);
+  }
+  return seen;
 }
 
 const STEP = `(function step(want) {
@@ -437,7 +501,7 @@ async function tab() {
       let was = -1, same = 0;
       for (let t = 0; t < 40_000 && same < 4; t += 150) {
         await sleep(150);
-        const n = await ev(`document.readyState === 'complete' && document.getElementById('root')?.innerText.length > 20 && !/Loading[^\\n]{0,30}…/.test(document.body.innerText) ? document.body.innerHTML.length : -1`).catch(() => -1);
+        const n = await ev(`document.readyState === 'complete' && document.getElementById('root')?.innerText.length > 20 && !/Loading[^\\n]{0,30}…/.test(${NOTES ? `[...document.querySelectorAll('body *')].filter(e => !e.children.length && !e.closest('[data-note]')).map(e => e.textContent).join('\\n')` : 'document.body.innerText'}) ? document.body.innerHTML.length : -1`).catch(() => -1);
         same = n > 0 && n === was ? same + 1 : 0; was = n;
       }
       await ev('document.fonts.ready.then(() => 1)');
@@ -462,14 +526,21 @@ async function selfTest() {
     ['off the screen', 'past edge', '<p style="white-space:nowrap">A long line that says where to park and when to load in, with no place to turn</p>'],
     ['words on words', 'overlap', '<div style="position:relative;height:30px"><div>Downbeat 7:30 PM</div><div style="margin-top:-14px">Rehearsal Hall</div></div>'],
     ['a name under a button', 'overlap', '<div style="display:flex;width:200px"><div style="flex:1;min-width:0;width:0">Villavicencio</div><button style="flex:none;width:150px;border:1px solid;background:#fff;padding:8px 40px">Edit</button></div>'],
+    ['a shortened post cut through a line', 'half a line', '<div style="max-height:50px;overflow:hidden;line-height:20px;width:120px">One line, and two, and three, and a fourth one</div><button class="clamped-text-toggle">Read more</button>'],
+    ['good: cut between two lines', null, '<div style="max-height:40px;overflow:hidden;line-height:20px;width:120px">One line, and two, and three, and a fourth one</div><button class="clamped-text-toggle">Read more</button>'],
+    ['a line that starts with a dot', 'dot', '<div style="width:58px">Principal<span> · Flute</span></div>'],
+    ['good: a line that ends with one', null, '<div style="width:66px">Principal<span>\u00a0· Flute</span></div>'],
     ['a field shorter than its value', 'cut', '<input style="width:80px" value="amaranthine.okwuosa@example.org">'],
+    ['an address split inside a word', 'broken', '<div style="width:110px;overflow-wrap:anywhere">amaranthine.okwuosa@example.org</div>'],
+    ['good: an address that turns after a dot', null, '<div style="width:110px;overflow-wrap:anywhere">amaranthine.<wbr>okwuosa@<wbr>example.<wbr>org</div>'],
     ['a fold that is shut', null, '<div style="height:0;overflow:hidden"><p>Shut, so nothing here is cut</p></div>'],
+    ['good: a link whose touch area goes past its place', null, '<div style="width:max-content">Google account <button style="background:none;border:0;padding:8px 6px;margin:-8px -6px;font:inherit">Reset</button></div>'],
     ['good: a name that wraps', null, '<div style="width:120px">Villanueva-Castellanos, Rafael</div>'],
     ['good', null, '<button style="padding:10px 16px;border:1px solid;border-radius:999px">Signed by both</button>'],
   ];
   let failed = 0;
   for (const [label, kind, html] of bad) {
-    await t.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(`<meta name="viewport" content="width=device-width"><body style="margin:20px;font:14px sans-serif">${html}`)}` });
+    await t.send('Page.navigate', { url: `data:text/html;charset=utf-8,${encodeURIComponent(`<meta name="viewport" content="width=device-width"><body style="margin:20px;font:14px sans-serif">${html}`)}` });
     await sleep(200);
     const got = [...new Set((await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, 375)`)).map(f => f.kind))];
     const ok = kind ? got.includes(kind) : got.length === 0;
@@ -486,7 +557,7 @@ async function site(env, keep) {
   const dir = keep && existsSync(join(keep, 'index.html')) ? keep : keep ?? mkdtempSync(join(tmpdir(), 'fit-site-'));
   if (!keep) temps.push(dir);
   if (!existsSync(join(dir, 'index.html'))) {
-    const p = spawn('npx', ['vite', 'build', '--outDir', dir, '--emptyOutDir', '--logLevel', 'error'], { env: { ...process.env, ...(AISO ? { VITE_ORG: 'aiso' } : {}), ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
+    const p = spawn('npx', ['vite', 'build', ...(NOTES ? ['--config', 'scripts/notes.vite.mjs'] : []), '--outDir', dir, '--emptyOutDir', '--logLevel', 'error'], { env: { ...process.env, ...(AISO ? { VITE_ORG: 'aiso' } : {}), ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
     if (await new Promise(ok => p.on('exit', ok))) throw new Error('the site did not build');
   }
   const server = createServer((q, r) => {
@@ -515,16 +586,24 @@ async function sweep() {
   const visits = [WIDTHS.filter(w => w < 768), WIDTHS.filter(w => w >= 768 && w < 1024), WIDTHS.filter(w => w >= 1024)].filter(v => v.length);
   // --again: only the places a run before this one found at fault.
   const again = arg('again') && [...new Map(JSON.parse(readFileSync(arg('again'), 'utf8')).map(f => [JSON.stringify(f.at), f.at])).values()];
-  const queue = again ? visits.flatMap(ws => again.map(a => ({ ws, base: a.label ? signIn : base, ...a, press: a.press ?? null }))) : visits.flatMap(ws => [...pages.map(p => ({ ws, base, p })), ...(signIn ? [{ ws, base: signIn, p: ['/director'], label: 'sign in' }] : [])]);
-  const found = new Map(), skipped = new Set();
+  const queue = again ? visits.flatMap(ws => again.map(a => ({ ws, base: a.label ? signIn : base, ...a, press: a.press ?? null }))) : visits.flatMap(ws => [...pages.map(p => ({ ws, base, p })), ...(signIn ? SIGN_IN.map(p => ({ ws, base: signIn, p, label: ['sign in', ...p].join(' > ') })) : [])]);
+  const found = new Map(), skipped = new Set(), shown = new Set(), met = new Map(), crashed = new Map();
   let done = 0, broke = 0, busy = 0;
   const look = async (t, ws, screen, at) => {
+    if (await t.ev(`/This page could not open|Something went wrong/.test(document.body.innerText)`)) throw new Error('the page did not open');
     await t.ev(OPEN_FOLDS);
+    if (NOTES) {
+      for (const n of await t.ev(`(${wordy})()`)) shown.add(n);
+      const said = await t.ev('({ met: Object.keys(window.__noteMet ?? {}), broke: window.__noteBroke ?? {} })');
+      for (const n of said.met) if (!met.has(n)) met.set(n, at);
+      for (const [n, why] of Object.entries(said.broke)) crashed.set(n, why);
+    }
     if (LONG) await t.ev(`(${longer})()`);
     for (const w of ws) {
       await t.size(w);
       await sleep(ws.length > 1 ? 180 : 60);
-      const faults = await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, ${w})`);
+      // With --text the boxes keep their size, a shortened post's too, so a cut through its line says nothing there.
+      const faults = (await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, ${w})`)).filter(f => TEXT === 100 || f.kind !== 'half a line');
       for (const f of faults) {
         const key = `${f.kind}|${f.where}|${f.words}|${w}`;
         if (!found.has(key)) found.set(key, { screen, width: w, ...f, at });
@@ -535,11 +614,13 @@ async function sweep() {
       }
     }
   };
-  const visit = async (t, { ws, base: at, p, label, press }) => {
+  const visit = async (t, { ws, base: at, p, label, press, force }) => {
     const [route, ...rest] = p, each = rest.at(-1) === '*', steps = each ? rest.slice(0, -1) : rest;
     let screen = label ?? [route, ...steps].join(' > ');
     await t.size(ws[0]);
+    const forced = force && await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__noteForce = ${JSON.stringify(force)};` });
     await t.go(at + route);
+    if (forced) await t.send('Page.removeScriptToEvaluateOnNewDocument', forced);
     for (const s of steps) {
       if (each) await t.ev(`document.querySelectorAll('button, summary, [role=tab]').forEach(b => { if (b.checkVisibility()) b.dataset.was = ''; })`);
       const maybe = s.startsWith('?');
@@ -561,34 +642,45 @@ async function sweep() {
       await sleep(400);
       screen = `${screen} > "${words}"`;
     }
-    await look(t, ws, screen, { p, press, label });
+    await look(t, ws, force ? `${force} on ${screen}` : screen, { p, press, label });
   };
-  await Promise.all(Array.from({ length: JOBS }, async () => {
-    const t = await tab();
+  const walk = () => Promise.all(Array.from({ length: JOBS }, async () => {
+    let t = await tab();
     for (;;) {
       const job = queue.shift();
       if (!job) { if (!busy) break; await sleep(200); continue; }
       busy++;
-      try { await visit(t, job); }
-      catch (e) { broke++; console.error(`! ${job.p.join(' > ')} at ${job.ws}: ${e.message.split('\n')[0]}`); }
+      let late;
+      try { await Promise.race([visit(t, job), new Promise((_, no) => { late = setTimeout(() => no(new Error('still busy after 90 seconds')), 90_000); })]); }
+      catch (e) { broke++; console.error(`! ${job.force ? `${job.force} on ` : ''}${job.p.join(' > ')} at ${job.ws}: ${e.message.split('\n')[0]}`); if (/still busy/.test(e.message)) t = await tab(); }
+      clearTimeout(late);
       busy--;
       if (++done % 50 === 0) console.error(`${done} done, ${queue.length} to go, ${found.size} faults`);
     }
   }));
+  await walk();
+  // The messages behind something shut, each opened where the walk came past it.
+  if (NOTES) { queue.push(...visits.flatMap(ws => [...met].filter(([n]) => !shown.has(n)).map(([force, a]) => ({ ws, base: a.label ? signIn : base, ...a, press: a.press ?? null, force })))); await walk(); }
   const list = [...found.values()];
   // One line per button: the widths it fails at, and the first screen it was seen on.
   const lines = new Map();
   for (const f of list) {
-    const key = `${f.kind}|${f.where}|${f.words}`;
+    const key = `${f.kind}|${f.where}|${f.kind === 'sideways' ? '' : f.words}`;
     const line = lines.get(key) ?? { ...f, widths: [] };
     line.widths.push(f.width); lines.set(key, line);
   }
   for (const l of [...lines.values()].sort((a, b) => a.where.localeCompare(b.where))) {
-    console.log(`${l.kind.padEnd(9)} ${l.screen}  [${[...new Set(l.widths)].sort((a, b) => a - b)}]  ${l.where}  "${l.words}"  ${l.numbers}`);
+    console.log(`${l.kind.padEnd(9)} ${l.screen}  [${[...new Set(l.widths)].sort((a, b) => a - b)}]  ${l.where}  "${l.words}"  ${l.numbers}${l.note ? `  (message ${l.note})` : ''}`);
   }
   if (skipped.size) console.error(`Not reached (no such button at some width):\n  ${[...skipped].join('\n  ')}`);
   console.log(`${lines.size} places do not hold their words${DARK ? ' (dark)' : ''}${LONG ? ' (with longer labels)' : ''}${NAMES ? ' (with long names)' : ''}${TEXT === 100 ? '' : ` (text at ${TEXT}%)`}`);
+  if (NOTES) {
+    const every = new Map(['site', 'sign-in'].map(d => join(arg('dist'), d, 'notes.json')).filter(existsSync).flatMap(f => JSON.parse(readFileSync(f, 'utf8'))).map(m => [m.id, m]));
+    const left = [...every.values()].filter(m => !shown.has(m.id));
+    console.log(`Messages shown: ${shown.size} of ${every.size}. Not shown:\n  ${left.map(m => `${m.id}  [${m.when}]  ${crashed.get(m.id) ? `broke: ${crashed.get(m.id)}` : met.has(m.id) ? 'opened, and still not there' : 'its screen was not open'}`).join('\n  ')}`);
+  }
   if (arg('json')) writeFileSync(arg('json'), JSON.stringify(list, null, 1));
+  if (arg('json') && NOTES) writeFileSync(`${arg('json')}.shown`, [...shown].join('\n'));
   if (skipped.size || broke) console.log(`${skipped.size + broke} screens were not checked`);
   return lines.size + skipped.size + broke;
 }

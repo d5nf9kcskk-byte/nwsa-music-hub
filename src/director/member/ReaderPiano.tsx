@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
-import { Check, ChevronLeft, ChevronRight, GripHorizontal, Lock, LockOpen, Minus, Plus, Settings, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { AudioLines, KeyboardMusic, Piano, Wind, Check, ChevronLeft, ChevronRight, GripHorizontal, Lock, LockOpen, Minus, Plus, Settings, X } from 'lucide-react';
 import { A4_MAX, A4_MIN, clampA4, sayPlaying } from './practice';
-import { FAMILIES, INSTRUMENTS, KEY_WIDTHS, OCT_MIN, TOUCH_MAX, hands, instrumentOf, keyAt, keyName, keysOf, octMax, output, readPiano, voice, whitesFor, type InstrumentId, type PianoKept, type Voice } from './piano';
+import { FAMILIES, INSTRUMENTS, KEY_WIDTHS, OCT_MIN, TOUCH_MAX, dropGrand, hands, instrumentOf, keyAt, keyName, keysOf, loadGrand, octMax, output, readPiano, voice, whitesFor, type InstrumentId, type PianoKept, type Voice } from './piano';
+import { ORG } from '../../org';
 import './readerPiano.css';
+import { keptWritten } from './readerSettings';
+import { useKeptAgain } from './useKeptAgain';
 
 /**
  * The reader's piano (#reader-piano): a keyboard over the music, as Newzik
@@ -15,10 +18,12 @@ const KEPT_KEY = 'hub.partReader.piano';
 /** The tuner's own A (its A4_KEY): one tuning, not two. */
 const A4_KEY = 'hub.partReader.a4';
 const kept = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
-const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } keptWritten(); };
 
 /** More than this at once (a locked pile of notes) and the oldest goes. */
 const VOICES = 32;
+
+const FAMILY_ICON: Record<string, typeof Piano> = { Piano, Organ: KeyboardMusic, Strings: AudioLines, Reed: Wind };
 
 /** The sound behind the keys: one audio context, made at the first note. */
 function engine(onDeaf: () => void) {
@@ -64,16 +69,20 @@ function engine(onDeaf: () => void) {
   };
 }
 
-type Card = { kind: 'list' | 'set'; below: boolean; max: number };
+/** `off`: shut. It stays in the page, so that the style sheet can shrink it back into its button. */
+type Card = { kind: 'list' | 'set'; below: boolean; max: number; off?: boolean };
 
 export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const [set, setSet] = useState<PianoKept>(() => readPiano(kept(KEPT_KEY)));
   const [a4, setA4] = useState(() => clampA4(kept(A4_KEY)));
+  useKeptAgain(() => setA4(clampA4(kept(A4_KEY))));
   const [lit, setLit] = useState<number[]>([]);
   const [locked, setLocked] = useState(false);
   const [card, setCard] = useState<Card | null>(null);
   const [family, setFamily] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  /** Which way the list last moved, for the slide; null as the card opens. */
+  const [slid, setSlid] = useState<'next' | 'back' | null>(null);
   const [deaf, setDeaf] = useState(false);
   const [width, setWidth] = useState(() => window.innerWidth);
   const [eng] = useState(() => engine(() => setDeaf(true)));
@@ -88,6 +97,10 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const oct = Math.min(set.oct, octMax(whites));
   const keys = keysOf(oct, whites);
   const instrument = instrumentOf(set.sound);
+  const up = card && !card.off ? card.kind : undefined;
+  const away = () => setCard(c => c && { ...c, off: true });
+  // A shut card is still in the page, where it was left. To its top once shown: with no box it ignores scrollTop.
+  useLayoutEffect(() => { if (up && cardBox.current) cardBox.current.scrollTop = 0; }, [up]);
 
   useEffect(() => { Object.assign(eng.now, { sound: set.sound, touch: set.touch, a4 }); }, [eng, set.sound, set.touch, a4]);
   useEffect(() => {
@@ -97,7 +110,8 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
     const size = new ResizeObserver(([e]) => { if (e.contentRect.width) setWidth(e.contentRect.width); });
     if (board.current) size.observe(board.current);
     eng.wake();
-    return () => { document.removeEventListener('visibilitychange', hide); size.disconnect(); eng.close(); };
+    if (ORG.features.recordedPiano) void loadGrand(import.meta.env.BASE_URL);
+    return () => { document.removeEventListener('visibilitychange', hide); size.disconnect(); eng.close(); dropGrand(); };
   }, [eng]);
 
   const change = (p: Partial<PianoKept>) => { const v = readPiano({ ...set, ...p }); setSet(v); keep(KEPT_KEY, v); };
@@ -155,7 +169,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
     if (!d || d.id !== e.pointerId) return;
     if (!d.moved && Math.abs(e.clientY - d.from) < 6) return;
     d.moved = true;
-    setCard(null);
+    away();
     setSet(v => ({ ...v, y: Math.round(Math.max(0, Math.min(room().top, d.bottom + d.from - e.clientY))) }));
   };
   const drop = (e: PointerEvent) => {
@@ -176,10 +190,13 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
 
   /* ── The two cards ── */
   const open = (kind: Card['kind']) => {
-    if (card?.kind === kind) { setCard(null); return; }
+    // The card in hand goes with its focus: to the reader first, or the next Escape shuts the part.
+    if (cardBox.current?.contains(document.activeElement)) root.current?.closest<HTMLElement>('.dir-part-reader')?.focus({ preventScroll: true });
+    if (up === kind) { away(); return; }
     // Above the keyboard, or over its keys when it is up the page and there is more room that way.
-    const r = room(), above = r.me.top - r.page.top - 16, under = r.page.bottom - r.me.top - 60;
+    const r = room(), head = root.current!.querySelector<HTMLElement>('.dir-reader-piano-head')!.offsetHeight, above = r.me.top - r.page.top - 16, under = r.page.bottom - r.me.top - head - 12;
     setFamily(null);
+    setSlid(null);
     setQuery('');
     if (kind === 'set') setA4(clampA4(kept(A4_KEY) ?? a4));
     setCard(above >= 300 || above >= under ? { kind, below: false, max: above } : { kind, below: true, max: under });
@@ -187,7 +204,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   /** A card shuts: a keyboard goes back to the button that opened it, a finger's focus to the reader (a pedal's keys). */
   const shut = (byKeyboard: boolean) => {
     const to = byKeyboard ? root.current?.querySelector<HTMLElement>('[aria-expanded="true"]') : root.current?.closest<HTMLElement>('.dir-part-reader');
-    setCard(null);
+    away();
     to?.focus({ preventScroll: true });
   };
   const pick = (id: InstrumentId, e: MouseEvent) => { eng.silence(); setLit([]); change({ sound: id }); shut(e.detail === 0); };
@@ -212,7 +229,7 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
       // A touch here never takes the keyboard focus from the reader (pedals), but the search box must get it.
       onPointerDown={e => { e.stopPropagation(); if (!(e.target as Element).closest('input')) e.preventDefault(); }}
       onPointerUp={eng.wake} onClick={eng.wake} onContextMenu={e => e.preventDefault()}
-      onKeyDown={e => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (card) shut(true); else onClose(); }}>
+      onKeyDown={e => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (up) shut(true); else onClose(); }}>
       <div className="dir-reader-piano-head" onPointerDown={grab} onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}>
         <button type="button" onClick={() => { if (oct > OCT_MIN) change({ oct: oct - 1 }); }} aria-disabled={oct <= OCT_MIN} aria-label="Octave down"><ChevronLeft size={22} aria-hidden /></button>
         <output aria-live="polite" aria-label={`Octave ${oct}`}>{oct}</output>
@@ -221,31 +238,32 @@ export default function ReaderPiano({ onClose }: { onClose: () => void }) {
           {locked ? <Lock size={18} aria-hidden /> : <LockOpen size={18} aria-hidden />}
         </button>
         <span className="dir-reader-piano-middle">
-          <button type="button" className="dir-reader-piano-name" onClick={() => open('list')} aria-expanded={card?.kind === 'list'} aria-label={`Sound: ${instrument.name}. Choose another`}>{instrument.name}</button>
+          <button type="button" className="dir-reader-piano-name" onClick={() => open('list')} aria-expanded={up === 'list'} aria-label={`Sound: ${instrument.name}. Choose another`}>{instrument.name}</button>
         </span>
         <button type="button" data-grip onClick={e => { if (e.timeStamp - touchedAt.current > 100) flip(); }} aria-label="Move the keyboard up or down" title="Drag to move"><GripHorizontal size={22} aria-hidden /></button>
-        <button type="button" onClick={() => open('set')} aria-expanded={card?.kind === 'set'} aria-label="Piano settings" title="Piano settings"><Settings size={20} aria-hidden /></button>
+        <button type="button" onClick={() => open('set')} aria-expanded={up === 'set'} aria-label="Piano settings" title="Piano settings"><Settings size={20} aria-hidden /></button>
         <button type="button" onClick={onClose} aria-label="Close the piano" title="Close"><X size={22} aria-hidden /></button>
       </div>
 
       {card && (
-        <div ref={cardBox} tabIndex={-1} className="dir-reader-piano-card" data-kind={card.kind} data-below={card.below || undefined} style={{ maxHeight: card.max }} role="group" aria-label={card.kind === 'set' ? 'Piano settings' : family ? 'Instruments' : 'Categories'}>
+        <div key={card.kind} ref={cardBox} tabIndex={-1} className="dir-reader-piano-card" data-kind={card.kind} data-below={card.below || undefined} data-off={card.off || undefined} inert={card.off} style={{ maxHeight: card.max }} role="group" aria-label={card.kind === 'set' ? 'Piano settings' : family ? 'Instruments' : 'Categories'}>
           {card.kind === 'set' ? <>
             {step('Key size', '', () => change({ keyW: KEY_WIDTHS[sizeAt - 1] }), () => change({ keyW: KEY_WIDTHS[sizeAt + 1] }), sizeAt <= 0, sizeAt >= KEY_WIDTHS.length - 1)}
             {step('Tuning', `${a4} Hz`, () => tune(a4 - 1), () => tune(a4 + 1), a4 <= A4_MIN, a4 >= A4_MAX)}
             {step('Touch', String(set.touch), () => change({ touch: set.touch - 1 }), () => change({ touch: set.touch + 1 }), set.touch <= 1, set.touch >= TOUCH_MAX)}
           </> : <>
             <div className="dir-reader-piano-title">
-              {family && !found && <button type="button" onClick={e => { hold(e); setFamily(null); }} aria-label="Back to Categories"><ChevronLeft size={20} aria-hidden /></button>}
+              {family && !found && <button type="button" onClick={e => { hold(e); setFamily(null); setSlid('back'); }} aria-label="Back to Categories"><ChevronLeft size={20} aria-hidden /></button>}
               <h3>{family || found ? 'Instruments' : 'Categories'}</h3>
             </div>
-            {!family && <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" aria-label="Search instruments" />}
-            <ul>
+            {!family && <input type="search" value={query} onChange={e => { setQuery(e.target.value); setSlid(null); }} placeholder="Search" aria-label="Search instruments" />}
+            <ul key={found ? 'found' : family ?? 'all'} data-in={found ? undefined : slid ?? undefined}>
               {!family && !found
-                ? FAMILIES.map(f => <li key={f}><button type="button" onClick={e => { hold(e); setFamily(f); }}>{f}<ChevronRight size={18} aria-hidden /></button></li>)
+                ? FAMILIES.map(f => { const Icon = FAMILY_ICON[f]; return <li key={f}><button type="button" onClick={e => { hold(e); setFamily(f); setSlid('next'); }}><span><Icon size={20} aria-hidden />{f}</span><ChevronRight size={18} aria-hidden /></button></li>; })
                 : rows.map(x => <li key={x.id}><button type="button" aria-pressed={x.id === set.sound} onClick={e => pick(x.id, e)}>{x.name}{x.id === set.sound && <Check size={18} aria-hidden />}</button></li>)}
             </ul>
             {found && !rows.length && <p role="status">No instrument by that name.</p>}
+            {ORG.features.recordedPiano && rows.some(x => x.id === 'grand') && <p className="dir-reader-piano-credit">Grand Piano: Salamander, recorded by Alexander Holm, CC BY 3.0.</p>}
           </>}
         </div>
       )}

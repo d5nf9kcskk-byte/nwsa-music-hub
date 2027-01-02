@@ -1,6 +1,8 @@
 ---
 paths:
   - "src/director/member/BookmarksPanel.tsx"
+  - "src/director/member/SwipeDelete.tsx"
+  - "src/director/member/swipeDelete.css"
   - "src/director/member/bookmarks.ts"
   - "src/director/member/bookmarks.css"
   - "src/director/member/bookmarks.selfcheck.ts"
@@ -36,6 +38,13 @@ is saved, `PartReader.tsx` holds the marks and writes them.
 - **The name boxes are `LineBox`** (#no-cut-words).
 - **The pane behind is `inert` and see-through, never `visibility: hidden`**: a button only just made visible refuses the
   focus for a frame, the focus falls to the page, and Escape then shuts the whole part.
+- **A row swiped shows Delete, and Delete has Undo** (#reader-swipe, `SwipeDelete.tsx`, the layers' card too): a native
+  sideways scroll with a snap, no pointer code. Its button is out of the tab order (`tabIndex -1`): the keyboard's way is
+  Edit. Delete never asks a box first, so every delete it does must be one Undo can put back whole (page, name, colour), the last
+  one first, for as long as the panel is open. Never onto a page that has a bookmark again. The line is `sticky` at the foot
+  of what shows (so `.rd-bm` clips with `clip`, never `hidden`). A box to type in keeps its own Cmd/Ctrl+Z:
+  the reader's key handler leaves it alone.
+  So the panel stays when the last bookmark goes, on a front or TACET page too.
 - **A tap on a bookmark** goes there, shuts the panel, hides the bars (unless Settings keeps them) and gives the reader
   the keys, so a pedal turns the page.
 - **The card's picture** is the page strip's: the part's own thumbnail, or `drawPicture` (`pagePicture.ts`), one drawing

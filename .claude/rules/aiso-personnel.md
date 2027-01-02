@@ -164,7 +164,7 @@ link itself is steps 3 and 4 below; step 5 is not built.
   paid, Paid, or No total) and Said yes or Has not said yes. Only a word with
   something to do about it (`rowNeeds()`) is bold and in color. Contract opens
   the card on History, pay on Pay, yes on Info; each is its own named button.
-  What the words mean is in More. This concert's contract is `contractFor`, sorted by `byAgreement`
+  What the words mean is in More; for someone who only looks, whose More would hold that line alone, it is the button itself. This concert's contract is `contractFor`, sorted by `byAgreement`
   (`personnelOrder.ts`): most agreed first, then newest, so a newer Draft
   never hides a signed contract (`officeCalls` sorts the same way). Never
   bring back an unlabelled icon on a row. Pinned in
@@ -430,7 +430,7 @@ link itself is steps 3 and 4 below; step 5 is not built.
   chairs and part changes): it says "Could not confirm the save. Check it
   before trying again.", since the transaction may still land. Pinned in
   `concertRoster.selfcheck.ts` and `partAssignment.selfcheck.ts`.
-- **Delete Person is refused while any contract names the person**, asked of
+- **Delete person is refused while any contract names the person**, asked of
   the server at delete time (`limit(1)`), and refused when it cannot be asked.
   Then `personnel` and `personnelContacts` go in one batch
   (`usePersonnel.deletePersonnel`), and only then the sign-in (Retry in the

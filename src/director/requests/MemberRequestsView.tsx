@@ -14,6 +14,7 @@ import { orgClock } from '../../shared/memberView';
 import { ORG } from '../../org';
 import type { DirNavigate } from '../types-nav';
 import { lastFirst } from '../../shared/personName';
+import { formatDate, formatTime, keepTimes } from '../utils';
 import { partRequestConcert } from '../personnel/concertRoster';
 import '../messages/messages.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
@@ -34,7 +35,7 @@ import { GrowTextarea } from '../../shared/GrowTextarea';
  * request carries; those show only as the player's own words.
  */
 export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNavigate }) {
-  const { requests, decide, remove } = useMemberRequests();
+  const { requests, loading, decide, remove } = useMemberRequests();
   const { events } = useEvents();
   const { personnel } = usePersonnel();
   const { pieces } = useRepertoire();
@@ -43,12 +44,13 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
   const about = (r: MemberRequest) => {
     if (r.kind === 'part') return pieces.find(p => p.id === r.pieceId)?.title ?? r.label;
     if (r.kind === 'appIssue') return r.label;
-    if (r.kind === 'other') return r.note.length > 60 ? `${r.note.slice(0, 60)}…` : r.note;
+    if (r.kind === 'other') return r.note;
     const e = eventOf(r);
     return e ? serviceLabel(e) : r.label;
   };
-  /** The label the player sent, when it is not what the ids say (an older label without the time still matches). */
-  const ownWords = (r: MemberRequest) => { const a = about(r); return r.label === a || a.startsWith(`${r.label} · `) ? '' : r.label; };
+  /** The label the player sent, when it is not what the ids say (an older label without the time still matches).
+   *  "Something else" has no label of the player's own: theirs is the note. */
+  const ownWords = (r: MemberRequest) => { const a = about(r); return r.kind === 'other' || r.label === a || a.startsWith(`${r.label} · `) ? '' : r.label; };
   const who = (r: MemberRequest) => personnel.find(p => p.id === r.personnelId)?.name ?? r.personnelName;
   const isToday = (r: MemberRequest) => eventOf(r)?.date === today;
   const navigate = useNavigate();
@@ -96,13 +98,15 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
         <button className="dir-msg-head" onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open}>
           {r.kind === 'timeOff' || r.kind === 'sick' ? <CalendarX size={17} /> : r.kind === 'appIssue' ? <Bug size={17} /> : r.kind === 'other' ? <MessageSquare size={17} /> : <FileMusic size={17} />}
           <span className="dir-msg-from">{lastFirst(who(r))}</span>
-          <span className="dir-msg-topic">{isBlocking(r) ? 'Stopping them · ' : ''}{r.status === 'pending' && isToday(r) ? 'Today · ' : ''}{KIND_WORD[r.kind] ?? 'Request'} · {about(r)}</span>
+          <span className="dir-msg-topic">{isBlocking(r) ? 'Stopping them\u00a0· ' : ''}{r.status === 'pending' && isToday(r) ? 'Today\u00a0· ' : ''}{KIND_WORD[r.kind] ?? 'Request'}{r.kind === 'other' ? '' : `\u00a0· ${about(r)}`}</span>
           {r.status !== 'pending' && (
             <span className="dir-msg-replied" style={r.status === 'approved' ? undefined : { background: '#fee2e2', color: '#991b1b' }}>
               {isAnswered(r) ? 'Answered' : r.status === 'approved' ? 'Approved' : 'Declined'}
             </span>
           )}
           <span className="dir-msg-when">{fmtWhen(r.submittedAt)}</span>
+          {/* What a "Something else" says, on a line of its own, in ordinary letters: it was in the small capitals of the kind. */}
+          {!open && r.kind === 'other' && <span style={{ flexBasis: '100%', fontSize: 14, fontWeight: 400 }}>{r.note}</span>}
         </button>
         {open && (
           <div className="dir-msg-body">
@@ -110,14 +114,14 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
             {r.more && <p className="dir-msg-text" style={{ flexBasis: '100%' }}>Anything else: {r.more}</p>}
             {r.kind === 'appIssue' && (r.blocking || r.happenedAt || r.often) && (
               <p className="dir-msg-meta" style={{ flexBasis: '100%' }}>
-                {[r.blocking === 'yes' ? 'It is stopping them from doing something' : r.blocking === 'no' ? 'It is not stopping them' : '',
-                  r.happenedAt ? `Happened ${r.happenedAt.replace('T', ' at ')}` : '',
-                  r.often === 'once' ? 'Happened once' : r.often === 'always' ? 'Happens every time' : ''].filter(Boolean).join(' · ')}
+                {keepTimes([r.blocking === 'yes' ? 'It is stopping them from doing something' : r.blocking === 'no' ? 'It is not stopping them' : '',
+                  r.happenedAt ? `Happened ${formatDate(r.happenedAt.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })} at ${formatTime(r.happenedAt.slice(11, 16))}` : '',
+                  r.often === 'once' ? 'Happened once' : r.often === 'always' ? 'Happens every time' : ''].filter(Boolean).join('\u00a0· '))}
               </p>
             )}
             {r.kind === 'appIssue' && (
               <p className="dir-msg-meta" style={{ flexBasis: '100%' }}>
-                App version {r.appVersion || 'unknown'} · {r.homeScreen ? 'Home Screen app' : 'In the browser'} · Screen {r.screen || 'unknown'}
+                App version {r.appVersion || 'unknown'}&nbsp;· {r.homeScreen ? 'Home Screen app' : 'In the browser'}&nbsp;· Screen {r.screen || 'unknown'}
                 <br />{r.agent || 'Browser unknown'}
               </p>
             )}
@@ -209,7 +213,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
         <button className={tab(show === 'waiting')} onClick={() => setShow('waiting')}>Waiting{waiting.length ? ` (${waiting.length})` : ''}</button>
         <button className={tab(show === 'answered')} onClick={() => setShow('answered')}>Answered</button>
       </div>
-      {shown.length === 0 && (
+      {loading ? <p className="dir-loading" role="status">Loading…</p> : shown.length === 0 && (
         <div className="dir-messages-empty">
           {show === 'answered' ? 'Nothing answered yet.' : 'Nothing waiting. Players ask from their Hub page: a sick notice, sheet music, an issue with the app, or something else.'}
         </div>

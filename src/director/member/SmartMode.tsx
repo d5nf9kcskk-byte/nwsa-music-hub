@@ -8,7 +8,7 @@ import { Check, Gauge, HelpCircle, Minus, Plus, Timer, Trash2, X } from 'lucide-
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
-import { PageSlider, Picture, type InkOf, type Size } from './PlaceMode';
+import { BLANK_SPOT, PageSlider, Picture, type InkOf, type Size } from './PlaceMode';
 import { MAX_LABEL, SPOT_BPM, SPOT_W, label, onPage, spotSays, type Smart } from './spots';
 
 const KINDS = [{ k: 'metro', word: 'Start the metronome', Icon: Timer }, { k: 'tempo', word: 'Change the tempo only', Icon: Gauge }] as const;
@@ -33,10 +33,10 @@ function Tempo({ bpm, onSet }: { bpm: number; onSet: (n: number) => void }) {
   );
 }
 
-export default function SmartMode({ doc, first, count, page, plus = 0, buttons, room, bpm, ink, onDone, onCancel }: {
+export default function SmartMode({ doc, first, count, page, plus = 0, blank, buttons, room, bpm, ink, onDone, onCancel }: {
   doc: PDFDocumentProxy;
   /** As the Jump screen's: the part's first page in what is open, how many it has, the one to open on, and what to add to say it. */
-  first: number; count: number; page: number; plus?: number;
+  first: number; count: number; page: number; plus?: number; blank?: (p: number) => boolean;
   buttons: readonly Smart[];
   /** The most this part can hold now. */
   room: number;
@@ -64,6 +64,7 @@ export default function SmartMode({ doc, first, count, page, plus = 0, buttons, 
 
   const change = (i: number, v: Partial<Smart>) => setList(l => l.map((s, k) => (k === i ? { ...s, ...v } : s)));
   const add = (x: number, y: number, size: Size) => {
+    if (blank?.(at)) { setNote(BLANK_SPOT); return -1; }
     if (list.length >= room) { setNote(`This part holds no more than ${room} buttons. Take one off first.`); return -1; }
     setNote(''); setTall(size.height);
     setList(l => [...l, { k: 'metro', ...onPage(at, x, y, size), bpm: held(bpm), n: '' }]);
@@ -146,7 +147,7 @@ export default function SmartMode({ doc, first, count, page, plus = 0, buttons, 
                 </span>
               ); })}
               {/* For the keyboard and a screen reader, which cannot tap a place on the music. */}
-              {!open && <button type="button" className="place-middle" onClick={() => add(size.width / 2, size.height / 2, size)}>Put a button in the middle</button>}
+              {!open && !blank?.(at) && <button type="button" className="place-middle" onClick={() => add(size.width / 2, size.height / 2, size)}>Put a button in the middle</button>}
             </>}
           </Picture>
           <PageSlider word="Music" p={at} count={count} say={say} onGo={p => { setCur(null); setNote(''); setAt(p); }} />

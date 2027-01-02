@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
-import { ref as storageRef, uploadBytes } from 'firebase/storage';
+import { ref as storageRef } from 'firebase/storage';
+import { putFile } from '../../shared/putFile';
 import { db } from '../firebase';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from './fixtures';
@@ -121,17 +122,18 @@ function useFx(): MemberRequest[] {
 
 const newestFirst = (a: MemberRequest, b: MemberRequest) => b.submittedAt - a.submittedAt;
 
-/** Staff: every request. Subscribes only for Owner/Director (the pay-tier gate). */
+/** Staff: every request. Subscribes only for Owner/Director (the pay-tier gate).
+ *  `live` is null until the first answer, and `loading` is that wait: an empty list is not "nothing waiting" yet. */
 export function useMemberRequests() {
   const gate = usePersonnelGate();
   const fx = useFx();
-  const [live, setLive] = useState<MemberRequest[]>([]);
+  const [live, setLive] = useState<MemberRequest[] | null>(null);
   useEffect(() => {
     if (!db || gate !== 'open') return;
     return onSnapshot(collection(db, 'memberRequests'),
       s => setLive(s.docs.map(d => ({ id: d.id, ...d.data() } as MemberRequest))), () => setLive([]));
   }, [gate]);
-  const requests = useMemo(() => [...(fixtures ? (gate === 'open' ? fx : []) : live)].sort(newestFirst), [fx, live, gate]);
+  const requests = useMemo(() => [...(fixtures ? (gate === 'open' ? fx : []) : live ?? [])].sort(newestFirst), [fx, live, gate]);
 
   /** Answer one: the answer, the Excused mark for approved time off, and the
    *  message to the player, in ONE batch. A request someone else answered
@@ -183,7 +185,7 @@ export function useMemberRequests() {
     if (db) { const dbRef = db; await trackWrite('Request delete', () => deleteDoc(doc(dbRef, 'memberRequests', r.id))); }
   }
 
-  return { requests, decide, remove };
+  return { requests, loading: !!db && gate !== 'blocked' && !live, decide, remove };
 }
 
 /** A player: their own requests only (the query names them, as the rule needs). */
@@ -219,7 +221,7 @@ export function useMyRequests(personnelId: string, personnelName: string) {
     const ref = doc(collection(db, 'memberRequests'));
     const result = await sendOutcome(setDoc(ref, row), 'Request', onLate);
     if (!shot || result !== 'sent' || !storage) return { result, shotSent: false };
-    const shotSent = await uploadBytes(storageRef(storage, shotPath(ref.id)), shot, { contentType: shot.type }).then(() => true, () => false);
+    const shotSent = await putFile(storageRef(storage, shotPath(ref.id)), shot, { contentType: shot.type }).then(() => true, () => false);
     return { result, shotSent };
   }
 

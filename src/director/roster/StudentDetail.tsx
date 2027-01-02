@@ -17,6 +17,7 @@ import { Linkify } from '../components/Linkify';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
+import { EmailText } from '../../shared/EmailText';
 
 interface Props {
   student: Student;
@@ -88,7 +89,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
             <div className="dir-drawer-title">{student.name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
               {[student.instrument, student.section, student.grade, student.status !== 'Active' ? student.status : null]
-                .filter(Boolean).join(' · ')}
+                .filter(Boolean).join('\u00a0· ')}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
@@ -156,7 +157,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
                   {contact?.email && (
                     <a href={`mailto:${contact.email}`} className="dir-detail-contact-row">
                       <Mail size={13} />
-                      <span>{contact.email}</span>
+                      <span><EmailText>{contact.email}</EmailText></span>
                       <ExternalLink size={11} className="dir-detail-ext" />
                     </a>
                   )}
@@ -176,7 +177,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
                       {g.email && (
                         <a href={`mailto:${g.email}`} className="dir-detail-contact-row">
                           <Mail size={13} />
-                          <span>{g.email}</span>
+                          <span><EmailText>{g.email}</EmailText></span>
                           <ExternalLink size={11} className="dir-detail-ext" />
                         </a>
                       )}

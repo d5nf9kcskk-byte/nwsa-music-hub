@@ -15,7 +15,7 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { changeNoteBesideStatus, changeNoteFor, reconcileChangeNoteEs } from '../../shared/changeNoteEs.ts';
+import { changeNoteBesideStatus, changeNoteFor, noteAfterWord, reconcileChangeNoteEs } from '../../shared/changeNoteEs.ts';
 import { revertPlan } from './changePlan.ts';
 import type { CalendarEvent } from '../types.ts';
 import { capDetails, eventDescription, googleDetails, GOOGLE_DETAILS_MAX } from '../../public/components/calendarText.ts';
@@ -40,6 +40,7 @@ assert(changeNoteFor({}, 'en') === undefined, 'no note stays undefined');
 assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled', changeNoteEs: 'Cancelado' }, 'es') === undefined, 'a cancelled row does not repeat "Cancelled", in either language');
 assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: ' canceled. ' }, 'en') === undefined, 'nor a spelling of it');
 assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled: the hall flooded' }, 'en') === 'Cancelled: the hall flooded', 'a reason still prints');
+assert(noteAfterWord('Cancelled') === '' && noteAfterWord() === '' && noteAfterWord('Cancelled: the hall flooded') === ' · The hall flooded' && noteAfterWord('Changed hall') === ' · Changed hall', 'after "Cancelled:" a note does not say the word again');
 assert(changeNoteBesideStatus({ status: 'Scheduled', changeNote: 'Cancelled' }, 'en') === 'Cancelled', 'a live event keeps its note, whatever it says');
 assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled', changeNoteEs: 'Cancelado' }, 'en') === undefined && changeNoteFor({ changeNote: 'Cancelled' }, 'en') === 'Cancelled', 'the stored note is untouched');
 

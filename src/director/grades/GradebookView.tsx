@@ -1,5 +1,5 @@
 import { Pick } from '../../shared/Pick';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CircleMinus, Columns3, Copy, ListChecks } from 'lucide-react';
 import { ORG } from '../../org';
 import {
@@ -79,6 +79,21 @@ export function GradebookView() {
   const [tabId, setTabId] = useState(readTab);
   const [adding, setAdding] = useState<'grade' | 'penalty' | null>(null);
   const [copied, setCopied] = useState('');
+  // Is the table wider than its frame, and is there more past its right edge (#gb-sideways)?
+  const scroller = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<'' | 'more' | 'end'>('');
+  const lookSide = () => {
+    const e = scroller.current;
+    if (e) setSide(e.scrollWidth - e.clientWidth < 2 ? '' : e.scrollLeft < e.scrollWidth - e.clientWidth - 2 ? 'more' : 'end');
+  };
+  useEffect(() => {
+    const e = scroller.current;
+    if (!e) return;
+    const watch = new ResizeObserver(lookSide); // calls once at the start too
+    watch.observe(e);
+    watch.observe(e.firstElementChild!);
+    return () => watch.disconnect();
+  }, []);
 
   const period: GradingPeriod | undefined = periods.find(p => p.id === periodId) ?? periods[0];
   const cutoff = cutoffEdit ?? (period ? defaultCutoff(period, kind, today) : today);
@@ -369,7 +384,9 @@ export function GradebookView() {
 
       {loading && <p className="gb-loading" role="status">Loading the Hub&rsquo;s grades. The buttons wait until everything has arrived.</p>}
 
-      <div className="gb-scroll">
+      {side && <p className="gb-hint gb-sideways">The table is wider than the screen. Swipe or scroll it sideways.</p>}
+      <div className="gb-frame" data-sideways={side === 'more' || undefined}>
+      <div className="gb-scroll" ref={scroller} onScroll={lookSide}>
         <table className="gb-grid">
           <thead>
             <tr>
@@ -418,7 +435,7 @@ export function GradebookView() {
                   <div className="gb-colname">{c.label}</div>
                   <div className="gb-colmeta">
                     {c.weight} of {plan.reduce((s, x) => s + x.weight, 0)} points
-                    {model.judgement.has(c.id) ? ' · you fill this in' : ' · average of its columns'}
+                    {model.judgement.has(c.id) ? '\u00a0· you fill this in' : '\u00a0· average of its columns'}
                   </div>
                 </th>
               ))}
@@ -519,6 +536,7 @@ export function GradebookView() {
             })}
           </tbody>
         </table>
+      </div>
       </div>
 
       {rows.length === 0 && <div className="dir-empty"><p>Nobody is on {tabLabel(spec)} for {span.label}.</p></div>}

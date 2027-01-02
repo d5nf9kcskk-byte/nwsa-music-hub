@@ -102,7 +102,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `Cache-Control: private, no-store`. The reader's `viewOnly` hides the File
   group (Save, Print, Share), makes Cmd/Ctrl+P do nothing and blocks the
   right-click menu, and member.css prints a blank page and blocks the iPhone
-  long-press save. "Score + <part>" opens `StudyView.tsx`: the score and the
+  long-press save. The piece's own recordings are in its foot all the same
+  (`sounds`, `aiso-reader-sound.md`). "Score + <part>" opens `StudyView.tsx`: the score and the
   player's own part in two panes (columns when wider than tall, rows when
   taller), each with its own page turn and zoom, view only the same way. A
   screenshot cannot be stopped, and the bytes reach the browser, so this keeps
@@ -136,7 +137,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   for the concert and have all of the pieces listed on that page"). `concertSheet()` in
   `member/playerPage.ts` says what is on it and `member/frontPage.ts` draws it: always ONE Letter
   page, whatever fails (no logo, a script Helvetica lacks), because every page after it is counted
-  from it. It lists the whole program, the book only the player's own pieces; the parts at the
+  from it. It lists the whole program, and the book has the player's parts plus a TACET page for each
+  piece the sheet calls TACET (Grant, 2027-01-02: the book takes the sheet's own answer, so a piece whose
+  parts are not posted yet gets no page); the parts at the
   right are the book's own answer (`mineOf`). A piece has ONE number, its
   place in My parts, on the sheet, there and in the Setlist (`numbered()`); a TACET placeholder,
   which My parts leaves out, has none. An intermission ("~Intermission~" too, even with a filler
@@ -144,7 +147,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   no part on, and only here and on a TACET page. In the book it is `{ pages: 1 }` with no path and
   no piece, so it takes no marks and starts no piece. The reopening note carries the sheet
   (`front`): a note from before it has none, and that book is built without one so its page still
-  holds. An office score book has no sheet: it opens one score at a time. Pinned in
+  holds. An office score book has no sheet: it opens one score at a time, and a `tacet` piece with no
+  score posted keeps its place with a TACET page. A TACET page posted AS that piece's score changes nothing for
+  players: no row, no score to study, still TACET on the conductor's sheet. Pinned in
   `playerPage.selfcheck.ts` and `markings.selfcheck.ts`.
   **The reader's Setlist** (#reader-setlist; Grant, 2026-12-19: "a setlist view that will
   show the entire setlist in the order of the program"). A top-bar button (icon and word)
@@ -171,11 +176,23 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   under "Other music". A piece's address
   (`pieceRowId`) is on its first row only, and `showRow` opens it. Kept
   copies no coming call lists fold at the foot ("Older parts kept on this
-  phone"). Never bring back a second list of the same pieces ("One piece at a
+  device"). Never bring back a second list of the same pieces ("One piece at a
   time", a Program card, "Your part is up" chips). No `OnePieceFold`, no
   `BookPreview`. Parts open ONLY from My parts (and a part request's row):
   the Next rehearsal names its music as words and opens nothing. Pinned in
   `playerPage.selfcheck.ts`.
+  **"Save all my parts as one PDF"** (#save-all, Jan 2027) is under the book button, where a concert
+  has two parts or more and the device can save a file. It is the same book with `saveAll` on it: the
+  reader opens, asks the Hub for the marks on every part (`marksAsked` in `markStore.ts`: the player's,
+  what others sent, a writer's draft, because this device's own copy answers first and lacks what was
+  added elsewhere since), waits until they are in and have stopped coming, and hands over its own
+  marked copy. A part never given a setting, and shared layers this person may not have, hold nothing
+  up. After eight seconds, or with no signal, it says some marks may be missing and the copy goes only
+  on a tap. One file, not one a part: a share
+  sheet takes few files at once, and a computer would ask for each. A phone nearly always wants a
+  fresh tap for its sheet by then, so the note says the copy is ready with "Save or share" on it (any
+  Save or Print whose tap ran out says the same). The flag is never in the note that reopens a book.
+  Never a second way to draw the marks. Pinned in `playerPage.selfcheck.ts`.
   **Under any Announcements, the top of the page is the Next rehearsal** (#next-rehearsal; Grant,
   2026-12-19: "The next call card button or area is way too confusing. It
   confuses it with the parts area. Just get rid of it altogether." And: "We
@@ -194,7 +211,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   fails the section if any of them comes back. There is no Next call card,
   no concert-night stage card and no stage check any more; Coming up lists
   every coming call, starting with the Next rehearsal's own and concerts
-  included (five, then Full calendar), so a concert before the rehearsal is
+  included (five, then "Show N more"), so a concert before the rehearsal is
   never lost and the rehearsal is never missing from the list. The words "Next call" reach
   no player.
   **Links to the player page** (#player-links; Grant, 2026-12-20). An
@@ -214,6 +231,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `SearchOverlay.tsx` / `PubAnnouncements.tsx` is an `__ORG_PERSONNEL__`
   ternary or gated spread, so the school's dist is byte-identical. Pinned in
   `playerPage.selfcheck.ts`.
+  **Back shows the page as it was left** (Jan 2027): this visit's last answer, and the section on
+  screen with its height there, are kept in memory only (`last`, `leftAt` in `MemberApp.tsx`), while
+  a fresh answer is asked for. A section, never a distance: what stood above it can be gone. Never on
+  the device, or the privacy page has to say so. What comes late holds its place with the one
+  placeholder, `dir-member-skel`. Pinned in `playerPage.selfcheck.ts`.
   **Two dates on a part** (#part-dates; Grant, 2026-12-30: "shows the players the last time the
   part was updated and also the last time they downloaded or viewed their part ... without making
   it too complicated"). In My parts, `partDates()` in `member/playerPage.ts` is the one answer:

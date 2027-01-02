@@ -83,7 +83,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   the rest of the piece, one at a time, until `VIEW_CACHE_PX` (40 million
   pixels; 10 million on a phone, #reader-phone-memory: a whole-concert score book crashed iPhone Safari) is kept, letting go of the farthest page. Marks' page references
   are looked up at paint (`KeptRegion.pn`), so marks and white-out stay with
-  the page. pdf.js lets go of every page once drawn (`p.cleanup()`) except the one or two in view (`heldPages`, #reader-speed), and the page strip and snippets never clean up a held page (`letGoUnlessHeld` in `heldPages.ts`), so a redraw at a new size or zoom does not decode a scan again; a new area size stretches the page at once and is drawn sharp once it has held `SETTLE_MS` (150 ms); music draws pass `intent: 'display'` and `annotationMode: 0`. Record: `docs/fair-copy/reader-speed.md`. **Page pictures** (#reader-page-images): each posted part copy's pages as pictures at `members/part-pages/<sha256>/<size>.bin` (`src/shared/pageBundle.ts`), made by `ingest-bottega-set.mjs` and the *AISO part page pictures* workflow (`scripts/aiso-part-pages.mjs`, the backfill and the catch-up after `replacePart`), served only by `memberPart` `{ path, pages }` (`servePages`, the part's own guard), kept in `hub-member-parts` version 3 store `pages` (gone with `clearParts`), only for a part the device keeps, and painted by `paintPage` only when as sharp as the draw and the page's shape, mapped onto the page's points; otherwise pdf.js. Grey PNGs; past the 9 MB cap, four greys, then black and white, never `pdftoppm -mono` (it dithers: a dot screen over whole scores, Dec 2026). A 1-bit bundle is that old kind (`isDithered`): the phone asks again, and the workflow remakes any object without `render` metadata. Pinned in `pageBundle.selfcheck.ts`, `partStore.selfcheck.ts`, `playerPage.selfcheck.ts` and `passwordSetup.selfcheck.ts`.
+  the page. pdf.js lets go of every page once drawn (`p.cleanup()`) except the one or two in view (`heldPages`, #reader-speed), and the page strip and snippets never clean up a held page (`letGoUnlessHeld` in `heldPages.ts`), so a redraw at a new size or zoom does not decode a scan again; a new area size stretches the page at once and is drawn sharp once it has held `SETTLE_MS` (150 ms); music draws pass `intent: 'display'` and `annotationMode: 0`. Record: `docs/fair-copy/reader-speed.md`. **Page pictures** (#reader-page-images): each posted part copy's pages as pictures at `members/part-pages/<sha256>/<size>.bin` (`src/shared/pageBundle.ts`), made by `ingest-bottega-set.mjs` and the *AISO part page pictures* workflow (`scripts/aiso-part-pages.mjs`, the backfill and the catch-up after `replacePart`), served only by `memberPart` `{ path, pages }` (`servePages`, the part's own guard), kept in `hub-member-parts` version 3 store `pages` (gone with `clearParts`), only for a part the device keeps, and painted by `paintPage` only when as sharp as the draw and the page's shape, mapped onto the page's points; otherwise pdf.js. A page waits `PICTURE_WAIT_MS` (3 s) for its picture, then pdf.js draws it from the part (`inTime`, #reader-slow-net: on a slow connection scores already on the device stayed blank); a phone waits it out. Grey PNGs; past the 9 MB cap, four greys, then black and white, never `pdftoppm -mono` (it dithers: a dot screen over whole scores, Dec 2026). A 1-bit bundle is that old kind (`isDithered`): the phone asks again, and the workflow remakes any object without `render` metadata. Pinned in `pageBundle.selfcheck.ts`, `partStore.selfcheck.ts`, `playerPage.selfcheck.ts` and `passwordSetup.selfcheck.ts`.
   The turn shows a page curl over the page already painted (#reader-curl,
   `aiso-reader-turning.md`); none in concert mode or for reduced motion. Measured in Chrome on a 16-page score:
   about 550 ms from tap to paint before, about 10 ms after. Pinned in
@@ -97,7 +97,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   marked: drawn lazily, one at a time, cached per document; a finger slides, a large picture of the page
   under it shows, and lifting goes there. Pinned in `playerPage.selfcheck.ts`.
   **Zoom, sideways, and the store** (#315, Dec 2026). The reader zooms
-  (pinch, double-tap the middle, Out / In under View; up to 3x, `MAX_ZOOM`)
+  (pinch, double-tap the middle, Out / In under View; up to 4.5x, `MAX_ZOOM`)
   and draws the page again at the zoomed size, cleaning each page up once
   drawn. While zoomed, side taps and swipes do not turn; keys read down the
   page, then turn. A phone sideways (reader wider than tall and under 500px
@@ -144,8 +144,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   turns only on a CLEAN TAP, decided on the lift (`handTurns`, `TAP_MS`,
   `MOVED_PX`, `PALM_MS`, `SWIPE_MS`: a web page gets no palm rejection; the
   values are for the iPad test). Finger writing is the framed mode
-  (`fingerMode`: a framed page and a large Done; Done, a pedal press, a
-  page arrow or closing ends it). Pinned in `markings.selfcheck.ts`. THE
+  (`fingerMode`: a framed page and a large Done; Done or
+  closing ends it, a turn does not, #reader-turn-marking). Pinned in `markings.selfcheck.ts`. THE
   TOOLS FLOAT, always (#reader-toolbar, #reader-throw, #reader-taps):
   `.claude/rules/aiso-reader-touch.md`. STAMPS
   (#reader-stamps, #reader-stamp-tray: 155 in `STAMPS`, `member/stamps.ts`,
@@ -183,8 +183,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   recipient's own. The after-concert cleanup deletes a player's folder before
   their marks. Proved in `scripts/mark-images.emulator-check.mjs`. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
-  0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, and RUNS
-  NOTHING at import, because the shared `RepertoireManager.tsx` imports it
+  0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, hands on
+  `partPages.ts`, the helpers the player's page takes from there so that it
+  shows without waiting for this file (#reader-first-page), and RUNS NOTHING at import, because the shared `RepertoireManager.tsx` imports it
   and a top-level statement lands in the school's dist). Firestore:
   `markings/{ownerId}/parts/{partKey}/pages/{page}` = `{ sha256, strokes: {
   [id]: {tool, color, w, pts, t, a?, x?} } }` (`color`: `k`, `r`, `b` or
@@ -220,7 +221,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   and `docs/reader-layers.md`): breath mark and fingering stamps, typed
   text (`tx`, one point and `s`), and white-out (`wo`), which is drawn as
   paper white on ITS OWN canvas under every other mark, shared layers
-  included: do not draw it on the ink canvas (that one is multiplied). Per
+  included: do not draw it on the ink canvas (that one is multiplied). On
+  screen it is the page's own colour (`paperNow`: cream with Sepia on), white
+  in every copy and print; never tint its canvas, pictures lie on it too. Per
   player per part, on the settings doc's `prefs`: trim margins, fit width,
   more contrast, zoom, bookmarks (`bm`, by the part file's own page),
   `bare`, and `two` (score view, #reader-score-view: on a wide area this page
@@ -229,7 +232,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `markings.ts`; no half turn while two show). **Save and Print hand over a marked copy** (#reader-marked-pdf,
   `member/markedPdf.ts`, pdf-lib loaded only then): `drawMarks` draws both
   the screen and the copy, so do not give the copy its own drawing code; a
-  part with no marks, or `bare`, goes as posted. Personnel, Parts shows the
+  part with no marks, or `bare`, goes as posted. A phone refuses a file made
+  long after the tap, so the copy is kept for the next one; a copy that lacks
+  a picture or the marks is kept for that one tap and the note says what it
+  lacks. Saved while it opens, or where it will not open, it goes as posted, and
+  the note says so; saved before every part's marks have come, the note says some may be missing. Personnel, Parts shows the
   OWNER who has their part (#reader-fetch-table) from `partFetches`, which
   the rules open to the Owner alone because the privacy page says so:
   change the two together or not at all. Not built: a
@@ -280,7 +287,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `getUserMedia`, no recognition, no new dependency. The office's library is
   a header button
   (`LibraryButton`, a ternary on an existing child), not a tab: a tab would
-  change the school's bundle. The office's library also lists every posted
+  change the school's bundle. Back closes it, and a part open inside it closes first. The office's library also lists every posted
   part by piece (#library-shelf, `shelf` on `Library`, passed only by
   `LibrarySheet`): a list of Repertoire's parts, never copies, opened with
   the office's own marks keyed by the part's path. Do not pass `shelf` from
@@ -288,7 +295,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   pins: `src/shared/library.selfcheck.ts`. The shelf is in CONCERT order
   unless the person picks A to Z (Grant, 2026-12-31; remembered on the
   device): each coming concert's program, else the latest one's, numbered as
-  a player's page numbers it, then "Other music" A to Z
+  a player's page numbers it (a `tacet` piece with a file keeps its place and has no
+  number), then "Other music" A to Z
   (`member/shelfOrder.ts`, `concertPieces`: no second program-order rule).
   `shelf` itself stays A to Z (`hubParts` and the reader read it). The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
@@ -317,7 +325,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   Piano stands above Piece details (#reader-piano).
   After them, the Hub's own rows: Score beside the part, Principal, Assign,
   Changes sent. Not built, on purpose: Extract pages, MIDI, Share by link,
-  MusicXML, Note Identifier, Smart Annotations, Rearrange (no such feature), shock detection, face gestures,
+  MusicXML, Note Identifier, Smart Annotations, shock detection, face gestures,
   synchronization, and Hide the iOS status bar (a web app cannot: the status
   bar is the Home Screen icon's `apple-mobile-web-app-status-bar-style`).
   Settings live in `member/readerSettings.ts` and follow the account (#reader-setup; one localStorage
@@ -387,9 +395,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   copy is offered wherever a writer opens a part, alone or in a book
   (Repertoire, the office "My library" via `LibrarySheet` `layerFor`, a
   player's "My library", the concert's part book, setlists, score books). A score book opens ONE score at a time (#reader-phone-memory; Grant, 2026-12-20: a whole concert in one book closed iPhone Safari); the reader's Setlist and foot arrows open the concert's others (`setlist` on the `Book`). Never build every score into one book again.
-  With Mark on, a row at the top of the page holds both choices side by side,
-  "Only me" and "Everyone with this part", and a standing line in the
-  layer's colour; never go back to one button that flips. The seat is the
+  The marking bar names the layer the pen is on, and its card is where it is
+  chosen (#reader-layer-name, `aiso-reader-layers.md`); never a button that
+  flips, and no row at the top of the page. The seat is the
   seat of the part ON THE PAGE (`ReaderMarks.layerFor(path)`; `layer` is the
   one-seat form Repertoire still passes, and `RepertoireManager.tsx` is in
   the school bundle, so leave it): turning to a part with no such seat puts

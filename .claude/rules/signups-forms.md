@@ -200,6 +200,25 @@ those marks onto the original file. Everything else — audience, deadline,
   fetch) silently hangs: the SDK retries a CORS refusal as a network blip for
   two minutes. That was "Open signed form" stuck on "Opening…". CORS grants no
   access; storage.rules still does.
+- **The signing box is a modal `<dialog>`** (Jan 2027). The card it sits in is
+  glass, and `backdrop-filter` makes `position: fixed` mean "fixed to the
+  card": from the day the look went live the box opened halfway down a tall
+  card, often off the screen, and a family could not sign. Never put it back
+  to a fixed `<div>`.
+- **Measure a tap or a pen stroke against the element's painted width**
+  (`rect.width`), never a CSS width: Larger text zooms `.pub-app`, and the two
+  differ there.
+- **A long answer shrinks to 5 points, then turns onto a second line**
+  (`fitText`, one function for the screen and the stamp). Every field needs a
+  `maxWidth`, name, ID and grade included, or it prints over the next label.
+  For the NEXT trip's file put `allergies` at x 386, width 182 (as in
+  `fixtures.ts`): at 339 its second line touches the printed note above. The
+  three past trips keep 339, because the spreadsheet finds an answer by where
+  it was stamped.
+- **The response is sent in a transaction** (`submitSignupResponse`), never a
+  plain `addDoc`: with no signal an addDoc waits without an answer, so the
+  page sat on "Sending" for good. A try whose answer is lost on the way back
+  can still leave a second record; `latestPerStudent()` keeps the newest.
 
 ## Field trip arrivals (Dec 2026, #trip-arrivals)
 

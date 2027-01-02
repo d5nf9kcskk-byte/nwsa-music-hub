@@ -1,13 +1,13 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
 import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet, CalendarDays } from 'lucide-react';
 import type { CalendarEvent, Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, isFlatFee, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, paidOnOk, payableCents, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
-import { todayStr, formatDate } from '../utils';
+import { todayStr, formatDate, keepTimes } from '../utils';
 import { contractQuestion, longDate, resolveContractTokens, signedAtText, termText } from './contractTerms';
 import { contractCalls, contractReachNote, contractPill } from './concertRoster';
 import { callLine } from '../member/playerPage';
@@ -43,6 +43,8 @@ import './personnel.css';
 
 interface Props {
   contract: Contract;
+  /** False for someone who only looks (#executive-view): the contract, its money and its print, with nothing that writes. */
+  edits?: boolean;
   templates: ContractTemplate[];
   onEdit: () => void;
   onMarkSent: () => void;
@@ -58,11 +60,13 @@ interface Props {
   onDeletePayment: (id: string) => Promise<void>;
   /** The calendar, once it has loaded: the calls this contract covers (#contract-calls). */
   events?: CalendarEvent[];
+  /** Who changed what (#history), handed in so this sheet draws with no Firebase. */
+  history?: ReactNode;
   onClose: () => void;
 }
 
 /** "Mark paid": one row of the ledger. Defaults to the balance still owed. */
-export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onDeletePayment }: Pick<Props, 'contract' | 'payments' | 'defaultMethod' | 'onMarkPaid' | 'onDeletePayment'>) {
+export function PaymentsSection({ contract: c, payments, defaultMethod, edits = true, onMarkPaid, onDeletePayment }: Pick<Props, 'contract' | 'edits' | 'payments' | 'defaultMethod' | 'onMarkPaid' | 'onDeletePayment'>) {
   const total = contractTotalCents(c);
   const paid = paidCents(payments);
   const balance = total != null ? total - paid : null;
@@ -86,7 +90,7 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
   }
   return (
     <div className="dir-detail-section">
-      <div className="dir-detail-section-title"><Wallet size={13} /> Payments <span className="dir-detail-private">Admins and Personnel only</span></div>
+      <div className="dir-detail-section-title"><Wallet size={13} /> Payments <span className="dir-detail-private">the office only</span></div>
       <p className="dir-field-hint">
         {total != null ? `Paid ${formatCents(paid)} of ${formatCents(total)}${balance != null && balance > 0 ? ` · ${formatCents(balance)} still owed` : balance != null && balance < 0 ? ' · overpaid' : ' · settled'}` : `Paid ${formatCents(paid)}`}
       </p>
@@ -94,7 +98,7 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
         <Fragment key={p.id}>
           <div className="dir-pay-row">
             <span>{formatCents(p.amountCents)} · {PAY_METHOD_LABEL[p.method]} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}{p.reference ? ` · ${p.reference}` : ''}</span>
-            {removing !== p.id && <button className="dir-tool-btn" aria-label="Delete this payment" onClick={() => setRemoving(p.id)}><Trash2 size={13} /></button>}
+            {edits && removing !== p.id && <button className="dir-tool-btn" aria-label="Delete this payment" onClick={() => setRemoving(p.id)}><Trash2 size={13} /></button>}
           </div>
           {removing === p.id && (
             <div className="dir-signup-qedit-row">
@@ -105,8 +109,8 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
           )}
         </Fragment>
       ))}
-      {noPaymentNote(c) && <p className="dir-field-hint">{noPaymentNote(c)}</p>}
-      {takesPayment(c) && (
+      {noPaymentNote(c) && <p className="dir-field-hint">{noPaymentNote(c, edits)}</p>}
+      {edits && takesPayment(c) && (
         <div className="dir-pay-form">
           <div className="dir-signup-qedit-row">
             <input className="dir-input" inputMode="decimal" aria-label="Amount paid" value={amount} onChange={e => setAmount(e.target.value)}
@@ -294,9 +298,9 @@ export function ContractPrintSheet({ contract: c, calls = [], callsNote = '' }: 
 }
 
 export function ContractSheet({
-  contract: c, templates,
+  contract: c, templates, edits = true,
   onEdit, onMarkSent, onSign, onCountersign, onVoid, onDeleteDraft, onSaveNotes,
-  payments, defaultMethod, onMarkPaid, onDeletePayment, events, onClose,
+  payments, defaultMethod, onMarkPaid, onDeletePayment, events, history, onClose,
 }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const printRef = useRef<HTMLDivElement>(null);
@@ -306,7 +310,7 @@ export function ContractSheet({
   const [asking, setAsking] = useState<'sent' | 'countersign' | 'void' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const editable = c.status === 'Draft' || c.status === 'Sent';
+  const editable = edits && (c.status === 'Draft' || c.status === 'Sent');
   const template = c.templateId ? templates.find(t => t.id === c.templateId) : undefined;
   const terms = c.termsText ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
   const name = displayName(c.personnelName);
@@ -339,7 +343,7 @@ export function ContractSheet({
           <div style={{ flex: 1, minWidth: 'min-content' }}>
             <div className="dir-drawer-title">{name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
-              {[c.position, c.section, c.season].filter(Boolean).join(' · ')}
+              {[c.position, c.section, c.season].filter(Boolean).join('\u00a0· ')}
             </div>
             {/* Under the name, so a long name keeps the whole line and the × keeps its corner. */}
             <span className={`dir-contract-pill ${c.status}`} style={{ display: 'inline-block', marginTop: 6 }}>{contractPill(c.status)}</span>
@@ -353,19 +357,19 @@ export function ContractSheet({
             {editable && (
               <button className="dir-tool-btn" onClick={onEdit}><Pencil size={14} /> Edit</button>
             )}
-            {c.status === 'Draft' && (
+            {edits && c.status === 'Draft' && (
               <button className="dir-tool-btn" disabled={!c.termsText?.trim()} onClick={() => setAsking('sent')}><Send size={14} /> Mark as sent</button>
             )}
-            {c.status === 'Signed' && (
+            {edits && c.status === 'Signed' && (
               <button className="dir-tool-btn" onClick={() => setAsking('countersign')}>
                 <ClipboardSignature size={14} /> Countersign
               </button>
             )}
             <button className="dir-tool-btn" onClick={printContract}><Printer size={14} /> Print or save as PDF</button>
-            {c.status !== 'Void' && (
+            {edits && c.status !== 'Void' && (
               <button className="dir-tool-btn" onClick={() => setAsking('void')}><Ban size={14} /> Void</button>
             )}
-            {c.status === 'Draft' && (
+            {edits && c.status === 'Draft' && (
               <button className="dir-tool-btn" onClick={() => setAsking('delete')}><Trash2 size={14} /> Delete draft</button>
             )}
           </div>
@@ -376,18 +380,18 @@ export function ContractSheet({
               <button className="dir-tool-btn" disabled={busy} onClick={() => setAsking(null)}>Cancel</button>
             </div>
           )}
-          {c.status === 'Draft' && !c.termsText?.trim() && (
+          {edits && c.status === 'Draft' && !c.termsText?.trim() && (
             <p className="dir-field-hint">Mark as sent needs the agreement text, so the player can read what they agree to. Choose Edit, then pick a template.</p>
           )}
           {c.status === 'Void' && (
-            <p className="dir-field-hint">A void contract cannot be reopened. It stays in the season’s records. Only the office note can change.</p>
+            <p className="dir-field-hint">A void contract cannot be reopened. It stays in the season’s records.{edits ? ' Only the office note can change.' : ''}</p>
           )}
 
           {/* ── The calls it covers (#contract-calls), and a word when it covers none ── */}
           {events && (
             <div className="dir-detail-section">
               <div className="dir-detail-section-title"><CalendarDays size={13} /> Calls</div>
-              {contractCalls(c, events).map(e => <div key={e.id} className="dir-contract-call">{callLine(e)}</div>)}
+              {contractCalls(c, events).map(e => <div key={e.id} className="dir-contract-call">{keepTimes(callLine(e))}</div>)}
               {contractReachNote(c, events) && <p className="dir-field-hint">{contractReachNote(c, events)}</p>}
             </div>
           )}
@@ -399,7 +403,7 @@ export function ContractSheet({
           </div>
 
           {/* ── Payments: the ledger and Mark paid ── */}
-          <PaymentsSection contract={c} payments={payments} defaultMethod={defaultMethod} onMarkPaid={onMarkPaid} onDeletePayment={onDeletePayment} />
+          <PaymentsSection contract={c} payments={payments} defaultMethod={defaultMethod} edits={edits} onMarkPaid={onMarkPaid} onDeletePayment={onDeletePayment} />
 
           {/* ── Agreement text ── */}
           <div className="dir-detail-section">
@@ -417,7 +421,7 @@ export function ContractSheet({
               <p className="dir-field-hint">
                 Made from the template “{template?.name ?? 'a deleted template'}”
                 {c.templateVersion != null ? ` v${c.templateVersion}` : ''}. The text above belongs to this
-                contract{editable ? '' : c.status === 'Void' ? ' and cannot change now that it is void' : ' and cannot change now that it is signed'}.
+                contract{c.status === 'Draft' || c.status === 'Sent' ? '' : c.status === 'Void' ? ' and cannot change now that it is void' : ' and cannot change now that it is signed'}.
               </p>
             )}
           </div>
@@ -428,9 +432,9 @@ export function ContractSheet({
             {c.signature ? (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig dir-contract-sig">{c.signature}</div>
-                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : c.recordedBy ? `Signature recorded by ${c.recordedBy}` : RECORDED_BY_OFFICE} · {signedTime(c.signedAt)}</div>
+                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : c.recordedBy ? `Signature recorded by ${c.recordedBy}` : RECORDED_BY_OFFICE}&nbsp;· {signedTime(c.signedAt)}</div>
               </div>
-            ) : c.status === 'Sent' ? (
+            ) : edits && c.status === 'Sent' ? (
               <>
                 <p className="dir-field-hint">
                   For a contract the player signed on paper or by email. Type their name as signed
@@ -456,13 +460,13 @@ export function ContractSheet({
               </>
             ) : (
               <div style={{ fontSize: 13, color: 'var(--dir-text-muted)', marginTop: 6 }}>
-                {c.status === 'Draft' ? 'Not signed. A signed copy can be recorded once it is marked as sent.' : 'Not signed.'}
+                {edits && c.status === 'Draft' ? 'Not signed. A signed copy can be recorded once it is marked as sent.' : 'Not signed.'}
               </div>
             )}
             {c.countersignedBy && (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig dir-contract-sig">{c.countersignedBy}</div>
-                <div className="dir-field-hint">Countersigned for {ORG.orgFullName} · {signedTime(c.countersignedAt)}</div>
+                <div className="dir-field-hint">Countersigned for {ORG.orgFullName}&nbsp;· {signedTime(c.countersignedAt)}</div>
               </div>
             )}
           </div>
@@ -470,13 +474,15 @@ export function ContractSheet({
           {/* ── Office note: editable in every state, Void included ── */}
           <div className="dir-detail-section">
             <div className="dir-detail-section-title">Office note <span className="dir-detail-private">players never see this</span></div>
-            <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="For example: replaced by the new contract" />
-            {notes !== (c.notes ?? '') && (
+            {edits ? <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="For example: replaced by the new contract" />
+              : c.notes?.trim() ? <NotesText text={c.notes} /> : <p className="dir-field-hint">No note.</p>}
+            {edits && notes !== (c.notes ?? '') && (
               <button className="dir-tool-btn" style={{ marginTop: 6 }} disabled={busy} onClick={() => void run(() => onSaveNotes(notes))}>
                 Save note
               </button>
             )}
           </div>
+          {history}
         </div>
 
         {/* Off-screen print host — position, not display:none, on purpose

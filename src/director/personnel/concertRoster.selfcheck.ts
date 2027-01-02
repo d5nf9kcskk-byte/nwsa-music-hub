@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry, ARRANGE, nameFound, CONTRACT_ORDER, PAY_ORDER, arranged } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, comesOff, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry, ARRANGE, nameFound, CONTRACT_ORDER, PAY_ORDER, arranged } from './concertRoster.ts';
 import { tickState, withTicks, selectedWords } from './ticks.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell, joinName, nameRefusal } from './importPlan.ts';
@@ -19,7 +19,7 @@ import { scoreOrderRank } from '../scoreOrder.ts';
 import { instrumentFamily } from '../../shared/instrumentFamily.ts';
 import { partIsMine } from '../../shared/memberView.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
-import { nextConcert } from './personnelOrder.ts';
+import { nextConcert, seatedAt } from './personnelOrder.ts';
 import type { CalendarEvent, Contract, Personnel } from '../types.ts';
 import { readFileSync } from 'node:fs';
 
@@ -43,6 +43,18 @@ assert(!isOpen(cards[4]), 'the unsectioned card has no chairs');
 const fresh = sectionCards([], undefined, ['Violin 1', 'Flute', 'violin 1 ']);
 assert(fresh.map(c => c.name.toLowerCase()).join('|') === 'flute|violin 1', `fresh: ${fresh.map(c => c.name).join('|')}`);
 assert(sectionCards([], [{ name: 'Harp' }], ['Flute']).length === 1, 'stored sections replace the roster default');
+// 2b. Only an empty section with no chair count comes off a concert, and never the last one (#empty-section).
+{
+  const list = sectionCards([p('a', 'Flute', 1)], [{ name: 'Flute' }, { name: 'Viola', needed: 6 }, { name: 'Orchestra' }], []);
+  assert(list.filter(c => comesOff(c, list)).map(c => c.name).join() === 'Orchestra', 'a seated section and a typed chair count stay');
+  const last = sectionCards([], [{ name: 'Orchestra' }], ['Flute']);
+  assert(!comesOff(last[0], last), 'the last section stays: an empty list brings the roster sections back');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const off = mgr.slice(mgr.indexOf('function takeSectionOff('), mgr.indexOf('async function saveContract('));
+  assert(/!loading && !setupLoading && !copyFrom && comesOff\(card, cards\)/.test(mgr) && off.split('saveSections(').length === 3
+    && mgr.includes('? () => takeSectionOff(card) : undefined}') && off.includes('cards.filter(c => c.name && c !== card)') && off.includes('[...now.slice(0, gone.at), { name: gone.name }, ...now.slice(gone.at)]') && !/setPrincipal|setConcertChair|saveDoubles|savePartHolder|Contract\(/.test(off),
+    'offered only once everything has loaded; taking it off and putting it back write the section list alone');
+}
 
 // 3. Seats.
 assert(nextSeat([]) === 1 && nextSeat([p('a', 'V', 3), p('b', 'V', 1)]) === 4, 'next seat');
@@ -153,7 +165,7 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   assert(/return playerIs\(f, \{ contract: c, payments: c \? paymentsByContract\[c\.id\] \?\? \[\] : \[\], saidYes: saidYes\.has\(p\.id\), contact: contacts\[p\.id\], signIns: /.test(src), 'and asks them about this concert\'s contract');
   assert(/const says = sheetSays\(status, quiet\);\s*return says \? <p className=/.test(src), 'with its box shut the sheet says what sheetSays says');
   assert(/waiting\.every\(/.test(src) && /emailsToConfirm > 0 && !waitingShown && \(/.test(outside) && /setView\(\{ \.\.\.SHOW_EVERYONE, show: \['confirm'\] \}\)/.test(outside), 'emails to confirm stay said until every one of those players is what is shown');
-  assert((src.match(/focusOn\('View'\)/g) ?? []).length === 4 && (src.match(/focusOn\('More'\)/g) ?? []).length === 1 && (src.match(/onClose=\{shutBox\}/g) ?? []).length === 2, 'a button that goes away when pressed hands the focus to View or More');
+  assert((src.match(/focusOn\('View'\)/g) ?? []).length === 5 && (src.match(/focusOn\('More'\)/g) ?? []).length === 1 && (src.match(/onClose=\{shutBox\}/g) ?? []).length === 2, 'a button that goes away when pressed hands the focus to View or More');
 }
 
 // 4e. First name and Last name boxes, and the search (#two-names).
@@ -391,6 +403,14 @@ const nextCal = [
   { id: 'past', date: '2027-01-01', ensembleIds: [], type: 'Concert' as const },
 ];
 assert(nextConcert(nextCal, '2027-01-05')?.id === 'early' && nextConcert(nextCal, '2027-01-11') === undefined, 'the next concert: not cancelled, from today, earliest first');
+// The roll says the chair a player has at that call: the concert's own, and at a rehearsal the next concert's (Jan 2027, #hub-check).
+{
+  const at = (call: Parameters<typeof seatedAt>[1]) => seatedAt([{ id: 'a', section: 'Flute', seat: 1 }, { id: 'b', section: 'Flute', seat: 2 }], call,
+    [{ id: 'c', type: 'Concert', date: '2027-01-09', ensembleIds: ['o'] }], [{ id: 'c', principals: [{ section: 'Flute', personnelId: 'b' }] }]).map(p => p.seat).join();
+  assert(at({ id: 'c', type: 'Concert', date: '2027-01-09', ensembleIds: ['o'] }) === '2,1' && at({ id: 'r', type: 'Rehearsal', date: '2027-01-08', ensembleIds: ['o'] }) === '2,1'
+    && at({ id: 'r', type: 'Rehearsal', date: '2027-01-10', ensembleIds: ['o'] }) === '1,2' && at({ id: 'r', type: 'Rehearsal', date: '2027-01-08', ensembleIds: ['other'] }) === '1,2',
+  'a call seats its players as its concert does, and as the roster does when no concert follows');
+}
 assert(nextSeat(dc[1].people) === 3, 'the next Flute chair counts her');
 assert(nextDoubleN([{ personnelId: 'mia', n: 2, section: 'Flute' }, { personnelId: 'x', n: 7, section: 'Oboe' }], 'mia') === 3 && nextDoubleN([], 'mia') === 2, 'n counts per person, from 2');
 assert(seatRowId('mia', 2) === 'mia#2' && ownerOf('mia#2') === 'mia' && ownerOf('mia') === 'mia' && seatN('mia#2') === 2 && isExtraSeat('mia#2') && !isExtraSeat('mia'), 'row ids');
@@ -504,7 +524,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   const steps = form.slice(form.indexOf('<ol className="pc-note pm-sheet-steps">'), form.indexOf('</ol>'));
   const items = (steps.match(/<li>/g) ?? []).length;
   assert(steps.length > 0 && items >= 3 && items <= 4, `the help is 3 or 4 numbered steps, got ${items}`);
-  assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr">\{shareWith\}<\/code>/.test(steps)
+  assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr"><EmailText>\{shareWith\}<\/EmailText><\/code>/.test(steps)
     && /navigator\.clipboard\?\.writeText\(shareWith\)/.test(mgr) && /onClick=\{copyShareWith\}>\{copied \? 'Copied' : 'Copy'\}<\/button>/.test(steps),
   'step 1 shows the address from org config with a Copy button');
   assert(/useEffect\(\(\) => \(\) => clearTimeout\(copiedTimer\.current\), \[\]\);/.test(mgr)
@@ -610,7 +630,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   const cp = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
   const set = cp.slice(cp.indexOf('async function setConcertChair'), cp.indexOf('async function copySetup'));
   assert(/if \(navigator\.onLine === false\) throw new Error\(CHAIR_NOT_SAVED\);\s*await confirmedSave\(\(\) => runTransaction\(dbRef, async tx => \{\s*const stored = \(await tx\.get\(ref\)\)\.data\(\) as ConcertPersonnel \| undefined;\s*tx\.set\(ref, \{ chairs: next\(stored\?\.chairs\), \.\.\.stamps\(\) \}, \{ merge: true \}\);\s*\}\), PART_SAVE_MS, CHAIR_NOT_SAVED\);\s*return true;/.test(set)
-    && /catch \(e\) \{\s*reportWriteError\(e instanceof Error \? e\.message : CHAIR_NOT_SAVED\);\s*return false;/.test(set)
+    && /catch \(e\) \{\s*reportWriteError\(plainError\(e, CHAIR_NOT_SAVED\)\);\s*return false;/.test(set)
     && !/trackWrite|savePartChange|setDoc|onScreen/.test(set),
     'setConcertChair changes one entry of the stored list in a transaction, is refused offline, never writes from the screen, and says whether it saved');
 }
@@ -631,7 +651,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(/navigate\(`\/director\/personnel\?event=\$\{encodeURIComponent\(partsConcert\(r\)!\.id\)\}&parts=1`\)/.test(view)
     && /const partsAsked = Boolean\(initialEventId\) && params\.get\('parts'\) === '1';/.test(mgr)
     && /useState<string \| null>\(partsAsked \? initialEventId \?\? null : null\)/.test(mgr) && /useState\(partsAsked\);/.test(mgr)
-    && /useState\(Boolean\(initialEventId\) && !partsAsked\)/.test(mgr),
+    && /useState\(edits && Boolean\(initialEventId\) && !partsAsked\)/.test(mgr),
   'a part request lands on that concert with Parts open, and not on the roll');
   assert(/label="Take Roll" onPick=\{\(\) => setAttendanceOpen\(true\)\}/.test(mgr) && !/label="Attendance"/.test(mgr), 'the roll\'s line in More says Take Roll');
   const at = (ms: number) => new Date(ms).toISOString();
@@ -659,6 +679,46 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(/type: 'Rehearsal'/.test(block('fx-photo-call')) && !/startTime/.test(block('fx-photo-call')), 'a call with no time');
   assert(/venueAddress: '/.test(block('fx-rehearsal-1')), 'a call with an address');
   assert(/export const FIXTURE_ASSIGNMENTS: Assignment\[\] = __ORG_PERSONNEL__ \? \[\] : \[/.test(fx), 'no school assignments in the personnel fixtures');
+}
+
+// Back closes what is on top and never the page (#back-nav), run against a
+// browser's history: a contract opened from a player's card, then the card.
+{
+  const card = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
+  assert(/useModalA11y<HTMLDivElement>\(\(\) => \{ [^\n]*\.blur\(\); onClose\(\); \}, props\.active \?\? true, \{ closeOnBack: true \}\)/.test(card), 'Back closes the player card, and saves the box being typed in first');
+  assert(card.includes('if (window.location.pathname !== page) leaveOverlays();'), 'a link in a note leaves the card without taking the new page away');
+  let at = 0;
+  const pops: (() => void)[] = [];
+  (globalThis as { window?: unknown }).window = {
+    history: {
+      get state() { return { idx: at }; },
+      pushState() { at++; },
+      back() { setTimeout(() => { at--; for (const f of pops) f(); }, 0); },
+    },
+    addEventListener: (_: string, f: () => void) => { pops.push(f); },
+  };
+  const { registerOverlayClose } = await import('../../shared/overlayBack.ts');
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
+  // One thing answers Back at a time: the card steps aside while a drawer is over it (`active`), and is back when that closes.
+  let top = 'list';
+  let drop = () => {};
+  const show = (what: string) => {
+    drop();
+    top = what;
+    drop = what === 'list' ? () => {} : registerOverlayClose(() => show(what === 'contract' ? 'card' : 'list'));
+  };
+  const shows = (what: string, entries: number) => top === what && at === entries;
+  show('card');
+  await settle();
+  show('contract');
+  await settle();
+  assert(shows('contract', 1), 'the two share one Back entry');
+  window.history.back();
+  await settle();
+  assert(shows('card', 1), `Back closes the contract and the card is there again (${top}, ${at})`);
+  window.history.back();
+  await settle();
+  assert(shows('list', 0), `Back again closes the card, and Personnel is still the page (${top}, ${at})`);
 }
 
 console.log('concertRoster self-check: all pass');

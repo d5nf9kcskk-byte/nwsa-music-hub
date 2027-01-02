@@ -1,6 +1,6 @@
 import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
-import { Plus, Trash2, ShieldCheck, GraduationCap, UserCog, ClipboardList, Pencil, Lock, History, Activity, ChevronDown, ChevronUp, BookOpen, ChevronLeft, Eye, Users, Music } from 'lucide-react';
+import { Plus, Trash2, ShieldCheck, GraduationCap, UserCog, ClipboardList, Pencil, Lock, History, Activity, ChevronDown, ChevronUp, BookOpen, ChevronLeft, Eye } from 'lucide-react';
 import { useDirectors, directorEmailId, directorRoles, directorRoleLabels, hasDirectorRole, primaryDirectorRole, BINDING_KEYS, isConfirmed, useSignInSwitch, useSignInAudit } from '../hooks/useDirectors';
 import type { Director, DirectorRole } from '../hooks/useDirectors';
 import { useLoginEvents, LOGIN_LOG_LIMIT } from '../hooks/useLoginEvents';
@@ -31,7 +31,9 @@ import { splitAssigned, withClasses, withPerforming } from './assignedSlices';
 import { ORG } from '../../org';
 import { auth } from '../firebaseAuth';
 import { ownerSendPasswordLink } from '../passwordSetupClient';
-import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, scopedRolesOf, type ScopedRole } from '../scopedRoles';
+import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, type ScopedRole } from '../scopedRoles';
+import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 // Build-time literal (vite.config.ts `define`): an adult orchestra has no
 // teachers, classes or student assistants, so it is offered Director alone.
@@ -249,9 +251,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
       <div className="dir-page-body">
         {__ORG_PERSONNEL__ ? (
           <p className="dir-loc-hint" style={{ marginTop: 0 }}>
-            Only you (the Owner) can see or change this list. Tick the
-            ensembles each person conducts; that is also what lands on that
-            person&rsquo;s own calendar.
+            Only you (the Owner) can see or change this list.
           </p>
         ) : (
           <p className="dir-loc-hint" style={{ marginTop: 0 }}>
@@ -309,19 +309,19 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
           const isSelf = d.email === meId;
           const Icon = ROLE_ICON[primaryDirectorRole(d)];
           return (
-            <div key={d.email} className="dir-loc-row" style={{ cursor: 'default' }}>
+            <div key={d.email} className="dir-loc-row" style={__ORG_PERSONNEL__ && confirmRemove === d.email ? { cursor: 'default', flexWrap: 'wrap' } : { cursor: 'default' }}>
               <Icon size={16} className="dir-loc-pin" />
               <div className="dir-loc-info">
                 <div className="dir-loc-name">
-                  {d.name || d.email}
-                  {isSelf && <span className="dir-loc-label"> — you</span>}
+                  <EmailText>{d.name || d.email}</EmailText>
+                  {isSelf && <span className="dir-loc-label">{__ORG_PERSONNEL__ ? ' (you)' : ' — you'}</span>}
                 </div>
                 <div className="dir-ens-sub">
-                  {d.name ? `${d.email} · ` : ''}{roleLabel}
+                  <EmailText>{d.name ? (__ORG_PERSONNEL__ ? `${d.email}\u00a0· ` : `${d.email} · `) : ''}</EmailText>{roleLabel}
                   {hasDirectorRole(d, 'teacher') && d.instruments?.length ? ` · ${d.instruments.join(', ')}` : ''}
                   {(hasDirectorRole(d, 'director') || hasDirectorRole(d, 'classroom') || hasDirectorRole(d, 'assistant'))
                     && (d.assignedEnsembleIds?.length || d.assignedEnsemblePatterns?.length)
-                    ? ` · ${assignmentSummary(d, ensembles)}`
+                    ? (__ORG_PERSONNEL__ ? `\u00a0· ${assignmentSummary(d, ensembles)}` : ` · ${assignmentSummary(d, ensembles)}`)
                     : ''}
                   {hasDirectorRole(d, 'assistant') && assistantCapabilities(d).length
                     ? ` · +${assistantCapabilities(d).map(c => ASSISTANT_CAPABILITY_LABEL[c]).join(', ')}`
@@ -331,7 +331,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                   {isConfirmed(d) ? (d.googleSub ? 'Google account confirmed' : 'Sign-in confirmed') : 'Google account not confirmed yet'}
                   {isConfirmed(d) && !isSelf && (
                     <>
-                      {' · '}
+                      {'\u00a0· '}
                       <button
                         type="button"
                         className="dir-tie-reset"
@@ -348,7 +348,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                     Has a password
                     {!isSelf && (
                       <>
-                        {' · '}
+                        {'\u00a0· '}
                         <button
                           type="button"
                           className="dir-tie-reset"
@@ -375,8 +375,8 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                 )}
               </div>
               {confirmRemove === d.email ? (__ORG_PERSONNEL__ ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexShrink: 1, maxWidth: 260 }}>
-                  <span className="dir-ens-sub" style={{ flexBasis: '100%', textAlign: 'right' }}>Remove {d.name || d.email}? They lose access right away.</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexBasis: '100%' }}>
+                  <span className="dir-ens-sub" style={{ flex: '1 1 300px', textAlign: 'right' }}>Remove <EmailText>{d.name || d.email}</EmailText>? They lose access right away.</span>
                   <button className="dir-btn dir-btn-danger" onClick={() => handleRemove(d.email)} disabled={busy}>Remove</button>
                   <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmRemove(null)} disabled={busy}>Cancel</button>
                 </div>
@@ -421,8 +421,8 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
 
         {/* Activity log (#activity-log): Owner-only record of notable actions
             (opened Schedule, opened Roster, saved a rehearsal note, …) — not
-            just sign-in. */}
-        <button
+            just sign-in. AISO has the History screen for it (#history). */}
+        {!__ORG_PERSONNEL__ && <button
           className="dir-btn dir-btn-ghost"
           style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 }}
           onClick={() => setShowActivity(s => !s)}
@@ -430,7 +430,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
         >
           <Activity size={15} /> Activity log
           {showActivity ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
+        </button>}
         {showActivity && <ActivityHistory />}
       </div>
 
@@ -474,9 +474,9 @@ function LoginHistory() {
       {events.map(ev => (
         <div key={ev.id} className="dir-loc-row" style={{ cursor: 'default' }}>
           <div className="dir-loc-info">
-            <div className="dir-loc-name">{ev.name || ev.email}</div>
+            <div className="dir-loc-name"><EmailText>{ev.name || ev.email}</EmailText></div>
             <div className="dir-ens-sub">
-              {ev.name ? `${ev.email} · ` : ''}{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
+              <EmailText>{ev.name ? `${ev.email} · ` : ''}</EmailText>{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
@@ -510,7 +510,7 @@ function ActivityHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name">{activityLabel(ev)}</div>
             <div className="dir-ens-sub">
-              {ev.name || ev.email} · {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
+              <EmailText>{ev.name || ev.email}</EmailText> · {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
@@ -653,7 +653,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         phone: phone.trim() || undefined,
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     } finally {
       setSaving(false);
     }
@@ -666,7 +666,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         <div className="dir-sc-student">
           <div className="dir-sc-student-name">{__ORG_PERSONNEL__ ? (director ? 'Edit admin' : 'Add an admin') : director ? 'Edit access' : 'Add access'}</div>
           {director && (
-            <div className="dir-ens-sub">{director.name || director.email}</div>
+            <div className="dir-ens-sub"><EmailText>{director.name || director.email}</EmailText></div>
           )}
         </div>
       </div>
@@ -675,16 +675,16 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         {!director && (
           <div className="dir-field">
             <label className="dir-label">{PASSWORD_SIGN_IN ? 'Sign-in email' : 'Google sign-in email'}</label>
-            <input className="dir-input" type="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
+            <LineBox className="dir-input" inputMode="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
           </div>
         )}
         <div className="dir-field">
           <label className="dir-label">Name</label>
-          <LineBox className="dir-input" value={name} placeholder={__ORG_PERSONNEL__ ? 'Filled in the first time they sign in' : 'First captured automatically when they sign in'} onChange={e => setName(e.target.value)} />
+          <LineBox className="dir-input" value={name} placeholder={__ORG_PERSONNEL__ ? ((roles as string[]).includes('executive') ? 'Type their name: this level cannot fill it in' : 'Filled in the first time they sign in') : 'First captured automatically when they sign in'} onChange={e => setName(e.target.value)} />
         </div>
         <div className="dir-field">
           <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
-          <input className="dir-input" type="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
+          <LineBox className="dir-input" inputMode="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
           <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'For the office. It is not the email used to sign in.' : 'Shown on ensemble and class pages — not the Gmail used to sign in.'}</div>
         </div>
         <div className="dir-field">
@@ -693,7 +693,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         </div>
         {isOwnerRow && (__ORG_PERSONNEL__ ? (
           <div className="dir-field-hint" style={{ marginBottom: 8 }}>
-            <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> You are the Owner — that never changes.
+            <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> You are the Owner. That never changes.
           </div>
         ) : (
           <div className="dir-field-hint" style={{ marginBottom: 8 }}>
@@ -705,26 +705,32 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           <label className="dir-label">{isOwnerRow ? 'Additional access levels' : 'Access levels'}</label>
           <div className="dir-checkbox-group">
             {__ORG_PERSONNEL__ ? (
-              <>
-                {/* Admin includes both smaller levels: ticking it clears them,
+              // One level a line, with what it allows beside it, to read before it is ticked. A line is as tall as the box.
+              <div className="dir-card" role="group" aria-label="Access levels" style={{ flex: '1 1 100%', fontSize: 14, lineHeight: '20px' }}>
+                {/* Admin includes the smaller levels: ticking it clears them,
                     and an unticked one stays greyed while Admin is ticked. The
                     boxes always show what is stored, so an older entry holding
                     both shows both (and either can still be unticked). */}
-                <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
+                <label className="tick-row" style={{ alignItems: 'flex-start', paddingInline: '0 4px' }}>
                   <input type="checkbox" className="tick" checked={hasDirector} onChange={() => {
                     toggleRole('director');
                     if (!hasDirector) setRoles(cur => cur.filter(x => !(SCOPED_ROLES as readonly string[]).includes(x)));
                   }} />
-                  <UserCog size={14} /> Admin
+                  <span><strong>Admin</strong>: full edit access everywhere except this screen.</span>
                 </label>
-                {/* The two scoped roles (#aiso-roles): stored as plain strings. */}
+                {/* The scoped roles (#aiso-roles): stored as plain strings. Executive Director is view only, so it is held by
+                    itself (#executive-view): beside a level that changes things it would mean nothing. */}
                 {SCOPED_ROLES.map(r => (
-                  <label key={r} className={`dir-checkbox-tag ${(roles as string[]).includes(r) ? 'checked' : ''}`} style={hasDirector && !(roles as string[]).includes(r) ? { opacity: 0.5 } : undefined}>
-                    <input type="checkbox" className="tick" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
-                    {r === 'personnel' ? <Users size={14} /> : <Music size={14} />} {SCOPED_ROLE_LABEL[r]}
+                  <label key={r} className="tick-row" style={{ alignItems: 'flex-start', paddingInline: '0 4px', color: hasDirector && !(roles as string[]).includes(r) ? 'var(--dir-text-muted)' : undefined }}>
+                    <input type="checkbox" className="tick" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => {
+                      toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>);
+                      if (!(roles as string[]).includes(r)) setRoles(cur => cur.filter(x => (x as string) === r || ((x as string) !== 'executive' && r !== 'executive') || !(SCOPED_ROLES as readonly string[]).includes(x)));
+                    }} />
+                    {/* The hint opens with the level's own name. */}
+                    <span><strong>{SCOPED_ROLE_LABEL[r]}</strong>{SCOPED_ROLE_HINT[r].replace(` ${SCOPED_ROLE_LABEL[r]}:`, ':')}</span>
                   </label>
                 ))}
-              </>
+              </div>
             ) : (
               <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
                 <input type="checkbox" className="tick" checked={hasDirector} onChange={() => toggleRole('director')} />
@@ -750,15 +756,11 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           </div>
           <div className="dir-field-hint">
             {__ORG_PERSONNEL__
-              ? (isOwnerRow ? 'Owner already has full Hub access.' : hasDirector ? 'Admin already includes Personnel and Librarian.' : 'At least one level is required.')
+              ? (isOwnerRow ? 'Owner already has full Hub access.' : hasDirector ? 'Admin already includes the levels below it.' : 'At least one level is required.')
               : isOwnerRow
               ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
               : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
-            {__ORG_PERSONNEL__
-              // Owner and Admin include both scoped levels, so their limits are not said beside them.
-              ? (hasDirector ? ' Admin: full edit access everywhere except this screen.'
-                : isOwnerRow ? '' : scopedRolesOf({ roles: roles as string[] }).map(r => SCOPED_ROLE_HINT[r]).join(''))
-              : hasDirector && ' Director: full edit access everywhere except this screen.'}
+            {!__ORG_PERSONNEL__ && hasDirector && ' Director: full edit access everywhere except this screen.'}
             {hasTeacher && ' Applied Teacher: schedule and grade private lessons for assigned students.'}
             {hasClassroom && ' Classroom Teacher: roll, assignments, and documents for assigned class sections.'}
             {roles.includes('chaperone') && ' Chaperone: view field trip forms and who has turned them in. Nothing else, and cannot change anything.'}
@@ -796,7 +798,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 value={slices.performing}
                 onChange={setPerformingIds}
                 label="Performing ensembles they are assigned to"
-                emptyLabel="None chosen — tap to pick"
+                emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None chosen — tap to pick'}
               />
             )}
             {!__ORG_PERSONNEL__ && hasDirector && (
@@ -855,7 +857,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
               value={slices.classes}
               onChange={setClassIds}
               label="Class sections they teach"
-              emptyLabel="None chosen — tap to pick"
+              emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None chosen — tap to pick'}
             />
             <div className="dir-field-hint">
               Theory, music appreciation, college courses, master classes, and other class

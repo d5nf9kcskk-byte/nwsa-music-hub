@@ -18,16 +18,18 @@ interface Bucket { file(path: string): { save(data: Buffer, opts: { contentType:
 type Part = { label: string; role: string; path: string; sha256: string; rights?: unknown; changedAt?: number };
 export type ReplaceAnswer = { status: 200; sha256: string } | { status: 400 | 403 | 404 | 409 | 413; message: string };
 
+/** The piece a posted part's path names, or '' when it is no such path. */
+export const partPiece = (path: unknown): string => (typeof path !== 'string' || path.length > 500 || !path.startsWith('members/parts/')
+  || path.split('/').length !== 4 || path.split('/').some(s => !s || s === '.' || s === '..') ? '' : path.split('/')[2]);
+
 /** Which posted part, and is this a PDF it may be: the checks before any write. */
 export function replaceRefusal(path: unknown, bytes: Buffer | undefined): ReplaceAnswer | { pieceId: string; path: string } {
-  if (typeof path !== 'string' || path.length > 500 || !path.startsWith('members/parts/')
-    || path.split('/').length !== 4 || path.split('/').some(s => !s || s === '.' || s === '..')) {
-    return { status: 400, message: 'Which part?' };
-  }
+  const pieceId = partPiece(path);
+  if (!pieceId) return { status: 400, message: 'Which part?' };
   if (!bytes?.length) return { status: 400, message: 'That file is empty.' };
   if (bytes.length > MAX_PART_BYTES) return { status: 413, message: 'That file is over 9 MB, too large for players to open. Make it smaller and try again.' };
   if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') return { status: 400, message: 'That file is not a PDF.' };
-  return { pieceId: path.split('/')[2], path };
+  return { pieceId, path: path as string };
 }
 
 export const sha256Hex = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');

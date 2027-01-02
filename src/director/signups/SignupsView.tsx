@@ -8,7 +8,7 @@ import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
 import {
   ClipboardSignature, Plus, Users, CalendarClock, Check, Copy, Download, Printer,
-  Mail, Link2, Lock, Unlock, Trash2, ChevronLeft, Sparkles, AlertTriangle, Clock, Repeat, FileText, Pencil,
+  Mail, Link2, Lock, Unlock, Trash2, ChevronLeft, Sparkles, AlertTriangle, Clock, Repeat, FileText, Pencil, Ellipsis,
 } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
@@ -30,7 +30,7 @@ import { useCurrentDirector } from '../currentDirector';
 import { useMinuteTick } from '../hooks/useAnnouncements';
 import { SchedulePublishField } from '../components/SchedulePublishField';
 import { FileUpload } from '../components/FileUpload';
-import { registerOverlayClose } from '../../shared/overlayBack';
+import { askToClose, registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 import { FilterMenu } from '../../shared/FilterMenu';
 import { whenQueued } from '../writeStatus';
@@ -56,9 +56,15 @@ import type {
 import type { Director } from '../hooks/useDirectors';
 import { ShareButton } from '../../shared/ShareButton';
 import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
+import { MenuAction, PersonnelMenu } from '../personnel/PersonnelMenu';
 import './signups.css';
+import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
+
+// The More menu's styles, behind the constant so the school's bundle has none.
+if (__ORG_PERSONNEL__) void import('../personnel/personnel.css');
 
 /** A form a personnel org cannot use: players are not students, so a
  *  pick-your-name form has no roster for them to pick from (INFO-06). */
@@ -107,6 +113,8 @@ export function SignupsView() {
   const { contacts, saveContact } = useContacts(canManageRoster);
   // A form and its editor are pages in place, so opening either melts.
   const [openId, setOpenId] = useDissolvedState<string | null>(null);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useEffect(() => (openId ? registerOverlayClose(() => setOpenId(null)) : undefined), [openId, setOpenId]);
   const [editing, setEditing] = useDissolvedState<{ form: SignupForm | null; draft: Draft } | null>(null);
   // "New form" first asks what kind (#forms); the kind picks the template.
   const [picking, setPicking] = useState(false);
@@ -219,22 +227,30 @@ export function SignupsView() {
 
   return (
     <div className="dir-signups">
-      <div className="dir-signups-toolbar">
-        <button className="dir-btn dir-btn-primary" onClick={() => setPicking(p => !p)} aria-expanded={picking}>
-          <Plus size={15} /> New form
-        </button>
-        {!__ORG_PERSONNEL__ && (
-        <button className="dir-btn dir-btn-ghost" onClick={() => newSignup({ ...allStateTemplate(addDays(today, 1)), formKind: 'registration' })}>
-          <Sparkles size={15} /> All-State template
-        </button>
-        )}
-      </div>
+      {__ORG_PERSONNEL__ ? (
+        <div className="dir-section-header">
+          <span className="dir-section-title">Forms</span>
+          <div className="dir-section-header-actions">
+            {/* The editor opens at once: its first box is where the kind is picked. */}
+            <button className="dir-btn dir-btn-primary dir-btn-sm" onClick={() => newForm('signup')}>
+              <Plus size={15} style={{ verticalAlign: '-3px' }} /> New form
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="dir-signups-toolbar">
+          <button className="dir-btn dir-btn-primary" onClick={() => setPicking(p => !p)} aria-expanded={picking}>
+            <Plus size={15} /> New form
+          </button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => newSignup({ ...allStateTemplate(addDays(today, 1)), formKind: 'registration' })}>
+            <Sparkles size={15} /> All-State template
+          </button>
+        </div>
+      )}
 
-      {picking && (
+      {!__ORG_PERSONNEL__ && picking && (
         <div className="dir-form-kinds" role="group" aria-label="What kind of form?">
-          {/* A permission slip files its signed PDF under a student on the
-              roster; a personnel org has none, so it is not offered there. */}
-          {(__ORG_PERSONNEL__ ? FORM_KINDS.filter(k => k !== 'permission') : FORM_KINDS).map(k => (
+          {FORM_KINDS.map(k => (
             <button key={k} className="dir-form-kind" onClick={() => newForm(k)}>
               <span className="dir-form-kind-name">{FORM_KIND_LABEL[k]}</span>
               <span className="dir-form-kind-hint">{FORM_KIND_HINT[k]}</span>
@@ -262,7 +278,7 @@ export function SignupsView() {
           <h3>No forms yet</h3>
           <p>
             {__ORG_PERSONNEL__
-              ? 'A form asks members to say yes or fill out the paperwork in one place — you get their names and signatures without chasing email.'
+              ? 'A form asks players to say yes or fill out the paperwork in one place. You get their names and signatures without chasing email.'
               : 'A form asks students to say yes or fill out the paperwork in one place — you get their names, grades, and signatures without chasing email. The All-State template sets one up in about a minute.'}
           </p>
         </div>
@@ -290,7 +306,8 @@ export function SignupsView() {
           <button key={f.id} className="dir-signup-card" onClick={() => setOpenId(f.id)}>
             <div className="dir-signup-card-head">
               <span className="dir-signup-card-title">{f.title}</span>
-              <span className="dir-form-kind-chip">{FORM_KIND_LABEL[formKindOf(f)]}</span>
+              {/* "Open form" beside the pill "Open" reads as one word said twice. */}
+              {__ORG_PERSONNEL__ && formKindOf(f) === 'open' ? null : <span className="dir-form-kind-chip">{FORM_KIND_LABEL[formKindOf(f)]}</span>}
               <span className={`dir-signup-state ${live ? 'open' : 'closed'}`}>
                 {live ? 'Open' : signupIsPublished(f, now) ? 'Closed' : 'Scheduled'}
               </span>
@@ -302,7 +319,7 @@ export function SignupsView() {
               )}
               {f.deadline && (
                 <span className={live && f.deadline === today ? 'urgent' : undefined}>
-                  <CalendarClock size={13} /> {f.deadline === today ? 'Closes today' : formatDate(f.deadline)}
+                  <CalendarClock size={13} /> {f.deadline === today ? 'Closes today' : __ORG_PERSONNEL__ ? `${f.deadline < today ? 'Closed' : 'Closes'} ${formatDate(f.deadline)}` : formatDate(f.deadline)}
                 </span>
               )}
             </div>
@@ -501,9 +518,33 @@ function SignupDetail({
   return (
     <div className="dir-signups">
       {__ORG_PERSONNEL__ ? (
-        <button className="dir-drawer-back" onClick={onBack}>
-          <ChevronLeft size={16} /> All forms
-        </button>
+        // To the right, so the menu's card has the page to open over and not the side menu.
+        <div className="pm-tools" style={{ alignItems: 'center', justifyContent: 'flex-end', marginBottom: 8 }}>
+          <button type="button" className="dir-drawer-back" style={{ marginRight: 'auto' }} onClick={onBack}>
+            <ChevronLeft size={16} /> All forms
+          </button>
+          <button type="button" className="dir-tool-btn" onClick={onEdit}>Edit form</button>
+          {/* A picked line closes the menu, so it is the button that says the names were copied. */}
+          <PersonnelMenu icon={<Ellipsis size={17} />} label={copied === 'names' ? 'Copied' : 'More'}>
+            <MenuAction icon={form.closed ? <Unlock size={17} /> : <Lock size={17} />} label={form.closed ? 'Reopen' : 'Close now'} small={form.closed ? 'Take answers again' : 'Stop taking answers'} onPick={onToggleClosed} />
+            {active.length > 0 && <>
+              {/* A real link, drawn as a menu line: it is the one form that opens a mail app everywhere, and the one History records. */}
+              {emailList(active) && (
+                <a className="dir-fm-opt tick-row" role="menuitem" data-closes href={mailto()} style={{ textDecoration: 'none' }}>
+                  <Mail size={17} /><span className="pm-menu-words">Email everyone<small>Everyone who answered with an email</small></span>
+                </a>
+              )}
+              <MenuAction icon={<Copy size={17} />} label="Copy names" onPick={() => void copy('names', namesList(active))} />
+              <MenuAction icon={<Download size={17} />} label="CSV" small="Every answer, for a spreadsheet" onPick={downloadAnswers} />
+              {form.signPdf && (form.signPdfFields ?? []).length > 0 && (
+                <MenuAction icon={<Download size={17} />} label={pdfBusy === 'contacts' ? 'Reading the forms…' : 'Emergency contacts'} small="A spreadsheet, read from the signed forms" onPick={() => void downloadEmergencyContacts()} />
+              )}
+              {form.signPdf
+                ? signedPdfs.length > 0 && <MenuAction icon={<FileText size={17} />} label={pdfBusy === 'all' ? 'Gathering…' : `Download all signed forms (${signedPdfs.length})`} small="One PDF" onPick={() => void downloadAllSigned()} />
+                : <MenuAction icon={<Printer size={17} />} label="Print / save PDF" small="Every answer, ready to print" onPick={printPacket} />}
+            </>}
+          </PersonnelMenu>
+        </div>
       ) : (
         <DirPageHead
           title="Forms"
@@ -534,7 +575,7 @@ function SignupDetail({
             <span><Users size={13} /> {respondedLine(form, active.length, target.length)}</span>
             {form.deadline && (
               <span className={live && form.deadline === today ? 'urgent' : undefined}>
-                <CalendarClock size={13} /> {formatDate(form.deadline)}
+                <CalendarClock size={13} /> {__ORG_PERSONNEL__ ? (form.deadline === today ? 'Closes today' : `${form.deadline < today ? 'Closed' : 'Closes'} ${formatDate(form.deadline)}`) : formatDate(form.deadline)}
               </span>
             )}
           </div>
@@ -563,41 +604,7 @@ function SignupDetail({
           : (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'Students also see this on the Hub home page and on their own schedule page — they don’t need the link. It stops showing once they’ve sent it.')}
       </p>
 
-      {/* The workflow row. The school's is the More list above (#quiet-pages). */}
-      {__ORG_PERSONNEL__ && <div className="dir-signups-toolbar">
-        <button className="dir-tool-btn" disabled={!active.length} onClick={() => void copy('names', namesList(active))}>
-          <Copy size={15} /> {copied === 'names' ? 'Copied' : 'Copy names'}
-        </button>
-        <button
-          className="dir-tool-btn"
-          disabled={!active.length}
-          onClick={downloadAnswers}
-        >
-          <Download size={15} /> CSV
-        </button>
-        {form.signPdf && (form.signPdfFields ?? []).length > 0 && (
-          <button className="dir-tool-btn" disabled={!active.length || !!pdfBusy} onClick={() => void downloadEmergencyContacts()}>
-            <Download size={15} /> {pdfBusy === 'contacts' ? 'Reading the forms…' : 'Emergency contacts (spreadsheet)'}
-          </button>
-        )}
-        {form.signPdf ? (
-          <button className="dir-tool-btn" disabled={!signedPdfs.length || !!pdfBusy} onClick={() => void downloadAllSigned()}>
-            <FileText size={15} /> {pdfBusy === 'all' ? 'Gathering…' : `Download all signed forms (${signedPdfs.length})`}
-          </button>
-        ) : (
-          <button className="dir-tool-btn" disabled={!active.length} onClick={printPacket}>
-            <Printer size={15} /> Print / save PDF
-          </button>
-        )}
-        <a className={`dir-tool-btn${emailList(active) ? '' : ' dir-signup-disabled'}`} href={mailto()}>
-          <Mail size={15} /> Email everyone
-        </a>
-        <button className="dir-tool-btn" onClick={onToggleClosed}>
-          {form.closed ? <><Unlock size={15} /> Reopen</> : <><Lock size={15} /> Close now</>}
-        </button>
-        {oneMoreDay}
-        <button className="dir-tool-btn" onClick={onEdit}>Edit form</button>
-      </div>}
+      {__ORG_PERSONNEL__ && oneMoreDay && <div className="pm-tools">{oneMoreDay}</div>}
 
       {pdfError && <div className="dir-signup-warn"><AlertTriangle size={13} /> {pdfError}</div>}
       {form.signPdf && (
@@ -686,14 +693,14 @@ function SignupDetail({
                   </div>
                 )}
                 <div className="dir-signup-resp-meta">
-                  <span>Sent {new Date(r.submittedAt).toLocaleString()}</span>
-                  {r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}
+                  <span>Sent {__ORG_PERSONNEL__ ? new Date(r.submittedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : new Date(r.submittedAt).toLocaleString()}</span>
+                  {r.email && <a href={`mailto:${r.email}`}><EmailText>{r.email}</EmailText></a>}
                   {r.phone && <span>{r.phone}</span>}
                 </div>
                 {questions.map(q => (
                   <div key={q.id} className="dir-signup-answer">
                     <div className="dir-signup-answer-q">{q.label}</div>
-                    <div className="dir-signup-answer-a">{answers[q.id] || <em>— no answer —</em>}</div>
+                    <div className="dir-signup-answer-a">{answers[q.id] || <em>{__ORG_PERSONNEL__ ? 'No answer' : '— no answer —'}</em>}</div>
                   </div>
                 ))}
                 {r.signature && (
@@ -706,7 +713,7 @@ function SignupDetail({
                   <div className="dir-signup-answer">
                     <div className="dir-signup-answer-q">Signed by parent/guardian{r.guardianName ? ` — ${r.guardianName}` : ''}</div>
                     <div className="dir-signup-sig">{r.guardianSignature}</div>
-                    {r.guardianEmail && <a className="dir-signup-answer-a" href={`mailto:${r.guardianEmail}`}>{r.guardianEmail}</a>}
+                    {r.guardianEmail && <a className="dir-signup-answer-a" href={`mailto:${r.guardianEmail}`}><EmailText>{r.guardianEmail}</EmailText></a>}
                   </div>
                 )}
                 <div className="dir-signup-resp-actions">
@@ -805,7 +812,7 @@ function SignupDetail({
                   <dt>{__ORG_PERSONNEL__ ? 'Name' : 'Student'}</dt><dd>{r.studentName}</dd>
                   {__ORG_PERSONNEL__ ? null : <><dt>Grade</dt><dd>{r.grade}</dd></>}
                   {r.instrument && <><dt>Instrument</dt><dd>{r.instrument}</dd></>}
-                  {r.email && <><dt>Email</dt><dd>{r.email}</dd></>}
+                  {r.email && <><dt>Email</dt><dd><EmailText>{r.email}</EmailText></dd></>}
                   {r.phone && <><dt>Phone</dt><dd>{r.phone}</dd></>}
                   {questions.map(q => (
                     <Fragment key={q.id}>
@@ -818,7 +825,7 @@ function SignupDetail({
                     <div className="signup-sheet-statement"><NotesText text={form.signatureStatement} /></div>
                     <div className="signup-sheet-line">
                       <span className="signup-sheet-sig">{r.signature ?? '—'}</span>
-                      <span className="signup-sheet-cap">{__ORG_PERSONNEL__ ? 'Signature' : 'Student signature'} (typed) · {new Date(r.submittedAt).toLocaleString()}</span>
+                      <span className="signup-sheet-cap">{__ORG_PERSONNEL__ ? 'Signature' : 'Student signature'} (typed) · {__ORG_PERSONNEL__ ? new Date(r.submittedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : new Date(r.submittedAt).toLocaleString()}</span>
                     </div>
                   </div>
                 )}
@@ -829,7 +836,7 @@ function SignupDetail({
                       <span className="signup-sheet-sig">{r.guardianSignature ?? '—'}</span>
                       <span className="signup-sheet-cap">
                         Parent/guardian signature (typed){r.guardianName ? ` · ${r.guardianName}` : ''}
-                        {r.guardianEmail ? ` · ${r.guardianEmail}` : ''}
+                        <EmailText>{r.guardianEmail ? ` · ${r.guardianEmail}` : ''}</EmailText>
                       </span>
                     </div>
                   </div>
@@ -1018,7 +1025,7 @@ function SignupLessonConverter({ form, bookings, students, today }: {
       });
       setConfirming(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not add the lessons.');
+      setError(plainError(e, 'Could not add the lessons. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -1134,6 +1141,12 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
   useEffect(() => registerOverlayClose(() => closeRef.current()), []);
   const me = useCurrentDirector();
   const [draft, setDraft] = useState<Draft>(initial);
+  /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
+  // Not formChanged(): importing formGuards.ts here moves it in the school's built file.
+  const typed = __ORG_PERSONNEL__ && JSON.stringify(draft) !== JSON.stringify(initial);
+  const leave = () => askToClose(typed, onClose);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useEffect(() => { closeRef.current = leave; });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [studentQuery, setStudentQuery] = useState('');
@@ -1173,6 +1186,14 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
 
   function set<K extends keyof Draft>(key: K, value: Draft[K]) {
     setDraft(d => ({ ...d, [key]: value }));
+  }
+  /** Personnel builds: a new registration starts with words to sign. They go in
+   *  only while that box is empty, and come out only as they went in, so typed
+   *  words are never touched. */
+  function pickKind(kind: FormKind) {
+    const words = registrationDraft(todayStr()).signatureStatement;
+    const [from, to] = kind === 'registration' ? ['', words] : [words, undefined];
+    setDraft(d => ({ ...d, formKind: kind, ...(isNew && (d.signatureStatement ?? '') === from ? { signatureStatement: to } : {}) }));
   }
   /** Name and email move together, always. The name is what students and the
    *  calendar show; the email is what routes the appointments. */
@@ -1241,20 +1262,20 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
     // rejected at send time, after the student filled the whole form in.
     // Refused here, which is the only way the combination could be created.
     if (openMode && draft.questions.some(q => q.type === 'timeslot')) {
-      setSaveError('“Anyone with the link” forms can’t offer time slots — the slot has to be held for someone on the roster. Remove the time slot question, or pick a different audience.');
+      setSaveError(__ORG_PERSONNEL__ ? 'A form can’t offer time slots here. Remove the time slot question, then save.' : '“Anyone with the link” forms can’t offer time slots — the slot has to be held for someone on the roster. Remove the time slot question, or pick a different audience.');
       return;
     }
     // Same anchor problem for a signed PDF (#sign-pdf): storage.rules files it
     // under a student doc, and an open sign-up has none.
     if (openMode && draft.signPdf) {
-      setSaveError(__ORG_PERSONNEL__ ? '“Anyone with the link” forms can’t collect a signed PDF — the signed form is filed under a person on the roster. Remove the PDF, or pick a different audience.' : '“Anyone with the link” forms can’t collect a signed PDF — the signed form is filed under a student on the roster. Remove the PDF, or pick a different audience.');
+      setSaveError(__ORG_PERSONNEL__ ? 'A form can’t collect a signed PDF here. Remove the PDF, then save.' : '“Anyone with the link” forms can’t collect a signed PDF — the signed form is filed under a student on the roster. Remove the PDF, or pick a different audience.');
       return;
     }
     // A question with slots/options but no label would be filtered away below.
     // Stop instead: silently deleting a built-out time slot grid is data loss.
     const unnamed = draft.questions.findIndex(q => !q.label.trim() && signupQuestionHasContent(q));
     if (unnamed >= 0) {
-      setSaveError(`Question ${unnamed + 1} has answers or time slots but no question text — name it so it isn't dropped.`);
+      setSaveError(__ORG_PERSONNEL__ ? `Question ${unnamed + 1} has no question text. Write the question, or remove it.` : `Question ${unnamed + 1} has answers or time slots but no question text — name it so it isn't dropped.`);
       return;
     }
     setSaving(true); setSaveError('');
@@ -1297,13 +1318,13 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
       onClose();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 
   return (
-    <div className="dir-tab-page">
-      <button className="dir-drawer-back" onClick={onClose}>
+    <div className="dir-tab-page" {...(__ORG_PERSONNEL__ && typed ? { 'data-typed': '1' } : {})}>
+      <button className="dir-drawer-back" onClick={__ORG_PERSONNEL__ ? leave : onClose}>
         <ChevronLeft size={16} /> {isNew ? 'All forms' : 'Back to this form'}
       </button>
       <div className="dir-signup-detail-head">
@@ -1313,11 +1334,13 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
           <div className="dir-field">
             <label className="dir-label" htmlFor="form-kind">Kind of form</label>
             <Pick id="form-kind" className="dir-select" value={formKindOf(draft)}
-              onChange={e => set('formKind', e.target.value as FormKind)}>
+              onChange={__ORG_PERSONNEL__ ? e => pickKind(e.target.value as FormKind) : e => set('formKind', e.target.value as FormKind)}>
+              {/* A permission slip files its signed PDF under a student on the
+                  roster; a personnel org has none, so it is not offered there. */}
               {(__ORG_PERSONNEL__ ? FORM_KINDS.filter(k => k !== 'permission') : FORM_KINDS).map(k => <option key={k} value={k}>{FORM_KIND_LABEL[k]}</option>)}
             </Pick>
             {__ORG_PERSONNEL__
-              ? <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for players and for your list. It changes nothing else.</div>
+              ? <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for players and for your list. {isNew ? 'A registration also starts with words to sign, under Signature.' : 'It changes nothing else.'}</div>
               : <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list — it changes nothing else.</div>}
           </div>
 
@@ -1325,7 +1348,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             <label className="dir-label">Title *</label>
             <LineBox className="dir-input" value={draft.title} autoFocus
               onChange={e => set('title', e.target.value)}
-              placeholder={__ORG_PERSONNEL__ ? "e.g. Concert availability — who's in?" : "e.g. All-State auditions — who's in?"} />
+              placeholder={__ORG_PERSONNEL__ ? 'e.g. Concert availability: who can play?' : "e.g. All-State auditions — who's in?"} />
           </div>
 
           <div className="dir-field">
@@ -1339,11 +1362,11 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               <option value="">Nobody in particular</option>
               {ownerOptions.map(d => (
                 <option key={d.email} value={d.email}>
-                  {d.name?.trim() || d.email} — {directorRoleLabels(d)}
+                  {d.name?.trim() || d.email}{__ORG_PERSONNEL__ ? ', ' : ' — '}{directorRoleLabels(d)}
                 </option>
               ))}
             </Pick>
-            <div className="dir-signup-help">
+            {(!__ORG_PERSONNEL__ || draft.ownerEmail) && <div className="dir-signup-help">
               {hasTimeslots ? (
                 <>
                   Booked times sync automatically to <strong>{draft.ownerName?.trim() || 'this person'}</strong>&rsquo;s
@@ -1357,7 +1380,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                   booked times will land on this person&rsquo;s calendar too.
                 </>
               )}
-            </div>
+            </div>}
           </div>
 
           <div className="dir-field">
@@ -1393,9 +1416,8 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             {__ORG_PERSONNEL__ ? (
               openMode ? (
                 <div className="dir-signup-help">
-                  Any player with the link can fill this in. They type their own name, so
-                  nobody picks it from a list. Send them the link, for example from Messages,
-                  Write to players. Time slots and a PDF to sign can’t be used on it.
+                  Anyone with the link can fill this in. Players also find it on their own page
+                  while it is open. They type their own name, so nobody picks it from a list.
                 </div>
               ) : (
                 <div className="dir-signup-help">
@@ -1565,7 +1587,8 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                   <option value="short">Short answer</option>
                   <option value="long">Long answer</option>
                   <option value="choice">Pick one</option>
-                  <option value="timeslot">Time slot</option>
+                  {/* No AISO form may offer times (handleSave), so only a question that already does still says so. */}
+                  {__ORG_PERSONNEL__ && q.type !== 'timeslot' ? null : <option value="timeslot">Time slot</option>}
                   <option value="yesno">Yes / No</option>
                 </Pick>
                 <label className={`dir-checkbox-tag ${q.required ? 'required' : 'optional'}`}>
@@ -1604,8 +1627,10 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             <Plus size={15} /> Add a question
           </button>
 
-          <div className="dir-signup-section">The official form, signed on the page</div>
-          <div className="dir-field">
+          {/* A personnel org's forms cannot be saved with a PDF to sign
+              (handleSave), so it is not offered: only one already there shows. */}
+          {!__ORG_PERSONNEL__ || draft.signPdf ? <div className="dir-signup-section">The official form, signed on the page</div> : null}
+          {!__ORG_PERSONNEL__ || draft.signPdf ? <div className="dir-field">
             <FileUpload
               folder={`documents/signups/${uploadId}`}
               attachments={draft.signPdf ? [draft.signPdf] : []}
@@ -1624,18 +1649,21 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               finger and date it, and you get their filled-in PDF back. Only directors
               can open the signed copies.
             </div>
-          </div>
+          </div> : null}
 
           <div className="dir-signup-section">Signature</div>
           <div className="dir-field">
             <label className="dir-label">{__ORG_PERSONNEL__ ? 'What the signer is agreeing to' : 'What the student is agreeing to'}</label>
             <RichTextArea value={draft.signatureStatement ?? ''} rows={4}
               onChange={v => set('signatureStatement', v)}
-              placeholder="Leave empty to just collect names and answers — no signature." />
-            <div className="dir-signup-help">
+              placeholder={__ORG_PERSONNEL__ ? 'Leave empty if no signature is needed.' : 'Leave empty to just collect names and answers — no signature.'} />
+            {__ORG_PERSONNEL__ ? <div className="dir-signup-help">
+              If you write something here, the player types their full name to sign, and the Hub
+              records the date and time with it.
+            </div> : <div className="dir-signup-help">
               Filled in = {__ORG_PERSONNEL__ ? 'the player' : 'the student'} types their full name to sign, and the Hub records
               the date and time with it.
-            </div>
+            </div>}
           </div>
           {!__ORG_PERSONNEL__ && draft.signatureStatement?.trim() && (
             <div className="dir-field">
@@ -1651,10 +1679,11 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             <label className="dir-label">Link to the official form (optional)</label>
             <LineBox className="dir-input" value={draft.formUrl ?? ''}
               onChange={e => set('formUrl', e.target.value)}
-              placeholder="https://… (Drive, district site, FMEA)" />
+              placeholder={__ORG_PERSONNEL__ ? 'https://…' : 'https://… (Drive, district site, FMEA)'} />
             <div className="dir-signup-help">
-              Shown on the form’s page so students can read the real paperwork
-              before they sign here.
+              {__ORG_PERSONNEL__
+                ? 'Shown on the form’s page, so people can read the real paperwork before they sign here.'
+                : 'Shown on the form’s page so students can read the real paperwork before they sign here.'}
             </div>
           </div>
 
@@ -1668,7 +1697,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
       <div className="dir-page-actions">
         {saveError && <div className="dir-signup-error">⚠ {saveError}</div>}
         <div className="dir-page-actions-row">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? leave : onClose}>Cancel</button>
           <button className="dir-btn dir-btn-primary" disabled={!draft.title.trim() || saving} onClick={handleSave}>
             {saving ? 'Saving…' : isNew ? 'Create form' : 'Save'}
           </button>

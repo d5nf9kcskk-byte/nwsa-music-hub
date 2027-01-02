@@ -84,7 +84,7 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
               {/* A personnel org's post may be for some sections (#announce-push): it says which. */}
               {__ORG_PERSONNEL__ && forSections(a) ? (
                 <span className="pub-announce-tag pub-announce-tag-all">{forSections(a)}</span>
-              ) : showEnsembleTag && a.ensembleId === null && (
+              ) : __ORG_PERSONNEL__ ? null : showEnsembleTag && a.ensembleId === null && (
                 <span className="pub-announce-tag pub-announce-tag-all">{t('announce.all')}</span>
               )}
             </div>

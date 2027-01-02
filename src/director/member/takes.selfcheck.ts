@@ -291,9 +291,9 @@ throws(() => record({ getAudioTracks: () => [], getTracks: () => [] } as unknown
 
 { // A take goes only by the player's own Delete.
   const card = readFileSync(new URL('./RecorderCard.tsx', import.meta.url), 'utf8');
-  check((card.match(/deleteTake\(/g) ?? []).length === 1 && /Delete this take\?[^\n]*\n\s*try \{ await deleteTake\(take\)/.test(card), 'the card deletes a take only when the player says so: not on Redo, not on Save');
+  check((card.match(/deleteTake\(/g) ?? []).length === 1 && /const drop = async \(\) => \{\n\s*if \(!take\) return;\n[^\n]*\n\s*try \{ await deleteTake\(take\)/.test(card) && /Delete this take\?[^]*?onClick=\{\(\) => \{ if \(Date\.now\(\) - dropping >= 500\) void drop\(\); \}\}>Delete</.test(card), 'the card deletes a take only when the player says so: not on Redo, not on Save');
   const rows = readFileSync(new URL('./ReaderSounds.tsx', import.meta.url), 'utf8');
-  check((rows.match(/deleteTake\(/g) ?? []).length === 1 && /if \(!window\.confirm\([^\n]*return;\n\s*if \(r\.take\) await deleteTake\(r\.take\)/.test(rows), 'nor does the list');
+  check((rows.match(/deleteTake\(/g) ?? []).length === 1 && /what: 'rename' \| 'delete' \| 'share'[^]*?\} else if \(what === 'delete'\) \{\n\s*if \(r\.take\) await deleteTake\(r\.take\)/.test(rows) && (rows.match(/act\(r, [^)]*'delete'/g) ?? []).length === 1 && /onSubmit=\{e => \{ e\.preventDefault\(\); void act\(r, 'delete'\)/.test(rows), 'nor does the list');
 }
 
 { // Whose they are: a new password makes a new account, with a new id, for the same address.
@@ -329,8 +329,8 @@ check(takeFileName({ at: 1, name: '../a/b: "c"?', type: 'audio/mp4;codecs=mp4a.4
   // The reader's own lines: Record in the bar and in the list, the recorder's card, and where a saved take is then seen.
   const by = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   const reader = by('./PartReader.tsx'), sounds = by('./ReaderSounds.tsx');
-  check(reader.includes("takes={WRITES && marks && !__ORG_STANDALONE__ ? { piece: pieceKeyOf(here?.path), onSaved: () => { if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}")
-    && reader.includes("if (c && recording) { openTool('takes'); return; }") && reader.includes('if (recording) { setInkNote(STOP_FIRST); return; }\n    // A second tap') && reader.includes("[recording, draw, concert, cropping || !!placing, toolBox === 'takes']") && reader.includes("if (t === 'tuner' && recording) { setInkNote(STOP_FIRST); return; }") && reader.includes("if (e.key === 'Escape' && recording && !concert")
+  check(reader.includes("takes={WRITES && heard && !__ORG_STANDALONE__ ? { piece: heard.piece, onSaved: of => { if (of !== heard.piece) setInkNote(SAVED_THERE); else if (draw) setInkNote('Saved. It is in your recordings of this piece.'); else openSounds('list'); }, onRunning: on => { setRecording(on); if (!on) setInkNote(n => (n === STOP_FIRST ? '' : n)); }, listed: !!soundCard } : undefined}")
+    && reader.includes("if (c && recording) { openTool('takes'); return; }") && reader.includes('if (recording) { setInkNote(STOP_FIRST); return; }\n    // A finished take') && reader.includes("[recording, draw, concert, cropping || !!placing || !!arranging, toolBox === 'takes']") && reader.includes("if ((t === 'tuner' || t === 'metro') && recording) { setInkNote(STOP_FIRST); return; }") && reader.includes("if (e.key === 'Escape' && recording && !concert")
     && /onRecord=\{from => \{ aimAt\([^;]*\); openTool\('takes'\); \}\}/.test(reader)
     && sounds.includes("tail={recordBtn()}") && sounds.includes("recordBtn('dir-reader-pill')") && sounds.includes('onRecord && canAdd && piece &&')
     && /signing out deletes it, after a warning/.test(by('./helpWords.ts')),

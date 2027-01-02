@@ -31,9 +31,12 @@
 .dir-member .dir-header-title { font-size: var(--m-18); }
 .dir-member .dir-header-sub { font-size: var(--m-13); }
 .dir-member .dir-btn { font-size: var(--m-16); }
+/* Here a button is as wide as its words, so the room at the sides is its own to bring: at the look's 10px, which is for
+   buttons that stretch, "Open" and "Next" were circles. Outranks hub2Staff.css (0,5,0). */
+:root[data-hub2="on"] .dir-app.dir-member .dir-btn.dir-btn { padding-inline: 18px; }
 .dir-member .dir-field-hint { font-size: var(--m-13); }
 .dir-member .dir-label { font-size: var(--m-11); }
-.dir-member .dir-today-tag { font-size: var(--m-11); }
+.dir-member .dir-today-tag { font-family: var(--hub2-font-body, inherit); font-size: var(--m-11); letter-spacing: 0; margin-left: 4px; }
 .dir-member .dir-contract-pill { font-size: var(--m-11); }
 .dir-member .dir-contract-terms { border-radius: var(--m-box); }
 .dir-member .dir-drawer-title { font-size: var(--m-18); }
@@ -78,38 +81,17 @@
   z-index: 20;
   display: flex;
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
   /* Out to the screen's edges: .dir-content is inset by the safe area (a
      phone on its side), so the strip pays that back. */
   margin: 0 calc(0px - var(--m-gutter) - env(safe-area-inset-right)) 18px calc(0px - var(--m-gutter) - env(safe-area-inset-left));
   padding: 12px calc(var(--m-gutter) + env(safe-area-inset-right)) 12px calc(var(--m-gutter) + env(safe-area-inset-left));
-  /* A chip the strip scrolls to (Tab) stops on the cards' edge. */
-  scroll-padding-inline: calc(var(--m-gutter) + env(safe-area-inset-left)) calc(var(--m-gutter) + env(safe-area-inset-right));
   background: var(--dir-bg);
   border-bottom: 1px solid var(--dir-border);
 }
-.dir-member-nav::-webkit-scrollbar { display: none; }
-/* The menu in the page's groups (#player-groups). On a phone one strip, a
-   hairline between groups and no names (no room); on the rail, each group
-   that holds more than one entry under its name. */
-.dir-member-nav-group { display: flex; flex: none; gap: 6px; align-items: center; }
-.dir-member-nav-group + .dir-member-nav-group { padding-left: 12px; border-left: 1px solid var(--dir-border); margin-left: 6px; }
+/* The menu in the page's groups (#player-groups), on the rail only: each
+   group that holds more than one entry under its name. */
+.dir-member-nav-group { display: contents; }
 .dir-member-nav-label { display: none; }
-/* A chip never runs hard into the screen's edge (Grant, 2026-12-19: "chips
-   cut off at both sides"). The gutter at each end of the strip, where
-   nothing sits at rest, fades to nothing, so a chip scrolled past the cards'
-   edge melts away instead of being cut. On the strip itself, never a parent:
-   its blur is its own (hub2Glass.css, the backdrop-root trap). Not the rail. */
-@media (max-width: 1023.98px) {
-  .dir-member-nav {
-    --m-fade: linear-gradient(to right,
-      transparent env(safe-area-inset-left), #000 calc(var(--m-gutter) + env(safe-area-inset-left)),
-      #000 calc(100% - var(--m-gutter) - env(safe-area-inset-right)), transparent calc(100% - env(safe-area-inset-right)));
-    -webkit-mask-image: var(--m-fade);
-    mask-image: var(--m-fade);
-  }
-}
 /* A short screen (a phone on its side): the strip scrolls away with the page
    instead of holding a third of it. */
 @media (max-height: 500px) { .dir-member-nav { position: static; } }
@@ -130,16 +112,58 @@
   white-space: nowrap;
 }
 .dir-member-nav a:hover { background: color-mix(in srgb, var(--dir-text) 7%, var(--dir-surface)); }
-.dir-member-nav a[aria-current] { background: var(--dir-text); border-color: var(--dir-text); color: var(--dir-bg); }
+.dir-member-nav a[aria-current], .dir-member-nav .dir-member-nav-more:has([aria-current]) { background: var(--dir-text); border-color: var(--dir-text); color: var(--dir-bg); }
 .dir-member-nav a:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
 /* Until every section it lists is known (MemberApp's menuReady), the strip
    keeps its height with its entries hidden, so it never grows or shifts under
    the thumb as the page's details land. */
 .dir-member-nav[aria-busy="true"] > * { visibility: hidden; }
-/* The staff Player view: while a part is open, the view's own bar leaves the
+/* Below the laptop's side menu the strip is four places and More (#short-menu, Jan 2027): equal boxes, the words on two
+   lines where they need it, in the same 44px. More is the phone's own list (Pick.tsx). With bigger words, or on the
+   smallest phone, the last of them take a second line: nothing slides and no word is cut (Grant, 2026-12-19: "chips cut
+   off at both sides"). MemberApp's `stripHeight` says how tall that is, so a section stops under it. */
+.dir-member-nav .dir-member-nav-more { display: none; }
+@media (max-width: 1023.98px) {
+  .dir-member-nav { flex-wrap: wrap; gap: 4px; }
+  .dir-member-nav[data-tall] { position: static; }
+  .dir-member-nav a:not(.dir-member-nav-main), .dir-member-nav a svg { display: none; }
+  .dir-member-nav :is(.dir-member-nav-main, .dir-member-nav-more) {
+    flex: 1 1 0;
+    min-width: min-content;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 2px 4px; /* 360px wide, the four places and More are still one line */
+    border: 1px solid var(--dir-border);
+    border-radius: var(--m-box);
+    font-size: var(--m-15);
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+  }
+  .dir-member-nav-more::after { content: '\25BE'; }
+}
+@media (max-width: 599.98px) { .dir-member-nav :is(.dir-member-nav-main, .dir-member-nav-more) { font-size: var(--m-13); } }
+/* The staff Player view (MusicianView.tsx): the player's page under a dark bar. Its two pickers stand between the
+   view's name and the way back; on a phone they take a line of their own, one under the other when the words need it. */
+.dir-musician-view { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; outline: none; }
+.dir-musician-name { display: grid; line-height: 1.2; }
+.dir-musician-name > small { font-size: var(--m-13); opacity: .8; }
+.dir-musician-picks { flex: 1 1 0; display: flex; flex-wrap: wrap; gap: 8px; max-width: 640px; }
+@media (max-width: 699.98px) { .dir-musician-picks { order: 1; flex-basis: 100%; max-width: none; } }
+/* Its copy in a melt stands over the office's own page, so it brings its ground with it. */
+.dir-musician-view.hub2-ghost { background: var(--dir-bg); }
+/* While a part is open, the view's own bar leaves the
    tab order. The reader covers it, and the page under the reader is inert. */
-:root:has(.dir-part-reader) .dir-musician-bar { visibility: hidden; }
-.dir-musician-bar > .dir-musician-exit { min-height: 44px; font-family: inherit; color: #0f172a; }
+:root:has(.dir-part-reader:not(.dir-home-tools)) .dir-musician-bar { visibility: hidden; }
+/* Ground and words together: this bar is dark in both themes, and the stock
+   button's --dir-surface goes dark with the theme under dark words. */
+.dir-musician-bar > .dir-tool-btn.dir-musician-exit { min-height: 44px; font-family: inherit; background: #fff; color: #0f172a; }
+/* The ring round what has the focus is the light blue of a pale page, not seen on this bar: gold. */
+.dir-musician-bar { --dir-blue: #e2b257; }
 
 /* ── Sections: a panel with an edge, a heading that names it ──
    Grant, 2026-12-19: "not enough visible division between areas... what is
@@ -155,7 +179,7 @@
    The top (Next rehearsal, To do, Coming up) sits above every group.
    Inside a group the panels are close (12px); between groups, far (44px). */
 .dir-member-main section {
-  scroll-margin-top: 76px;
+  scroll-margin-top: calc(var(--m-strip, 69px) + 7px);
   margin: 0 0 14px;
   padding: 18px;
   background: var(--dir-surface);
@@ -165,26 +189,11 @@
 }
 .dir-member-main section:last-child { margin-bottom: 0; }
 .dir-member-group { margin-top: 44px; }
-.dir-member-group > section { margin-bottom: 12px; }
-/* After the panel heading's rule, which its id also matches (Contract and pay). */
-.dir-member-main h2.dir-member-group-title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  scroll-margin-top: 76px;
-  margin: 0 2px 12px;
-  font-size: var(--m-22);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -.01em;
-  color: var(--dir-text);
-}
-.dir-member-main h2.dir-member-group-title::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--dir-text) 22%, transparent); }
-.dir-member-group-title:focus { outline: none; } /* focus only marks where the menu landed */
+.dir-member-group > :is(section, .dir-member-more) { margin-bottom: 12px; }
 .dir-member-main :is(h2, h3)[id^="m-"] {
   display: flex;
+  flex-wrap: wrap; /* a phone's own very large text: a long name goes under its picture, never off the card */
   align-items: center;
-  flex-wrap: wrap;
   gap: 10px;
   margin: 0 0 14px;
   font-size: var(--m-18);
@@ -202,6 +211,21 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--dir-text) 8%, transparent);
 }
+/* After the panel heading's rule, which its id also matches (Contract and pay). */
+.dir-member-main h2.dir-member-group-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  scroll-margin-top: calc(var(--m-strip, 69px) + 7px);
+  margin: 0 2px 12px;
+  font-size: var(--m-22);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -.01em;
+  color: var(--dir-text);
+}
+.dir-member-main h2.dir-member-group-title::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--dir-text) 22%, transparent); }
+.dir-member-group-title:focus { outline: none; } /* focus only marks where the menu landed */
 /* A sub-area of a panel: bold, with room above and a firmer rule under it than the rows' hairlines. */
 .dir-member-sub {
   margin: 22px 0 2px;
@@ -256,9 +280,10 @@
 /* ── A contract card's heading, its pill and title (#contract-tap) ──
    A button when a tap opens something, with a chevron at the right to say
    so; the pill and title wrap as before, and the pill keeps its colours. */
-.dir-member-contract { scroll-margin-top: 76px; }
+.dir-member-contract { scroll-margin-top: calc(var(--m-strip, 69px) + 7px); }
+.dir-member-contract:first-child { margin-top: -14px; } /* its heading is a finger high: without this the panel opens on an empty band */
 .dir-member-contract-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.dir-member-contract-title { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.dir-member-contract-title { min-width: 0; font-size: var(--m-16); font-weight: 700; overflow-wrap: anywhere; }
 button.dir-member-contract-head {
   position: relative;
   width: 100%;
@@ -283,7 +308,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    sheet's), at a size a phone reads, line breaks kept. Open while it waits
    for them; folded once signed. */
 .dir-member-agreement { margin-top: 10px; }
-.dir-member-agreement > summary { cursor: pointer; padding: 10px 0; font-size: var(--m-15); font-weight: 700; }
+.dir-member-agreement > summary { cursor: pointer; padding: 13px 0; font-size: var(--m-15); font-weight: 700; }
 .dir-member-agreement .dir-contract-terms {
   margin-top: 0;
   max-width: 68ch;
@@ -315,6 +340,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* ── Next rehearsal (Grant, 2026-12-19): when, where and what is rehearsed,
    in plain words. Nothing in it opens a part: parts open only from My parts. ── */
 .dir-member-rehearsal-title { margin: 0; font-size: var(--m-32); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
+.dir-member-row + .dir-member-rehearsal-title { margin-top: 16px; }
 .dir-member-rehearsal-when { margin: 6px 0 0; font-size: var(--m-18); font-weight: 600; font-variant-numeric: tabular-nums; }
 .dir-member-rehearsal-facts {
   display: flex;
@@ -326,6 +352,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   color: var(--dir-text-muted);
 }
 .dir-member-rehearsal-facts > span { display: inline-flex; align-items: center; gap: 5px; }
+.dir-member-rehearsal-facts svg { flex: none; width: 1em; height: 1em; }
 /* "Open in Maps" and the day-of phone number: real links, underlined, in the
    text colour. The phone number had none of its own and took the browser's
    blue, unreadable on a dark panel (2026-12-11). */
@@ -334,8 +361,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-rehearsal-facts > a { display: inline-flex; align-items: center; min-height: 44px; }
 .dir-member-rehearsal-notes { margin: 12px 0 0; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
 .dir-member-rehearsal-call { margin: 12px 0 0; font-size: var(--m-15); line-height: 1.5; }
-.dir-member-rehearsal-call svg { vertical-align: -2px; }
+.dir-member-rehearsal-call svg { width: 1em; height: 1em; margin-right: 4px; vertical-align: -.14em; }
 .dir-member-rehearsal-call a { white-space: nowrap; }
+.dir-member-concert-dl > span > svg { flex: none; width: 1em; height: 1em; }
 /* What follows the music is the extra: a hairline over it, so the
    rehearsal and its music read first (#player-groups). */
 .dir-member-rehearsal-extra { margin-top: 16px; border-top: 1px solid var(--dir-border); }
@@ -364,7 +392,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-todo-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--dir-border); }
 .dir-member-todo-list > li:first-child { padding-top: 0; border-top: 0; }
 .dir-member-todo-list > li:last-child { padding-bottom: 0; }
-.dir-member-todo-list > li > div { flex: 1 1 12em; min-width: 0; }
+.dir-member-todo-list > li > div { flex: 1 1 7em; min-width: 0; }
 .dir-member-todo-icon { flex: none; color: var(--hub2-plum-text, var(--dir-text)); }
 .dir-member-todo-list .dir-btn { flex: 0 0 auto; min-height: 44px; text-decoration: none; }
 
@@ -373,25 +401,38 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-calls .dir-member-list > .dir-member-row:first-child { padding-top: 0; }
 
 /* Excused on a call (the roll's mark). Empty when not excused. */
-.dir-member-rehearsal-timeoff { margin: 12px 0 0; }
+.dir-member-rehearsal-timeoff { margin: 8px 0 0; }
 .dir-member-rehearsal-timeoff:empty { display: none; }
 /* A request's title (#request-rows): a link to its call or a button to its
    part, underlined with a chevron, the status pill beside it. */
-.dir-member-req-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.dir-member-req-title { font-weight: 700; font-size: var(--m-15); }
+.dir-member-req-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.dir-member-req-title { flex: 1 1 min-content; font-weight: 700; font-size: var(--m-15); } /* beside its pill while its longest word fits there */
 .dir-member-req-open {
-  flex: 1 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px;
-  padding: 0; border: 0; background: none; color: var(--dir-text); font-family: inherit; text-align: left; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-block: -12px;
+  padding: 12px 0; border: 0; background: none; color: var(--dir-text); font-family: inherit; text-align: left; cursor: pointer;
 }
-.dir-member-req-open > span:first-child { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.dir-member-req-open > span:first-child { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: break-word; }
 .dir-member-req-open:disabled { cursor: progress; }
 .dir-member-req-go { flex: 0 0 auto; color: var(--dir-primary); }
 /* Where a part request lands: outlined while it has focus. */
 .dir-member-req-row:focus, .dir-member-row[id^="m-piece-"]:focus, .dir-member-row[id^="m-ann-"]:focus { outline: 2px solid var(--dir-primary); outline-offset: 4px; border-radius: var(--m-box); }
+/* The request form: a question stands close to its own box and clear of the one before it. */
+.dir-member-req-form { margin-bottom: 16px; }
+.dir-member-req-form > label:not(.tick-row) { display: block; margin: 14px 0 6px; }
+.dir-member-req-form > label:first-child { margin-top: 0; }
+.dir-member-req-form fieldset { margin: 14px 0 0; padding: 0; border: 0; }
+.dir-member-req-form legend { padding: 0; margin-bottom: 6px; }
+/* "Yes" and "No" at the look's 10px were circles. */
+.dir-app.dir-member .dir-member-req-form fieldset .dir-tool-btn { padding-inline: 18px; }
+/* A button under a sentence does not touch it. */
+.dir-member-main section > p + .dir-tool-btn, .dir-member-req-form > p + .dir-btn { margin-top: 12px; }
 /* A contract's calls (#contract-calls), one line each. */
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }
 /* The office's posts (#office-posts): the body, then its links and files. */
 .dir-member-post-body { margin-top: 4px; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
+/* Under a post: its day at the left, Share at the right, where it cannot be read as part of the title. */
+.dir-member-post-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 8px; font-size: var(--m-15); color: var(--dir-text-muted); }
+.dir-member-news > .dir-tool-btn { margin-top: 12px; }
 /* An urgent post looks urgent: the warning colour down its side (a severity
    stripe, so it keeps its line under the look) and a tint behind it. */
 .dir-member-row.dir-member-post-urgent {
@@ -404,7 +445,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 }
 .dir-member-news > h2 + .dir-member-post-urgent { margin-top: 0; }
 /* Why a piece in My parts has no part. */
-.dir-member-piece-state { margin: 4px 0 0; font-size: var(--m-15); }
+.dir-member-piece-state { margin: 4px 0 8px; font-size: var(--m-15); }
 /* A principal's section chairs under a piece (#principal-assign): one fold per concert they lead it on. */
 .dir-member-section-chairs { flex-basis: 100%; width: 100%; margin-top: 8px; }
 /* Its way in is a button, never a heading (Grant, 2026-12-19: "It's just text."): the page's own
@@ -437,20 +478,25 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member .clamped-text-toggle { font-size: var(--m-15); min-height: 44px; }
 /* The contract's money, line by line (the staff sheet's CompensationTable). */
 .dir-member .contract-comp { font-size: var(--m-15); }
+.dir-member .contract-comp td:first-child { padding-left: 0; }
+.dir-member .contract-comp td:last-child { padding-right: 0; }
 /* On a phone each pay line's label takes its own row above its numbers. Four
    columns at Largest (Aa) need about 346px and the panel has 316 at 390 wide,
    so the money ran past the panel's edge. The printed agreement is untouched. */
 @media (max-width: 599px) {
-  .dir-member .contract-comp tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
-  .dir-member .contract-comp td:first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
-  .dir-member .contract-comp td:nth-child(2) { white-space: normal; }
-  .dir-member .contract-comp tfoot tr { grid-template-columns: minmax(0, 1fr) auto; }
-  .dir-member .contract-comp tfoot td:first-child { grid-column: auto; }
+  .dir-member .contract-comp tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--dir-border); } /* what does not fit (very large text) goes under, never over */
+  .dir-member .contract-comp tfoot tr { border-bottom: 0; }
+  .dir-member .contract-comp td { border-bottom: 0; }
+  .dir-member .contract-comp td:first-child { flex: 1 0 100%; padding-bottom: 0; }
+  .dir-member .contract-comp :is(td:nth-child(2), tfoot td:first-child) { flex: 1 1 auto; padding-left: 0; }
+  .dir-member .contract-comp td:last-child { min-width: 4.8em; margin-left: auto; }
 }
 .dir-member-post-links { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: var(--m-15); }
 .dir-member-post-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* 16px or larger, or an iPhone zooms the page when a box is tapped. */
-.dir-member-main :is(input, select, textarea, .pick) { font-size: max(16px, var(--m-16)); }
+.dir-app.dir-member .dir-member-main :is(input, select, textarea, .pick) { font-size: max(16px, var(--m-16)); }
+.dir-member .off-email-tick { font-size: var(--m-16); }
+.dir-member .share-btn { font-size: var(--m-15); }
 /* The office's library sheet is outside the player page: the same floor, so an iPhone does not zoom there either. */
 .dir-library-sheet :is(input, select, textarea, .pick) { font-size: max(16px, var(--m-16)); }
 /* A hint in the page's own muted ink. A box's edge is the app's field edge
@@ -471,8 +517,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-welcome { margin: 0 0 14px; font-size: var(--m-15); line-height: 1.5; }
 /* A call's times stay on one line, except where one line is wider than the
    screen (200% zoom with Largest text: "7:30 PM – 9:30 PM ET" is 251px). */
-.dir-member-nowrap { white-space: nowrap; }
-@media (max-width: 279.98px) { .dir-member-nowrap { white-space: normal; } }
+.dir-member-nowrap { display: inline-block; } /* kept whole while it fits its line, and wrapped inside itself when it cannot */
 /* The player's chair on a file printed for several ("You play Horn 3"). */
 .dir-member-chair { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
 /* ── A list of things is a list (Grant, 2026-12-19: "buttons instead of
@@ -515,7 +560,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The small words under a thing's name, a dot between each. */
 .dir-line-meta > :has(+ .dir-line-tag)::after { content: "·"; margin-left: 6px; color: var(--dir-text-muted); font-weight: 400; }
 .dir-line-meta .dir-member-chair { color: var(--dir-text); }
-.dir-line-tag { display: inline-flex; align-items: center; gap: 3px; }
+.dir-line-tag { display: inline-flex; align-items: center; gap: 5px; }
 .dir-line-meta:empty { display: none; }
 .dir-line-item:hover:not(:disabled) { background: color-mix(in srgb, var(--dir-text) 5%, transparent); }
 .dir-line-item:focus-visible { outline: 2px solid var(--dir-text); outline-offset: -2px; }
@@ -618,10 +663,14 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 }
 .dir-library-sheet-body > .dir-library { max-width: 760px; margin: 0 auto; }
 /* The rows under Coming up: each one opens that call's page. */
-.dir-member-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; min-height: 44px; color: inherit; text-decoration: none; }
+.dir-member-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; align-content: center; gap: 2px 12px; min-height: 44px; color: inherit; text-decoration: none; }
+/* On a phone every coming call is two lines: a short one ("Orchestra photo") lay flat between the others. */
+@media (max-width: 599px) { .dir-member-after { flex-flow: column nowrap; justify-content: center; align-items: flex-start; } }
 .dir-member-after:hover > :first-child, .dir-member-after:focus-visible > :first-child { text-decoration: underline; }
-.dir-member-more { margin: 10px 0 0; font-size: var(--m-15); }
-.dir-member-more .dir-btn { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; }
+.dir-member-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 10px 0 0; font-size: var(--m-15); }
+.dir-member-more .dir-btn { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 8px; }
+/* A quiet button beside a link: at 18px a side the two no longer shared a line at 390. */
+:root[data-hub2="on"] .dir-app.dir-member .dir-member-more .dir-btn.dir-btn { padding-inline: 12px; }
 .dir-member-more a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .dir-member-foot { margin: 18px 0 0; text-align: center; }
 .dir-member .dir-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -644,7 +693,6 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
     top: 28px;
     margin: 0;
     padding: 10px;
-    overflow: visible;
     border: 1px solid var(--dir-border);
     border-radius: var(--dir-radius);
     background: var(--dir-surface);
@@ -655,13 +703,13 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
      words wrap and the icon keeps its size (it was squeezed to nothing). */
   .dir-member-nav a { white-space: normal; padding-block: 6px; }
   .dir-member-nav a svg { flex: none; }
-  .dir-member-nav-group { flex-direction: column; align-items: stretch; gap: 2px; }
-  .dir-member-nav-group + .dir-member-nav-group { margin: 8px 0 0; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--dir-border); }
+  .dir-member-nav-group { display: flex; flex-direction: column; gap: 2px; }
+  .dir-member-nav-group + .dir-member-nav-group { margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--dir-border); }
   /* Off this page: a rule above it, like the groups'. */
   .dir-member-nav a.dir-member-nav-out { position: relative; margin-top: 17px; }
   .dir-member-nav a.dir-member-nav-out::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; height: 1px; background: var(--dir-border); }
   .dir-member-nav-label { display: block; padding: 4px 12px 2px; font-size: var(--m-13); font-weight: 700; color: var(--dir-text-muted); }
-  .dir-member-main section, .dir-member-group-title { scroll-margin-top: 28px; }
+  .dir-member-main { --m-strip: 21px; } /* no strip over the page here: a section stops level with the rail */
 }
 
 /* ═══ Under the look: glass, in the look's own tokens. `body` in each
@@ -694,9 +742,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
     backdrop-filter: var(--glass-chrome-fx);
   }
   :root[data-hub2="on"] body .dir-member-nav a:not([aria-current]) { background: transparent; }
+  :root[data-hub2="on"] body .dir-member-nav .dir-member-nav-more { --dir-border: var(--glass-line); } /* edged as the four beside it, not as a form's box */
   :root[data-hub2="on"] body .dir-member-nav a:not([aria-current]):hover { background: color-mix(in srgb, var(--dir-text) 7%, transparent); }
   /* Selection is plum under the look, as every selection is (hub2Staff.css). */
-  :root[data-hub2="on"] body .dir-member-nav a[aria-current] { background: var(--hub2-plum); border-color: var(--hub2-plum); color: white; }
+  :root[data-hub2="on"] body .dir-member-nav :is(a[aria-current], .dir-member-nav-more:has([aria-current])) { background: var(--hub2-plum); border-color: var(--hub2-plum); color: white; }
 
   /* Under the look a panel's heading is the body face, bold, and the group's is
      the title face, large: the two steps differ in face as well as size. */
@@ -723,6 +772,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
     font-size: var(--m-22);
     font-weight: 600;
   }
+  :root[data-hub2="on"] body .dir-app .dir-library .dir-library-shelf-head > .dir-member-sub { flex: 1 1 auto; margin: 0; font-family: var(--hub2-font-title); font-size: var(--m-22); font-weight: 600; }
   /* A list's title (a piece) is set like a programme's: the serif. */
   :root[data-hub2="on"] body .dir-app .dir-line-title { font-family: var(--hub2-font-title); font-weight: 600; letter-spacing: -.005em; }
   /* Each row of a list starts with its thing's icon in gold. */
@@ -747,8 +797,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    shimmer, because #hub2-motion allows no animation beyond the dissolve. ── */
 .dir-member-skel { display: grid; gap: 12px; padding: 18px; margin: 0 0 18px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-surface); }
 .dir-member-skel > div { height: 16px; border-radius: 999px; background: color-mix(in srgb, var(--dir-text) 10%, transparent); }
-/* While the calls load, the Next rehearsal holds their place (no jump when they land). */
-.dir-member-rehearsal .dir-member-skel { margin: 0; padding: 0; border: 0; background: none; }
+/* While the calls and posts load it holds the top of the page, the rest a screen below: nothing in view moves as they land. */
+.dir-member-main > .dir-member-skel { margin-bottom: 70vh; }
 /* No grey iOS press box: it covered a third of the music in the parts reader
    and blotted the menu pills. Inherited, so this one line reaches every tap
    on the player page, the reader included (it renders inside .dir-member).
@@ -761,6 +811,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 :root:has(.dir-member) .dir-home-hint { display: none; }
 .dir-member .dir-header-icon-btn { width: 44px; height: 44px; }
 .dir-member .dir-tool-btn { min-height: 44px; font-size: var(--m-15); }
+.dir-member-main .dir-tool-btn { gap: 8px; }
 /* A part's button wraps its name and chips on a narrow phone instead of
    running off the screen. */
 .dir-member .dir-member-parts .dir-tool-btn { flex-wrap: wrap; row-gap: 4px; max-width: 100%; white-space: normal; text-align: left; }
@@ -787,6 +838,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   font-weight: 700;
   cursor: pointer;
 }
+.dir-member[data-dir-theme="dark"] .dir-member-stage-book { color: white; }
 .dir-member-stage-book > small { font-size: var(--m-13); font-weight: 600; }
 .dir-member-stage-book:disabled { cursor: progress; }
 .dir-member-stage-book:focus-visible { outline: 2px solid var(--dir-text); outline-offset: 2px; }
@@ -912,6 +964,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    title keeps its width. */
 .dir-part-reader-head:not([data-concert]) { flex-wrap: wrap; justify-content: flex-end; }
 .dir-part-reader-head:not([data-concert]) > .dir-part-reader-title { flex: 1 1 10em; }
+/* Concert mode: the lock goes under the title only when the title's longest word needs the room (#no-cut-words). */
+.dir-part-reader-head[data-concert] { flex-wrap: wrap; justify-content: flex-end; }
+.dir-part-reader-head[data-concert] > .dir-part-reader-title { flex: 1 1 0; min-width: min-content; }
 .dir-part-reader-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-height: 48px; }
 .dir-part-reader-acts > .dir-tool-btn { gap: 8px !important; padding: 0 16px !important; }
 .dir-part-reader-acts > .dir-tool-btn > svg { width: 16px; height: 16px; }
@@ -957,7 +1012,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-tip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; font-size: var(--m-13); font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--dir-border); background: var(--rd-mark-tint); color: var(--rd-ink); }
 /* While marking, a Pencil's line may begin where a bar just came (`onBar`): the browser must not take it for a pan and cancel
    it. But where a row of the marking bar holds more than fits, a finger scrolls it. */
-.dir-part-reader[data-draw] :is(.dir-part-reader-where, .dir-part-reader-note, .dir-part-reader-arrow, .dir-part-reader-tools), .dir-part-reader[data-draw] :is(.dir-part-reader-where, .dir-part-reader-note, .dir-part-reader-tools) * { touch-action: none; }
+.dir-part-reader[data-draw] :is(.dir-part-reader-note, .dir-part-reader-arrow, .dir-part-reader-tools), .dir-part-reader[data-draw] :is(.dir-part-reader-note, .dir-part-reader-tools) * { touch-action: none; }
 .dir-part-reader[data-draw] .dir-part-reader-tools [data-more], .dir-part-reader[data-draw] .dir-part-reader-tools [data-more] * { touch-action: pan-x; }
 /* What they say to do, done on them, is for the page under them: a Pencil's first line is not lost (#reader-pencil). */
 :is(.dir-part-reader-tip, .dir-part-reader-hint) { pointer-events: none; }
@@ -1014,6 +1069,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 @media (max-width: 599px) { .dir-part-reader-arrow { width: 30px; height: 56px; margin-top: -28px; } .dir-part-reader-arrow[data-to="back"] { left: 2px; } .dir-part-reader-arrow[data-to="on"] { right: 2px; } }
 /* The surround of the page is the AISO navy (the header's colour; #reader-surround), so a sepia or cream page stands out. */
 .dir-part-reader-area { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; touch-action: none; background: var(--hub2-plum, #0e1b33); }
+/* In dark --hub2-plum is the chosen tab's dark gold (personnelLook.css), and the music stood on bright brown. */
+.dir-app[data-dir-theme="dark"] .dir-part-reader-area, :root[data-pub-theme="dark"] body > div:not(.dir-app) > .dir-part-reader .dir-part-reader-area { background: var(--rd-desk); }
 /* The page sits in the middle, and only as far down as it must to clear what stays over it (PartReader's roomOf). */
 @media screen {
   .dir-part-reader-area::before, .dir-part-reader-area::after { content: ''; flex: 1 0 0px; min-height: var(--rd-top, 0px); }
@@ -1034,8 +1091,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 /* A finger is drawing (an explicit mode): the page area wears a frame until Done. */
 .dir-part-reader[data-finger] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px var(--dir-primary); }
 .dir-part-reader-page > .dir-part-reader-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
-/* White-out (#reader-tools): paper white over the print, under the ink, so it is NOT multiplied. */
-.dir-part-reader-loupe { position: fixed; z-index: 3; width: 132px; height: 132px; border-radius: 50%; border: 2px solid #1d4ed8; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); background: white; pointer-events: none; }
+/* White-out (#reader-tools): the page's own colour over the print, under the ink, so it is NOT multiplied. */
+.dir-part-reader-loupe { position: fixed; z-index: 3; border-radius: var(--dir-radius); border: 2px solid #1d4ed8; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); background: white; pointer-events: none; }
 .dir-part-reader-loupe[hidden] { display: none; }
 .dir-part-reader-page > .dir-part-reader-wo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .dir-part-reader-note > button { min-height: 44px; margin: 2px 0 2px 4px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -1111,7 +1168,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    and the tools. The grip, the bin, Undo, Redo, Send and Done never scroll away. The order below is only for one row. */
 .dir-part-reader-bar { display: flex; flex-wrap: wrap; align-items: center; }
 .dir-part-reader-bar span { display: flex; align-items: center; flex: none; }
-.dir-part-reader-bar > .dir-part-reader-nav { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* `min-content`: the arrows and the layer's name always have what they need, so the name never lies over an arrow. */
+.dir-part-reader-bar > .dir-part-reader-nav { flex: 1 1 0; min-width: min-content; overflow-x: auto; scrollbar-width: none; }
 .dir-part-reader-bar > .dir-part-reader-out { flex: 1 0 0; min-width: max-content; justify-content: flex-end; gap: 2px; }
 .dir-part-reader-bar > .dir-part-reader-break { flex: 0 0 100%; }
 .dir-part-reader-bar > .dir-part-reader-strip { flex: 1 1 0; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -1123,21 +1181,36 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 /* A pen not saved yet: a broken edge until plus keeps it. */
 .dir-part-reader-tools button[data-new]:not([aria-pressed="true"]) { box-shadow: none; outline: 2px dashed var(--rd-muted); outline-offset: -4px; }
 .dir-part-reader-tools .dir-part-reader-plus { color: var(--rd-accent); }
-.dir-part-reader-tools .dir-part-reader-layerbtn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 4px; }
+.dir-part-reader-tools .dir-part-reader-layerbtn { display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 2px 6px; flex-direction: column; }
+/* The layer the pen is on (#reader-layer-name) is always in sight, however its row is scrolled: it says who will see the next mark.
+   A shared one is filled in its colour, by PartReader. On a narrow bar the name is under its sign, as Send's word is. */
+/* Short of room, the name goes onto two lines between its words before the button lies over an arrow. */
+.dir-part-reader-tools .dir-part-reader-layerbtn { flex: 0 1 auto; min-width: min-content; position: sticky; left: 0; right: 0; z-index: 1; background: var(--rd-mark-tint); }
 .dir-part-reader-layerbtn > svg { flex: none; }
-/* The narrowest bar with Send and the score both on it: the layer keeps its place, and an arrow scrolls (the page has its own). */
-@container (max-width: 330px) { .dir-part-reader-tools .dir-part-reader-layerbtn { order: -1; } }
-.dir-part-reader-layerbtn > b { display: none; font-size: var(--m-15); font-weight: 700; line-height: 1.1; max-width: 9em; overflow-wrap: break-word; text-align: left; }
+.dir-part-reader-layerbtn > svg:first-child { width: 16px; height: 16px; color: inherit !important; }
+.dir-part-reader-layerbtn > svg:last-child { display: none; }
+/* A phone's bar has no room for all of it beside the name: the page count goes, whole (the page prints it), never the arrows, since
+   a bar let go half way up lies over the page's own. Only the narrowest has no room for the arrows either. */
+@container (max-width: 499.99px) { .dir-part-reader-tools .dir-part-reader-at { display: none; } }
+@container (max-width: 330px) { .dir-part-reader-nav > button:not(.dir-part-reader-layerbtn) { display: none !important; } }
+/* The same on any phone where Send and Hide the score both stand beside Done, or one of them at the largest text: no room for the arrows there. */
+@container (max-width: 415px) { .dir-part-reader-nav:has(~ .dir-part-reader-out > button:nth-child(3)) > button:not(.dir-part-reader-layerbtn), :root[data-m-size="largest"] .dir-part-reader-nav:has(~ .dir-part-reader-out > button:nth-child(2)) > button:not(.dir-part-reader-layerbtn) { display: none !important; } }
+.dir-part-reader-layerbtn > b { font-size: var(--m-11); font-weight: 700; line-height: 1.1; max-width: min(8.5em, 27cqi); overflow-wrap: break-word; text-align: center; }
 .dir-part-reader-tools .dir-part-reader-at { padding: 0 6px; }
 /* The way out: filled in the marking colour, at the bar's right end, always. */
 .dir-part-reader-tools .dir-part-reader-done { min-height: 40px; padding: 0 12px; background: var(--rd-mark); color: var(--rd-mark-ink); font-size: var(--m-15); font-weight: 800; }
-/* Send keeps its word at any width: the line at the top of the page says to tap it. On a phone the word is under the icon. */
+/* Send keeps its word at any width: it is what shows a draft to everyone. On a phone the word is under the icon. */
 .dir-part-reader-tools .dir-part-reader-out > .dir-tool-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px !important; min-height: 40px !important; padding: 0 2px !important; border: 0 !important; box-shadow: none !important; line-height: 1.05; }
 .dir-part-reader-tools .dir-part-reader-out > .dir-tool-btn > svg { flex: none; width: 14px; height: 14px; color: inherit !important; }
 .dir-part-reader-tools .dir-part-reader-out .dir-part-reader-word { max-width: 76px; font-size: var(--m-11); text-align: center; white-space: normal; }
-/* The grip, a handle in the middle of the bar's top row: a press on it moves the bar and nothing else (no scroll, no zoom). */
-.dir-part-reader-tools .dir-part-reader-grip { min-width: 44px; touch-action: none; cursor: grab; }
-.dir-part-reader-tools .dir-part-reader-grip:active { cursor: grabbing; }
+/* The whole bar is the handle (#reader-bar-grab), and the grip in the middle of its top row says so: a press on it moves the bar and
+   nothing else (no scroll, no zoom). Dots fill what is empty beside it, from the page number to the way out: whole dots, in the
+   room that is left over and no more, so no button moves for them. */
+.dir-part-reader-tools { cursor: grab; }
+.dir-part-reader-kit[data-bar-moving] > .dir-part-reader-tools { cursor: grabbing; }
+.dir-part-reader-tools .dir-part-reader-grip { min-width: 44px; touch-action: none; cursor: inherit; }
+.dir-part-reader-bar > .dir-part-reader-nav::after, .dir-part-reader-bar > .dir-part-reader-out::before { content: ''; flex: 1 1 0; height: 24px; background: radial-gradient(circle, var(--rd-muted) 1.3px, transparent 1.6px) 0 0 / 9px 8px round; opacity: 0.5; }
+.dir-part-reader-bar > .dir-part-reader-out::before { margin-right: -2px; }
 .dir-part-reader-grip > i { width: 36px; height: 5px; border-radius: 999px; background: var(--rd-muted); }
 .dir-part-reader-tools .dir-part-reader-grip[aria-expanded="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 /* An iPad: the pens take what the tools leave and scroll in it, and every tool is in view. */
@@ -1148,8 +1221,10 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
     .dir-part-reader-bar > .dir-part-reader-strip { display: contents; }
     .dir-part-reader-strip > .dir-part-reader-pens { flex: 1 1 0; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; margin-left: 4px; padding-left: 4px; border-left: 1px solid var(--rd-muted); }
     .dir-part-reader-strip > .dir-part-reader-kinds { margin-left: auto; padding-left: 4px; border-left: 1px solid var(--rd-muted); }
-    .dir-part-reader-tools .dir-part-reader-layerbtn { margin-left: 4px; padding: 0 8px; }
-    .dir-part-reader-layerbtn > b { display: block; }
+    .dir-part-reader-tools .dir-part-reader-layerbtn { flex-direction: row; gap: 4px; margin-left: 4px; padding: 0 8px; }
+    .dir-part-reader-layerbtn > b { max-width: 9em; font-size: var(--m-15); text-align: left; }
+    .dir-part-reader-layerbtn > svg:first-child { width: 20px; height: 20px; }
+    .dir-part-reader-layerbtn > svg:last-child { display: block; }
     .dir-part-reader-tools .dir-part-reader-done { padding: 0 20px; }
     .dir-part-reader-tools .dir-part-reader-out > .dir-tool-btn { flex-direction: row; gap: 6px !important; padding: 0 12px !important; }
     .dir-part-reader-tools .dir-part-reader-out .dir-part-reader-word { max-width: none; font-size: var(--m-13); }
@@ -1171,13 +1246,21 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 /* The tools' panels (Color, the layers, the stamps, Select's actions, the grip's menu) open from them on the side with more room
    (barRoom), hung from the point set on the kit and never larger than the room there. Out of sight while the tools move. */
 .dir-part-reader-kit[data-bar-moving] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { visibility: hidden; }
-.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--bar-room-x); top: var(--bar-room-y); }
+.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--aim); top: var(--bar-room-y); }
 .dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray { max-width: var(--bar-room-w); max-height: min(62vh, 480px, var(--bar-room-h)); overflow-y: auto; overscroll-behavior: contain; }
 .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet { max-width: min(392px, var(--bar-room-w)); max-height: min(70vh, 560px, var(--bar-room-h)); }
-/* Each grows out of its own button (readerMotion.css), along the edge of the bar it hangs from. */
-.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform-origin: calc(100vw - var(--rd-sheet-aim, 50vw) - var(--bar-room-x)) 0; }
-.dir-part-reader-kit[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
-.dir-part-reader-kit[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
+/* Each stands over (or under) the middle of its own button, `--aim`, as far as the room lets it (`--back` is how far its left
+   edge is from there), grows out of it (readerMotion.css) and points at it (#reader-bar-points). The point is the kit's own,
+   since a panel scrolls and would cut it off. */
+.dir-part-reader-kit { --aim: calc(100vw - var(--rd-sheet-aim, 50vw)); }
+.dir-part-reader-kit > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { --back: clamp(var(--bar-room-x) - var(--bar-room-w) / 2 - var(--aim), -50%, var(--bar-room-x) + var(--bar-room-w) / 2 - var(--aim) - 100%); }
+.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform-origin: 0 0; } /* measured before `transform` moves it: the button */
+.dir-part-reader-kit[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(var(--back), -100%); }
+.dir-part-reader-kit[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(var(--back)); }
+@media (min-height: 501px) {
+  .dir-part-reader-kit[data-bar-open]:not([data-bar-moving]):has(> :is(.dir-part-reader-tray, .dir-part-reader-sheet:not(.dir-layers)):not([data-open="off"]))::before { content: ''; position: fixed; z-index: 4; left: calc(clamp(var(--bar-room-x) - var(--bar-room-w) / 2 + 22px, var(--aim), var(--bar-room-x) + var(--bar-room-w) / 2 - 22px) - 7px); top: calc(var(--bar-room-y) - 7px); width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--dir-border); background: var(--dir-bg, #fff); clip-path: var(--cut, polygon(0 0, 100% 0, 0 100%)); transform: rotate(45deg); pointer-events: none; }
+  .dir-part-reader-kit[data-bar-open="up"] { --cut: polygon(100% 0, 100% 100%, 0 100%); }
+}
 /* On a short screen (a phone on its side) no room beside the tools holds the stamps whole, and a stamp's swipe scrolls
    them sideways only: there the tray opens at the bottom of the screen, whole, over the tools. Picking a stamp shuts it.
    Color and the grip's menu open there too, where they have most of the screen; a touch on the page shuts them. */
@@ -1188,40 +1271,10 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
   .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet { inset: auto auto calc(6px + env(safe-area-inset-bottom)) 50%; transform: translateX(-50%); max-height: 80vh; }
   .dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform-origin: calc(50vw - var(--rd-sheet-aim, 50vw)) 100%; }
 }
-/* Shared layers (#reader-layers): the frame while a writer draws on one, whose copy the pen is on, Changes. */
+/* Shared layers (#reader-layers): the frame while a writer draws on one, Changes. */
 .dir-part-reader[data-layer="o"] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px #15803d; }
 .dir-part-reader[data-layer="s"] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px #7e22ce; }
-/* Whose copy the pen is on, at the top of the page while the marking tools are open. Two choices side by side that say who
-   sees the mark, the chosen one filled and ticked (never colour alone); under them one line, a band in the layer's
-   colour while the pen is on a shared layer. The page is laid out clear of it (roomOf, #reader-still). */
-.dir-part-reader-where { display: grid; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--dir-border); background: var(--rd-desk); }
-.dir-part-reader-where[data-on="o"] { --layer-ink: #15803d; }
-.dir-part-reader-where[data-on="s"] { --layer-ink: #7e22ce; }
-.dir-part-reader-where > p { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--m-13); font-weight: 700; line-height: 1.35; }
-.dir-part-reader-where[data-on] > p { padding: 6px 10px; border-radius: var(--m-box); background: var(--layer-ink); color: #fff; }
-.dir-part-reader-where[data-on] > p > svg { margin-top: 1px; color: #fff !important; }
-.dir-part-reader-who { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 640px; }
-.dir-part-reader-who > button { min-height: 44px; display: grid; align-content: center; gap: 2px; padding: 5px 10px; border: 2px solid var(--dir-text-muted, #6b7280); border-radius: var(--m-box); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.dir-part-reader-who > button > b { display: flex; align-items: center; gap: 4px; font-size: var(--m-15); font-weight: 800; line-height: 1.2; }
-.dir-part-reader-who > button > b > svg { flex: none; }
-.dir-part-reader-who > button > small { display: flex; align-items: center; gap: 4px; font-size: var(--m-13); font-weight: 600; line-height: 1.2; }
-.dir-part-reader-who > button[aria-pressed="true"] { border-color: var(--rd-mark); background: var(--rd-mark); color: var(--rd-mark-ink); }
-.dir-part-reader-who > button[data-kind="o"][aria-pressed="true"] { border-color: #15803d; background: #15803d; color: #fff; }
-.dir-part-reader-who > button[data-kind="s"][aria-pressed="true"] { border-color: #7e22ce; background: #7e22ce; color: #fff; }
-.dir-part-reader-who > button[aria-pressed="true"] > small > svg { color: #fff !important; }
-/* Room for it: the line stands beside the choices, so the page under them gives up less (a phone on its side too). */
-@media (min-width: 600px) {
-  .dir-part-reader-where:has(> .dir-part-reader-who) { grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; padding: 4px 8px; }
-  .dir-part-reader-who { grid-template-columns: auto auto; }
-}
-/* A phone: "Only me" takes its own width and the longer choice the rest, so each stays on one line, and the bar is
-   tighter. The page under it then still shows whole on a 375 by 812 phone (a shorter page area is read by scrolling). */
-@media (max-width: 479px) {
-  .dir-part-reader-where { gap: 4px; padding: 4px 8px; }
-  .dir-part-reader-where[data-on] > p { padding: 4px 8px; }
-  .dir-part-reader-who { grid-template-columns: auto 1fr; gap: 4px; }
-  .dir-part-reader-who > button { padding: 3px 8px; }
-}
+
 .dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn, #b45309); color: var(--member-warn-ink, #fff); font-size: var(--m-13); line-height: 20px; text-align: center; }
 .dir-part-reader-changes-at { position: relative; height: 0; z-index: 2; }
 .dir-part-reader-changes { position: absolute; top: 6px; right: var(--at); width: min(380px, calc(100vw - 16px - var(--rd-l) - var(--rd-r))); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
@@ -1258,6 +1311,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader:has(> .dir-part-reader-tip[data-tight]) > .dir-part-reader-float { visibility: hidden; }
 /* "You are recording" (#reader-title): over the page, not above it, and a tap goes through to what it lies on. */
 .dir-part-reader-over { position: relative; z-index: 2; flex: none; height: 0; pointer-events: none; }
+.dir-part-reader[data-draw] > .dir-part-reader-over { top: var(--rd-over, 0px); }
 /* On a phone the first-time note ends beside the page arrow, where the number would lie on it. */
 @media (max-width: 699px), (max-height: 560px) { .dir-part-reader:has(> .dir-part-reader-tip) > .dir-part-reader-float[data-at="top"] { visibility: hidden; } }
 /* With the score over the part, what is under the top bar is the score, with buttons of its own: the page number is the
@@ -1310,7 +1364,20 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-sheet[data-at="title"] > .dir-part-reader-setlist { max-height: none; overflow: visible; }
 /* The Setlist's, up from the foot's left corner. */
 .dir-part-reader-changes-at[data-at="foot"] { position: absolute; left: calc(0px - var(--rd-l)); right: calc(0px - var(--rd-r)); bottom: 100%; }
-.dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { max-height: min(70vh, 560px); top: auto; right: auto; bottom: 6px; left: calc(8px + var(--rd-l)); transform-origin: calc(100vw - var(--rd-sheet-aim, 0px) - 8px - var(--rd-l)) 100%; }
+.dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { max-height: min(70dvh, 560px); top: auto; right: auto; bottom: 6px; left: calc(8px + var(--rd-l)); transform-origin: calc(100vw - var(--rd-sheet-aim, 0px) - 8px - var(--rd-l)) 100%; }
+/* An iPhone keyboard up for its search (keyboardViewport.ts): at the foot it would lie under the keys, so it stands in what is seen. */
+html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { position: fixed; top: calc(var(--vv-top, 0px) + 8px); bottom: auto; max-height: calc(var(--vv-h, 100%) - 16px); }
+/* A phone held sideways has a strip above its keyboard: the box and its matches take all of it. */
+@media (max-height: 500px) {
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { top: var(--vv-top, 0px); max-height: var(--vv-h, 100%); padding-block: 0; }
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-opts { display: none; }
+  /* An iPhone on its side leaves some fifty points over its keyboard: the box and what it finds stand side by side. */
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { flex-direction: row; width: 600px; max-width: calc(100vw - 16px); }
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-find { flex: 0 0 40%; align-self: center; margin: 0; }
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-setlist { flex: 1 1 0; min-width: 0; min-height: 0; max-height: none; }
+}
+/* Only the Setlist's rows scroll, so its search box stays at the top of the panel; one row is never less than seen. */
+.dir-part-reader-sheet[data-at="start"] > .dir-part-reader-setlist { flex: 1 1 auto; min-height: 52px; }
 .dir-part-reader-changes-at[data-at="foot"]::before { top: auto; bottom: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 /* A principal's own panel (#principal-reader): the page's own chair list, a full sheet wide, the piece picker above it. */
@@ -1400,9 +1467,11 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    with a part open, File > Print prints the part's page and nothing else. ── */
 @media print {
   .dir-app.dir-member, .dir-member .dir-content { height: auto; overflow: visible; }
-  .dir-member:has(> .dir-part-reader) > :not(.dir-part-reader) { display: none; }
+  .dir-member:has(> .dir-part-reader:not(.dir-home-tools)) > :not(.dir-part-reader) { display: none; }
   /* The same where the reader opens from <body>. */
-  body:has(> div > .dir-part-reader) > :not(:has(> .dir-part-reader)) { display: none; }
+  body:has(> div > .dir-part-reader:not(.dir-home-tools)) > :not(:has(> .dir-part-reader)) { display: none; }
+  /* The home page's Metronome or Tuner card is no part (#reader-home-tools): the page prints without it. */
+  .dir-part-reader.dir-home-tools { display: none !important; }
   .dir-part-reader { position: static; }
   .dir-part-reader > :not(:has(canvas)), .dir-part-reader > :is(.dir-part-reader-foot, .dir-part-reader-kit), .dir-part-reader button { display: none; }
   .dir-part-reader > .dir-part-reader-head { display: none !important; }
@@ -1466,7 +1535,9 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    Its selector outranks the staff header's 44px squares (uiUpdates.css,
    `.dir-app .dir-header :is(...) :is(...)`, 0,4,0): at 0,3,0 that rule won,
    squeezed this pill to a 44px circle and spilled "Sign out" past its edges
-   (Grant's iPhone, 2026-12-19). ── */
+   (Grant's iPhone, 2026-12-19). Aa the same: a circle that grows with a
+   phone's own very large text. ── */
+.dir-app.dir-member > .dir-header .dir-header-icon-btn.dir-member-aa { width: auto; padding: 0 8px; }
 .dir-app.dir-member > .dir-header .dir-header-icon-btn.dir-member-signout {
   width: auto;
   border-radius: 999px;
@@ -1514,7 +1585,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-foot > .dir-part-reader-cat { min-height: 44px; gap: 0; padding: 2px 8px; }
 /* A phone on its side has its camera at one end (#reader-notch): the bars and the notes keep their words and buttons clear of
    it, in their own colour, and the arrows too. The page runs on under it. An edge, since the bars set their own padding. */
-.dir-part-reader-over > .dir-part-reader-note, .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-note, .dir-part-reader-hint, .dir-part-reader-tip, .dir-part-reader-where, .dir-part-reader-scrub, .dir-part-reader-foot) { border-left: var(--rd-l) solid transparent; border-right: var(--rd-r) solid transparent; }
+.dir-part-reader-over > .dir-part-reader-note, .dir-part-reader-leaving > *, .dir-part-reader > :is(.dir-part-reader-head, .dir-part-reader-note, .dir-part-reader-hint, .dir-part-reader-tip, .dir-part-reader-scrub, .dir-part-reader-foot) { border-left: var(--rd-l) solid transparent; border-right: var(--rd-r) solid transparent; }
 .dir-part-reader-arrow { margin-left: var(--rd-l); margin-right: var(--rd-r); }
 /* With the score at the left, that is what lies by the camera there, and the part begins in the middle. */
 @media (orientation: landscape) {
@@ -1567,8 +1638,9 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-menu > .dir-part-reader-list, .dir-part-reader-menu > .dir-part-reader-opts { padding: 0 8px; }
 /* Sepia (#reader-sepia): printed-music cream paper, not a filter. The wrapper is the paper; the page canvas multiplies
    over it, so white paper turns cream and black ink stays black. No filter on any canvas, so a turn, a half turn, a
-   two-page view or a zoom cannot drop it (the old filter sat on canvas:first-child and went with the swapped canvas). */
-.dir-part-reader-page[data-sepia] { background: #F4EBD9; }
+   two-page view or a zoom cannot drop it (the old filter sat on canvas:first-child and went with the swapped canvas).
+   White-out is drawn in this background's colour (`paperNow`), so the cream is written here alone. On screen only: a printed page is white. */
+@media screen { .dir-part-reader-page[data-sepia] { background: #F4EBD9; } }
 .dir-part-reader-page[data-sepia] > canvas:first-child { mix-blend-mode: multiply; }
 /* Every panel from the top bar, not only the menu, lies over the page arrows (#one-chair-editor). */
 .dir-part-reader-changes-at { z-index: 4; }
@@ -1583,6 +1655,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader-metro b { font-variant-numeric: tabular-nums; min-width: 3ch; text-align: left; }
 /* One switch, one knob (the <i>): the foot's, green when on, and the "…" menu's, in the accent. */
 .dir-part-reader-switch { position: relative; width: 46px; height: 28px; margin: 0 4px; border-radius: 999px; border: 0; background: var(--tick-line, #8a8a8a); cursor: pointer; flex: none; }
+.dir-part-reader-switch::before { content: ''; position: absolute; inset: -8px 0; }
 .dir-part-reader-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
 .dir-part-reader-switch[aria-checked="true"] { background: #34c759; }
 .dir-part-reader-switch[data-on] { background: var(--rd-accent, #2a7); }
@@ -1591,7 +1664,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
   .dir-part-reader-foot:has(> .dir-part-reader-footleft) { gap: 2px; padding-left: 4px; padding-right: 4px; }
   .dir-part-reader-footleft { gap: 0; }
 }
-/* Recordings (#reader-recordings-list): the button, and the player bar's place once they have been used. `--foot-h` (measureFoot):
+/* Recordings (#reader-recordings-list): the button, and the player bar's place, beside it from the start (#reader-bar-start). `--foot-h` (measureFoot):
    the foot's height, for the cards that stand on it. */
 .dir-part-reader-foot-sound { display: flex; flex: 1 1 0; min-width: 0; }
 /* #reader-sound-room. On a phone every button is on one row, and the timeline of a loaded recording has the row above to itself. */
@@ -1622,8 +1695,10 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 }
 /* The smallest size on the scale, so an hour's times fit at the largest text, the phone's own text size included. */
 @media (max-width: 374px) and (min-height: 501px) { .dir-part-reader:is([data-stay], :has(> .dir-part-reader-duo[data-on])):not(:has(> .dir-part-reader-scrub)):has(> .dir-part-reader-foot .dir-reader-time)[data-stay] .dir-reader-time { padding: 0 2px; font-size: var(--m-11); } }
-/* No room for all of them: the piece before and after are in the Setlist, beside. With no Setlist there is none to go to. */
+/* Seven buttons of 44 px on the narrowest phone, with nothing loaded. */
+@media (max-width: 340px) { .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) { gap: 0; padding-left: 2px; padding-right: 2px; } }
+/* With a timeline there is no room for all of them: the piece before and after are in the Setlist, beside. With no Setlist there is none to go to. */
 @media (max-width: 374px), (min-width: 521px) and (max-width: 640px) {
-  .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft > :not([title="Setlist"]) { display: none; }
-  .dir-part-reader-foot:has(> .dir-part-reader-foot-sound) > .dir-part-reader-footleft:not(:has(> [title="Setlist"]))::after { display: none; }
+  .dir-part-reader-foot:has(.dir-reader-time) > .dir-part-reader-footleft > :not([title="Setlist"]) { display: none; }
+  .dir-part-reader-foot:has(.dir-reader-time) > .dir-part-reader-footleft:not(:has(> [title="Setlist"]))::after { display: none; }
 }

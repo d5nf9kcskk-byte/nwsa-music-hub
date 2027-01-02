@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, partsOpened, notePartOpened, getPages, putPages, pagesKey } from './partStore.ts';
+import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, forgetUnsent, hasUnsent, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace, partsOpened, notePartOpened, getPages, putPages, pagesKey } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -15,9 +15,9 @@ const throws = (fn: () => unknown, m: string) => { try { fn(); check(false, m); 
 
 // ── Minimal localStorage (Node's own warns without a file) ──
 const ls = new Map<string, string>();
-(globalThis as Record<string, unknown>).localStorage = {
+(globalThis as Record<string, unknown>).localStorage = new Proxy({
   getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => { ls.set(k, v); }, removeItem: (k: string) => { ls.delete(k); },
-};
+}, { ownKeys: () => [...ls.keys()], getOwnPropertyDescriptor: (_, k) => (ls.has(String(k)) ? { value: ls.get(String(k)), enumerable: true, configurable: true } : undefined) }); // its keys can be listed, as a browser's can
 
 // ── Minimal IndexedDB: versions, named stores, a transaction that commits
 // after its requests (a timer, so every queued request has run), a cursor.
@@ -310,6 +310,14 @@ check(!ls.has('hub.youtubeTitles'), 'and what their videos are called');
   check(openPlace('uidA', T) === null, 'sign-out drops the note with the parts');
 }
 
+// The saved sign's notes go at a sign-out that emptied the store, and at no other time (#reader-saved).
+ls.set('hub.unsent.aa', '{}'); ls.set('hub.unsent.aa.', '{}'); ls.set('hub.partReader.hinted', '1');
+await clearParts(); check(ls.has('hub.unsent.aa') && hasUnsent(), 'clearing the parts leaves the notes of what was not sent: the store may still hold it');
+forgetUnsent(); check(!hasUnsent() && !ls.has('hub.unsent.aa') && !ls.has('hub.unsent.aa.') && ls.has('hub.partReader.hinted'), 'an emptied store takes those notes with it, and nothing else');
+ls.delete('hub.partReader.hinted');
+check(/const PRE = 'hub\.unsent\.';/.test(readFileSync(new URL('./saved.ts', import.meta.url), 'utf8')), 'the notes go by the name saved.ts gives them');
+check(/if \(__ORG_PERSONNEL__ && flushed && !persisting && hasUnsent\(\)\) flushed = false;\s*if \(!flushed && !window\.confirm\([\s\S]{0,420}?return;[^\n]*\n\s*\}\s*if \(__ORG_PERSONNEL__\) agreed = !flushed;[\s\S]*if \(__ORG_PERSONNEL__ && agreed && !problems\.length\) forgetUnsent\(\);/.test(readFileSync(new URL('../components/AuthGate.tsx', import.meta.url), 'utf8')), 'AuthGate forgets them only when the person agreed to lose what waits and the store was cleared, and a tab in memory asks when there is a note');
+
 // AuthGate: the mark is read in ONE place, the 8-second "no answer" timer
 // (never in place of a refusal), set at a real grant, dropped when the Hub
 // says there is no entry. All behind the personnel build switch.
@@ -353,16 +361,18 @@ check(/u => \{\s*setUser\(u\);\s*if \(!u\) \{ void clearParts\(\); try \{ clearD
 // sign-out. Never Cache Storage, never a link (WebKit 290847, and a link would need no sign-in): read with getBlob.
 {
   const pics = readFileSync(new URL('./markImages.ts', import.meta.url), 'utf8');
+  const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
   check(/getBlob\(storageRef\(storage, path\)\)/.test(pics) && !/getDownloadURL|createObjectURL|caches\.|serviceWorker/.test(pics),
     'a picture is read with getBlob, and never through a download link, an object URL or Cache Storage');
-  check(/const JPEG = 'image\/jpeg';/.test(pics) && /uploadBytes\(storageRef\(storage!, path\), bytes, \{ contentType: JPEG \}\)/.test(pics),
+  check(/const JPEG = 'image\/jpeg';/.test(pics) && /putFile\(storageRef\(storage!, path\), bytes, \{ contentType: JPEG \}\)/.test(pics),
     'a picture is sent as the one JPEG the storage rules take');
   check(/await putPart\(me, \{ path, label: fxOn \? '' : WAITING, pieceTitle: '', bytes \}\)/.test(pics) && /listParts\(me, MARK_IMAGES\)/.test(pics),
     'a new picture is kept on this device before it is sent, and one still waiting is found again under MARK_IMAGES');
   check(/const there = await getMetadata\(storageRef\(storage!, path\)\)\.then\(\(\) => true, [^\n]*'storage\/object-not-found' \? false : Promise\.reject\(e\)\)\);\s*if \(!there\) await send\(path, kept\.bytes\);\s*await unlink\(path\);\s*await putPart\(me, \{ path, label: '', /.test(pics)
     && /const unlink = \(path: string\) => call\('picture', /.test(pics),
     'a picture stops waiting only once Storage has it AND the Hub has taken its download link off, and its bytes are sent only if Storage does not have them');
-  check(/within\(getBlob\(storageRef\(storage, path\)\), READ_MS\)/.test(pics) && /if \(!net \|\| fxOn \|\| !storage \|\| offline\(\)\) throw new Error\('gone'\);/.test(pics) && /if \(e\?\.message === 'slow'\) net = false;/.test(pics),
+  check(/within\(getBlob\(storageRef\(storage, path\)\), READ_MS\)/.test(pics) && /if \(!net \|\| fxOn \|\| !storage \|\| offline\(\)\) throw new Error\('gone'\);/.test(pics) && /if \(e\?\.message === 'slow'\) line\.up = false;/.test(pics)
+    && /const line = \{ up: true \};\s*for \(let n = 1; n <= posted\.numPages; n\+\+\) \{/.test(reader) && /loadPictures\(marks\.ownerId, ids, line\)/.test(reader),
     'with no signal a picture not on the device is not waited for, and a slow answer gives up, once for all of Save and Print');
   check(/if \(s\.bmp && k !== path && now - \(s\.seen \?\? 0\) > SEEN_MS\)/.test(pics) && /export function clearPictures\(\): void \{/.test(pics),
     'a picture on screen is never let go to make room (that would load it again and again), and all go when the reader closes');

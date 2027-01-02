@@ -18,6 +18,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/aiso-personnel.md` | Personnel by concert, contracts, payments, the two-way sheet sync, part assignment, the after-concert cleanup | the Personnel screen, sheet functions, AISO scripts |
 | `.claude/rules/aiso-personnel-2.md` | continued from the file above | the Personnel screen, sheet functions, AISO scripts |
 | `.claude/rules/aiso-messages.md` | Tracked broadcasts, office threads, mail caps, contract emails, announcement email, player phone alerts | the Messages screen, mail functions |
+| `.claude/rules/aiso-history.md` | AISO's history of every change: how it is recorded, who did it, what is never kept, a new collection | history code, the personnel functions' entry, the activity log |
 | `.claude/rules/calendars.md` | Calendar feeds and filter views, college and high school calendars, Change a Day, the Hub calendar tools, dates and times | calendar and feed code, the schedule screen, college seeds, Hub tools |
 | `.claude/rules/students-events.md` | Ensembles vs. classes, concert roll and excusals, student repertoire, required audience, part books, tardies, seating, master classes, the student day, juries, equipment | roster, roll, seating and concert-card code |
 | `.claude/rules/requests-approvals.md` | Student Assistant sign-off, the Read-Aloud board, absence reports, music copy requests, the Requests inbox | the Requests and Approvals screens, absence and copy-request code |
@@ -29,15 +30,18 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/ui-look.md` | The Hub 2.0 look, the glass, dissolve motion, student colors and seasonal looks | any stylesheet, look and season code, the shells, vite.config.ts |
 | `.claude/rules/aiso-reader-practice.md` | The reader's metronome, its green beat frame, the tuner and pitch pipe, their cards | `ReaderTools.tsx`, `practice.ts`, `readerTools.css` |
 | `.claude/rules/aiso-reader-layers.md` | A player's own layers on a part: where they are kept, deleting, what is never sent, the gray while marking | `ownLayers.ts`, the layers' card, `layers.ts`, `markStore.ts` |
-| `.claude/rules/aiso-reader-select.md` | Select's menu and its two fingers, Paste at the touch, turned pictures, words typed on the page | `SelectMenu.tsx`, `PageText.tsx`, `selectPlace.ts`, `markings.ts`, their checks |
+| `.claude/rules/aiso-reader-select.md` | Select's menu and its two fingers, Paste at the touch, turned pictures, words typed on the page | `SelectMenu.tsx`, `PageText.tsx`, `words.ts`, `selectPlace.ts`, `markings.ts`, their checks |
 | `.claude/rules/aiso-reader-crop.md` | Crop page by page: the still frame, the two stored fields, the one place a touch becomes a page point | `CropMode.tsx`, `pagePoints.ts`, `usePagePicture.ts`, their check |
 | `.claude/rules/aiso-reader-bookmarks.md` | Bookmarks: the list, the card, the colour, which part one is saved under | `BookmarksPanel.tsx`, `bookmarks.ts`, `layers.ts`, their checks |
 | `.claude/rules/aiso-reader-jumps.md` | Jumps and smart buttons on the music: the stored list, the placing screens | `PlaceMode.tsx`, `SmartMode.tsx`, `spots.ts`, their check |
 | `.claude/rules/aiso-reader-turning.md` | How a page turns in the reader: the half turn's line, scroll first and its red mark, the page curl, and what was measured | `halfSplit.ts`, `SplitLine.tsx`, `scrollFirst.ts`, `pageCurl.ts`, their check |
 | `.claude/rules/aiso-reader-follow.md` | Page turns that follow a recording: what is kept, when a page turns, remembering a stretch | `follow.ts`, `useFollow.ts`, the turns' card and lines, their checks |
+| `.claude/rules/aiso-reader-rearrange.md` | A player's own order of the pages: the list, posted pages and shown pages, a page on its side, a replaced part, the saved copy | `RearrangeMode.tsx`, `pageOrder.ts`, `orderedDoc.ts`, `arrangedPdf.ts`, their checks |
+| `.claude/rules/aiso-reader-saved.md` | The reader's saved sign: what it answers for, when it may say Saved, the notes on the device | `saved.ts`, `SavedSign.tsx`, `markStore.ts`, their checks |
 | `.claude/rules/aiso-reader-setup.md` | The reader's pens, tools and Settings follow the sign-in account: what is synced, what stays on a device, the merge | `readerSetup.ts`, `readerSettings.ts`, `PartReader.tsx` |
 | `.claude/rules/ui-conventions.md` | One nav at every width, overlays, group picking, clear cards, shared fixes, tick lists, keyboard access, drafts, post later and expire, growing text boxes | shared components, public pages, staff shell components |
 | `.claude/rules/quiet-pages.md` | The staff side's quiet pages: one main button, More, folds, tips, Setup and tools | staff screens and shells, the quiet parts |
+| `.claude/rules/uploads.md` | Uploads that lose their connection: the one way a file goes up, when it is given up, what is kept | `putFile.ts`, `orLost.ts`, every screen that sends a file |
 
 **New invariants go in the rule file for the code you changed**, or in a new rule file with a `paths:` list if none fits. Never add an area section to this file: `scripts/claude-md.selfcheck.mjs` caps it (60,000 characters), caps every rule file at 38,000 (Claude Code hands a 200K-context session only the first 40,000 characters of an on-demand file), and fails a rule file with no `paths:` list, a path pattern that matches no tracked file, or a rule file this table does not list.
 

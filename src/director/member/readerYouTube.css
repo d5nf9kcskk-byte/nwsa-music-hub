@@ -1,41 +1,82 @@
 /* YouTube in the reader (#reader-youtube): the window, the search and the question. Loaded with ReaderYouTube.tsx only.
-   No motion here: a thrown window slides by readerMotion.css. Nothing is ever drawn over the video, not even its corners. */
-.dir-reader-tube { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+   A thrown window slides by readerMotion.css; here only a sheet moves, as it opens. Nothing is ever drawn over the video, not even its corners. */
+.dir-reader-tube { position: absolute; inset: 0; z-index: 5; overflow: hidden; overflow: clip; pointer-events: none; }
 .dir-reader-tube > * { pointer-events: auto; }
+/* A finger on the window: the next one is its own on the video too. Never a layer over the page for it: a Pencil beside a resting hand writes. */
+.dir-reader-tube[data-held] > .dir-reader-tube-box > iframe { pointer-events: none; }
 /* A tap beside a sheet closes it, and never turns the page under it. */
-.dir-reader-tube[data-sheet] { pointer-events: auto; background: rgb(14 27 51 / 0.45); }
+.dir-reader-tube[data-sheet] { pointer-events: auto; background: rgb(14 27 51 / 0.45); animation: rd-tube-dim 330ms ease-out; }
 .dir-reader-tube :is(button, a) { font: inherit; -webkit-tap-highlight-color: transparent; }
 .dir-reader-tube :is(button, a, input, [role="separator"]):focus-visible { outline: 3px solid #e2b257; outline-offset: -3px; }
 
 .dir-reader-tube-box {
-  position: absolute; display: flex; flex-direction: column; box-sizing: border-box; width: min(400px, calc(100% - 24px));
+  position: absolute; display: flex; flex-direction: column; box-sizing: border-box; width: var(--tube-wide); touch-action: none;
   background: #0e1b33; color: #f4efe4; border: 1px solid #e2b257; box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .dir-reader-tube-box[data-at^="t"] { top: calc(var(--tube-top) + 8px); }
 .dir-reader-tube-box[data-at^="b"] { bottom: calc(var(--tube-bottom) + 8px); }
-.dir-reader-tube-box[data-at$="l"] { left: calc(12px + var(--rd-l, 0px)); }
-.dir-reader-tube-box[data-at$="r"] { right: calc(12px + var(--rd-r, 0px)); }
+.dir-reader-tube-box[data-at$="l"] { left: calc(var(--line-in, 12px) + var(--rd-l, 0px)); }
+.dir-reader-tube-box[data-at$="r"] { right: calc(var(--line-in, 12px) + var(--rd-r, 0px)); }
 .dir-reader-tube-box[data-away] { box-shadow: none; }
 .dir-reader-tube-box[data-away="left"] { left: auto; right: 100%; }
 .dir-reader-tube-box[data-away="right"] { right: auto; left: 100%; }
 .dir-reader-tube-box[data-out] { visibility: hidden; }
-/* YouTube asks for 200 by 200 at least. */
-.dir-reader-tube-box > iframe { display: block; flex: none; width: 100%; height: max(200px, calc(min(400px, 100vw - 24px) * 9 / 16)); border: 0; background: #000; }
+/* In sight again, its buttons take the keys at once. With less motion asked for, every element has a moment's transition, `visibility` too, one after the other down the tree. */
+.dir-reader-tube-box > .dir-reader-tube-strip, .dir-reader-tube-box > .dir-reader-tube-strip > button { transition-property: none; }
+/* A line with the video's name (#reader-tube-line). Paused, its frame is out of sight where it was in the page: moved or taken away, it would load again. */
+.dir-reader-tube > .dir-reader-tube-box[data-away="line"] { --line-in: 12px; width: min(360px, calc(100% - 2 * var(--line-in) - var(--rd-l, 0px) - var(--rd-r, 0px))); box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
+.dir-reader-tube-box[data-away="line"] > iframe { position: absolute; top: 0; left: 0; visibility: hidden; }
+.dir-reader-tube-box[data-away="line"] > .dir-reader-tube-wrong { display: none; }
+.dir-reader-tube-box[data-away="line"] > .dir-reader-tube-strip { height: auto; min-height: 44px; container-type: normal; }
+.dir-reader-tube-box[data-away="line"] .dir-reader-tube-grip { padding: 6px 4px; }
+.dir-reader-tube-box[data-away="line"] .dir-reader-tube-grip > span { min-width: 0; font-size: min(var(--m-15, 15px), 6vw); overflow-wrap: anywhere; }
+/* Between the page's arrows on a phone, which are 48 from its edge, and 32 under 600 wide (member.css). */
+@media (max-height: 480px) { .dir-reader-tube > .dir-reader-tube-box[data-away="line"] { --line-in: 52px; } }
+@media (max-width: 599px) { .dir-reader-tube > .dir-reader-tube-box[data-away="line"] { --line-in: 36px; } }
+/* Let go now, the pinch makes it that line. */
+.dir-reader-tube-box[data-line-next] > .dir-reader-tube-strip { background: #e2b257; color: #0e1b33; }
+/* YouTube asks for 200 by 200 at least: --tube-wide and --tube-high (youtubePlayer.ts) never give it less. */
+.dir-reader-tube-box > iframe { display: block; flex: none; width: max(200px, 100% - 20px); height: var(--tube-high); border: 0; background: #000; }
+.dir-reader-tube-box[data-at$="r"] > iframe { margin-left: min(20px, 100% - 200px); }
+/* The edge that sizes it, beside the video and never on it. The smallest window has no room for it: there the strip is what is taken hold of, and shows its focus. */
+.dir-reader-tube-edge { position: absolute; bottom: 0; right: 0; display: grid; place-items: center; width: min(20px, 100% - 200px); overflow: hidden; height: var(--tube-high); touch-action: none; cursor: ew-resize; }
+.dir-reader-tube-box[data-at$="r"] > .dir-reader-tube-edge { right: auto; left: 0; }
+.dir-reader-tube-box:has(> .dir-reader-tube-edge:focus-visible) > .dir-reader-tube-strip { outline: 3px solid #e2b257; outline-offset: -3px; }
+.dir-reader-tube-edge > i { width: 5px; height: 48px; border-radius: 3px; background: #e2b257; }
 .dir-reader-tube-box[data-moving] > iframe { pointer-events: none; }
 .dir-reader-tube-box[data-big] { top: var(--tube-top); bottom: auto; left: 0; right: 0; width: 100%; height: var(--tube-tall); border-width: 0 0 1px; padding: 0 var(--rd-r, 0px) 0 var(--rd-l, 0px); }
-.dir-reader-tube-box[data-big] > iframe { flex: 1; min-height: 200px; }
+.dir-reader-tube-box[data-big] > iframe { flex: 1; width: 100%; min-height: 200px; margin: 0; }
+/* Between two fingers it is where they are, a large one on its way to small too. */
+.dir-reader-tube > .dir-reader-tube-box[data-pinch][data-at] { right: auto; bottom: auto; width: var(--tube-wide); height: auto; padding: 0; border-width: 1px; }
+.dir-reader-tube-box[data-pinch] > iframe { flex: none; height: var(--tube-high); }
+.dir-reader-tube-box[data-pinch] > .dir-reader-tube-pull { display: none; }
 
-.dir-reader-tube-strip { flex: none; display: flex; align-items: stretch; height: 44px; }
-.dir-reader-tube-strip > button { flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.dir-reader-tube-strip { flex: none; display: flex; align-items: stretch; height: var(--tube-strip); container-type: inline-size; }
+.dir-reader-tube-box[data-big]:not([data-pinch]) > .dir-reader-tube-strip { height: 44px; }
+.dir-reader-tube-strip > :is(button, a) { flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .dir-reader-tube-strip > .dir-reader-tube-grip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 0 0 12px; touch-action: none; cursor: grab; }
 .dir-reader-tube-strip > .dir-reader-tube-word { width: auto; padding: 0 8px; color: #e2b257; font-size: var(--m-15, 15px); font-weight: 700; text-decoration: underline; white-space: nowrap; }
+/* A narrow strip: the grip and Close stay, and what was just said, with its button where it has one. */
+@container (max-width: 333px) {
+  .dir-reader-tube-grip > span:not([data-said]), .dir-reader-tube-grip:has([data-said]) > svg, .dir-reader-tube-grip:has([data-said]) ~ :is(.dir-reader-tube-less, .dir-reader-tube-size) { display: none !important; }
+  .dir-reader-tube-strip > .dir-reader-tube-grip { padding-left: 8px; }
+  .dir-reader-tube-strip > .dir-reader-tube-grip > span { font-size: min(var(--m-13, 13px), 6cqi); }
+  .dir-reader-tube-strip > .dir-reader-tube-word { font-size: min(var(--m-15, 15px), 7cqi); }
+  .dir-reader-tube-strip > .dir-reader-tube-grip:not(:has([data-said])) { justify-content: center; }
+}
+/* The smallest: two lines of what was just said fit in the thin strip, and its five buttons side by side. */
+@container (max-width: 219px) {
+  .dir-reader-tube-strip > :is(button, a):not(.dir-reader-tube-word) { width: 40px; }
+  .dir-reader-tube-strip > .dir-reader-tube-grip > span { font-size: 11px; line-height: 1.1; }
+  .dir-reader-tube-strip > .dir-reader-tube-word { font-size: 13px; }
+}
 /* Heard, not seen: the strip shows it, inside a button with a name of its own. */
 .dir-reader-tube-told { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dir-reader-tube-grip[aria-disabled] { cursor: default; }
 .dir-reader-tube-grip > svg { flex: none; }
-/* Held on a small phone, or the largest words would stand over the video. */
-.dir-reader-tube-grip > span { font-size: min(var(--m-13, 13px), 4vw); line-height: 1.2; text-align: left; }
+/* Held on a small phone and in a narrow window, or the largest words would stand over the video. */
+.dir-reader-tube-grip > span { font-size: min(var(--m-13, 13px), 4vw, 3.9cqi); line-height: 1.2; text-align: left; }
 .dir-reader-tube-wrong > p { margin: 0; padding: 4px 12px 10px; font-size: var(--m-15, 15px); line-height: 1.35; }
 .dir-reader-tube-wrong :is(button, a) { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-right: 14px; padding: 0; border: 0; background: none; color: #e2b257; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .dir-reader-tube-pull { flex: none; display: grid; place-items: center; height: 24px; touch-action: none; cursor: ns-resize; }
@@ -44,8 +85,13 @@
 .dir-reader-tube-tab { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: content-box; width: 44px; height: 88px; padding: 0; border: 1px solid #e2b257; background: #0e1b33; color: #f4efe4; cursor: pointer; }
 .dir-reader-tube-tab[data-at$="l"] { left: 0; padding-left: var(--rd-l, 0px); border-left: 0; border-radius: 0 12px 12px 0; }
 .dir-reader-tube-tab[data-at$="r"] { right: 0; padding-right: var(--rd-r, 0px); border-right: 0; border-radius: 12px 0 0 12px; }
-.dir-reader-tube-tab[data-at^="t"] { top: calc(var(--tube-top) + 40px); }
-.dir-reader-tube-tab[data-at^="b"] { bottom: calc(var(--tube-bottom) + 40px); }
+.dir-reader-tube :is(.dir-reader-tube-tab, .dir-reader-tube-full)[data-at^="t"] { top: calc(var(--tube-top) + 40px); }
+.dir-reader-tube :is(.dir-reader-tube-tab, .dir-reader-tube-full)[data-at^="b"] { bottom: calc(var(--tube-bottom) + 40px); }
+/* "No room for it now", beside the tab and as high as its middle. It takes no touch: the page under it turns. */
+.dir-reader-tube-full { position: absolute; box-sizing: border-box; max-width: calc(100% - 120px); margin: 23px 54px; font-size: var(--m-15, 15px); line-height: 1.3; pointer-events: none; }
+.dir-reader-tube-full:not(:empty) { min-height: 44px; padding: 11px 14px; border: 1px solid #e2b257; border-radius: 12px; background: #0e1b33; color: #f4efe4; }
+.dir-reader-tube-full[data-at$="l"] { left: var(--rd-l, 0px); }
+.dir-reader-tube-full[data-at$="r"] { right: var(--rd-r, 0px); }
 .dir-reader-tube-mark { width: 28px; height: 28px; flex: none; }
 
 .dir-reader-tube-sheet {
@@ -54,6 +100,12 @@
   overflow-y: auto; overscroll-behavior: contain; padding: 16px; border: 1px solid var(--dir-border, #8886); border-radius: 18px; outline: none;
   background: var(--dir-bg, #fffdf8); color: var(--dir-text, #0e1b33); box-shadow: 0 12px 40px rgb(0 0 0 / 0.4); font-size: var(--m-16, 16px); line-height: 1.45;
 }
+/* A sheet slides up from the bottom while the page dims, as Newzik's (#reader-search-slide). `clip` above: with `hidden` the box it
+   is put in with the keys, still below the screen, would scroll the layer. It goes at once: a video may need the place. */
+.dir-reader-tube-sheet { animation: rd-tube-up 330ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes rd-tube-up { from { transform: translate(-50%, 100vh); } }
+@keyframes rd-tube-dim { from { background-color: rgb(14 27 51 / 0); } }
+@media (prefers-reduced-motion: reduce) { .dir-reader-tube[data-sheet], .dir-reader-tube-sheet { animation: none; } }
 .dir-reader-tube-sheet h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--m-18, 18px); }
 .dir-reader-tube-sheet p { margin: 10px 0 0; }
 .dir-reader-tube-sheet a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--rd-accent, inherit); font-weight: 700; }
@@ -89,12 +141,10 @@
 .dir-reader-tube-kept > button { flex: none; min-height: 44px; min-width: 44px; padding: 0; border: 0; background: none; color: var(--rd-accent, inherit); font-weight: 700; text-decoration: underline; cursor: pointer; }
 /* A phone on its side: as small as YouTube lets it be, so the bars stay in reach. */
 @media (max-height: 480px) {
-  .dir-reader-tube-box:not([data-big]) { width: min(320px, calc(100% - 24px)); }
-  .dir-reader-tube-box:not([data-big]) > iframe { height: 200px; }
   /* Safari's own bars leave a phone on its side some 260 points: there it covers a bar, before its own buttons leave the screen. */
   .dir-reader-tube-box:not([data-big]) { max-height: 100%; overflow: hidden; }
-  .dir-reader-tube-box[data-at^="t"]:not([data-big]) { top: max(0px, min(calc(var(--tube-top) + 2px), calc(100% - 246px))); }
-  .dir-reader-tube-box[data-at^="b"]:not([data-big]) { bottom: max(0px, min(calc(var(--tube-bottom) + 8px), calc(100% - 246px))); }
+  .dir-reader-tube-box[data-at^="t"]:not([data-big], [data-away="line"]) { top: max(0px, min(calc(var(--tube-top) + 2px), calc(100% - 246px))); }
+  .dir-reader-tube-box[data-at^="b"]:not([data-big], [data-away="line"]) { bottom: max(0px, min(calc(var(--tube-bottom) + 8px), calc(100% - 246px))); }
   .dir-reader-tube-box[data-big] { top: max(0px, min(var(--tube-top), calc(100% - var(--tube-tall)))); }
 }
 @media (min-height: 481px) { .dir-part-reader[data-tube] > .dir-part-reader-duo:not([data-on]) .dir-part-reader-arrow { top: calc(50% + var(--tube-room) / 2); } }

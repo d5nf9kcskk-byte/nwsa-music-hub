@@ -1,6 +1,6 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
-import { MEMBER_CONTRACT_STATUSES } from '../../shared/memberView.ts';
-import type { CalendarEvent, Contract, Personnel, ServiceAttendanceStatus } from '../types.ts';
+import { MEMBER_CONTRACT_STATUSES, withConcertChairs, withPrincipals } from '../../shared/memberView.ts';
+import type { CalendarEvent, ConcertPersonnel, Contract, Personnel, ServiceAttendanceStatus } from '../types.ts';
 
 /** True when a section just repeats the instrument ("Flute" / "Flute"), so a
  *  person's line names it once. */
@@ -97,6 +97,19 @@ export function nextConcert<E extends Service & Partial<Pick<CalendarEvent, 'sta
 }
 
 /**
+ * The players as one call seats them: the concert's own chairs and principals (#concert-chair, #section-principal), and
+ * at a rehearsal those of the next concert its orchestra plays. The roll and Who's Out said each one's usual chair.
+ */
+export function seatedAt<P extends { id: string; section?: string; seat?: number }>(
+  people: P[], call: Service | undefined, concerts: readonly Service[], docs: readonly ConcertPersonnel[],
+): P[] {
+  const concert = !call || call.type === 'Concert' ? call
+    : nextConcert(concerts.filter(c => c.ensembleIds?.some(id => call.ensembleIds?.includes(id))), call.date);
+  const doc = docs.find(d => d.id === concert?.id);
+  return doc ? withPrincipals(withConcertChairs(people, doc.chairs), doc.doubles ?? [], doc.principals).people : people;
+}
+
+/**
  * The calls a podium contract of this person's covers, marked `podium`
  * (#conductor-scores): the conductor gets every score of those calls'
  * pieces (pieceParts). Given the same contracts and events as calledIds,
@@ -179,6 +192,12 @@ export const ROLL_MARKS: { status: ServiceAttendanceStatus; cls: string }[] = [
 ];
 /** A mark that is an exception (not the legacy explicit Present). */
 export const isRollMark = (s?: ServiceAttendanceStatus) => s === 'Late' || s === 'Absent' || s === 'Excused';
+
+/** Has this call not started yet, by the orchestra's clock (orgClock)? A call
+ *  with no start time counts as started on its own day. Take Roll opens on the
+ *  next call, so a mark on one of these asks first (#roll-ahead). */
+export const stillToCome = (e: Pick<CalendarEvent, 'date' | 'startTime'>, { today, now }: { today: string; now: string }) =>
+  e.date > today || (e.date === today && !!e.startTime && e.startTime > now);
 
 type Receipt = NonNullable<CalendarEvent['rollTaken']>[string];
 

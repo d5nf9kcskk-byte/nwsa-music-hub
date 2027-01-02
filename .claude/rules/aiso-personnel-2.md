@@ -3,6 +3,7 @@ paths:
   - "src/director/personnel/**"
   - "functions/src/sheet*.ts"
   - "functions/src/equipmentTally.ts"
+  - "functions/src/partRename.ts"
   - "src/shared/sheetQuiet.ts"
   - "src/shared/memberView.ts"
   - "scripts/aiso-*.mjs"
@@ -118,9 +119,16 @@ Grant asked for a much cleaner Personnel screen: the filters in one menu, and
 what can be put away put in menus. "Clarity and similarity of look are
 paramount."
 
-- **One row**: the concert, a search, View, Export, More. A new tool is a line
+- **One row**: the concert, a search, View, Export, More (someone who only
+  looks has What the words mean in place of More). A new tool is a line
   in More; a new way to narrow the list is a tick in View. Never a new button,
   chip, tile or side panel on the page.
+- **The player card closes on Back** and saves the box being typed in first.
+  A contract or form opened over it closes first, then the card, then Back
+  leaves Personnel. Pinned in `concertRoster.selfcheck.ts`.
+- **Take Roll opens the call it was asked for**, however far off: Today and
+  Who's Out hand over its day too (`date`), and the list reaches back or ahead
+  to it. The other days are in the fold Other dates.
 - **One menu** (`PersonnelMenu.tsx`): a small card under its own button, never
   a sheet from the side. Escape, a tap outside or Tab past the end closes it,
   and Escape gives focus back to the button. A tick keeps it open; a round mark
@@ -149,6 +157,12 @@ paramount."
 - **"+ Add player" goes away only when a section is known to be full**; the
   count at the right of the heading opens the chairs needed, with "Add player"
   beside it.
+- **An empty section comes off a concert with "Take off this concert"** on its
+  card (#empty-section, Jan 2027; `comesOff()`): nobody seated, no chair count
+  typed, and never the last section. It writes `sections` alone, and "Put it
+  back", where the card stood, undoes it. On a sheet tab laid out in blocks
+  (AISO's is the merged layout, which has none) a count still in the block's
+  heading brings the section back at the next pass: clear it there too.
 
 Pinned in `concertRoster.selfcheck.ts` 4a to 4c and `directorRoles.selfcheck.ts`.
 
@@ -287,6 +301,9 @@ Grant: "If a button has to be used it should change size based on the text."
   stored value, the Google Sheet's words, the Countersign button and the
   printed signature lines stay "Countersigned".
 - **A message preview** may end in "…", after two lines.
+- **A `.dir-btn` told not to stretch** (`flex: 0 0 auto`) brings its own room
+  at the sides, in a rule heavier than the look's own 10px (`hub2Staff.css`),
+  or it looks like a ball.
 - **Check with `node scripts/button-fit.mjs`** (six widths, every screen;
   `--dark`, `--long`, `--self-test`). By hand, not in CI.
 
@@ -308,3 +325,69 @@ the phone numbers look the same."
 
 Pinned in `importPlan.selfcheck.ts`, `sheetPlan.selfcheck.ts` 6b and
 `sheetTable.selfcheck.ts` 3b.
+
+## The Executive Director looks and changes nothing (Jan 1, 2027, #executive-view)
+
+Grant: "see a lot of the information, but ... can't edit any of the artistic
+operations." A third scoped role beside Personnel and Librarian: stored
+`executive`, on AISO's generated rules only (the school's files do not know it).
+
+- **It reads** the seven paid-roster collections (`SEES_PAY` in
+  `scripts/gate-rules.mjs`, and `concertPersonnel`) and every posted part
+  (`readsParts()` in Storage). Never messages, requests, private marks, who
+  fetched which part, the sheet link or the contract templates.
+- **It writes nothing but its own sign-in receipt.** Never add it to
+  `isPayroll()`. What any signed-in person may create (forms, messages, their
+  reader's pens) is refused by `NOT_VIEW_ONLY`, and so is its own entry, name
+  included: a new create open to every sign-in needs that clause.
+- **`seesPayroll()` is who may look, `editsPayroll()` who may change** (and
+  `assignsParts()` for parts). A new control on Personnel asks the second. A
+  screen passes `edits`, and what cannot be changed is words, never a
+  disabled box. An automatic write asks `looksOnly()` first.
+- **A Cloud Function that takes staff names the levels it takes.** The one
+  that takes anyone listed (`memberCalendar`, which makes a link) refuses
+  `viewOnlyEntry()` before it does anything.
+- **Its music opens view only** (`viewOnly`, the same as a player's study
+  score): no Mark, Save, Print, Assign or layers; the reader's settings stay on
+  the device.
+- **Held with a level that writes, it has that level's powers.** The Admins
+  screen never offers the two together.
+
+Proved in `aiso-roles.emulator-check.mjs`, which sweeps every collection and
+Storage path in the two rules files, so a new one is asked about by itself; a
+create any sign-in may make is also read for the clause, since the sweep's small
+record can be refused for its shape alone.
+Pinned in `scopedRoles.selfcheck.ts`, `memberFeed.selfcheck.ts`,
+`contractSheet.selfcheck.tsx` and `playerPage.selfcheck.ts`. Preview:
+`/director?role=executive` in the AISO fixtures.
+
+## A posted part is renamed by the server (Jan 2027, #part-rename, personnel orgs)
+
+Grant, 2027-01-02: "There should be a way for me to change a part name, in
+repertoire and from within my parts with the correct clearance." (A "Trumpet 2"
+was really "Trumpet 2 & 3".)
+
+- **Who**: an Owner, Admin or Librarian, the same people who may add a part
+  (`writesOrchestraLayer()` in the app, the same check in the function). Two
+  places: Repertoire, and My parts in Player view. Never on a player's own page,
+  and never for the view-only level.
+- **Only the name changes.** The file, its path and its `sha256` stay, because
+  marks, layers and saved copies are kept by path. Never rename by re-posting
+  under a new path.
+- **The name decides who gets the part** (`partChairs()`), and two more records
+  hold it: a concert's `partHolders`, and the share on a recording
+  (`library/{owner}/recordings` and its `recordingShares` pointer, which no
+  client can read). `renamePart()` in `functions/src/partRename.ts` moves all of
+  them in ONE transaction, which is why this is a function (`replacePart` with
+  the `X-Part-Rename` header) and not a write from the app. A new record that
+  keeps a part by its name must be moved there too.
+- The app sends the name it was showing (`was`). A part someone else renamed
+  first is refused, and so is a name another part of the piece has.
+- **A re-post keeps the Hub's name**: `ingest-bottega-set.mjs` and
+  `member-parts.mjs` match a part by path and leave a name given in the Hub.
+- Left as they are: a setlist keeps the name it was saved with, and
+  `newzik-sync.mjs` matches by name, so a renamed part goes up to Newzik as a
+  second file.
+
+Proved in `recording-share.emulator-check.mjs`; pinned in
+`passwordSetup.selfcheck.ts` and `playerPage.selfcheck.ts`.

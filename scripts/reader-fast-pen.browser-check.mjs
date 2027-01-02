@@ -89,16 +89,29 @@ try {
     for (const lift of [true, false]) { await sleep(700); const n = marks().length, was = paper().getAttribute('aria-label'); pen('pointerdown', x - 190, y, 610); pen('pointermove', x - 150, y, 610); if (lift) pen('pointerup', x - 150, y, 610); await sleep(150);
       fire(a, 'pointerdown', x, y, 611); pen('pointerup', x, y, 611); await sleep(900); out.push(marks().length - n + (paper().getAttribute('aria-label') === was ? ' still' : ' turned')); } return out;`);
   check(turned.join() === '1 turned,1 turned', `a tap on the arrow right after a line near it turns the page and leaves no dot: ${turned}`);
-  const grip = await ev(`const g = document.querySelector('.dir-part-reader-grip'), r = g.getBoundingClientRect(), n = marks().length, t = document.querySelector('.dir-part-reader-tools'), top = t.getBoundingClientRect().top; g.setPointerCapture = () => {}; await sleep(700);
-    fire(g, 'pointerdown', r.left + 9, r.top + 9, 50, { pointerType: 'touch' }); for (let i = 0; i < 10; i++) { dash(i, 700 + i); await sleep(4); } touch('pointerdown', ...spot(40), 51, false); touch('pointermove', spot(40)[0] + 60, spot(40)[1], 51, false); touch('pointerup', spot(40)[0] + 60, spot(40)[1], 51, false);
-    fire(g, 'pointerup', r.left + 9, r.top + 9, 50, { pointerType: 'touch' }); g.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); await sleep(200); return { kept: marks().length - n, moved: Math.abs(t.getBoundingClientRect().top - top) > 1, menu: g.getAttribute('aria-expanded') === 'true' };`);
-  check(grip.kept === 10, `10 lines while a palm lies on the bar's grip and another on the page: ${grip.kept} kept, and the palms wrote nothing`);
-  check(!grip.moved && !grip.menu, 'the bar stays where it is, and the palm\'s lift opens no menu');
+  // A real finger for the palm on the bar: only a real one ends in a click the browser means (#reader-bar-grab).
+  const finger = (type, ...at) => send('Input.dispatchTouchEvent', { type, touchPoints: at.length ? [{ x: at[0], y: at[1] }] : [] });
+  for (const [where, at] of [['grip', `mid('.dir-part-reader-grip')`], ['empty part', `(() => { const o = document.querySelector('.dir-part-reader-out').getBoundingClientRect(), b = document.querySelector('.dir-part-reader-out button').getBoundingClientRect(); return [(o.left + b.left) / 2, o.top + o.height / 2]; })()`], ['bin, a button', `mid('.dir-part-reader-bin')`]]) {
+    const BAR = `const mid = s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, state = () => JSON.stringify([document.querySelector('.dir-part-reader-tools').getBoundingClientRect().top, [...document.querySelectorAll('.dir-part-reader-tools [aria-expanded="true"]')].length, !!btn('Done marking'), window.asked ?? 0, !!document.querySelector('dialog.rd-ask[open]')]);`;
+    const from = await ev(`${BAR} await sleep(700); window.confirm = () => { window.asked = (window.asked ?? 0) + 1; return false; }; window.barWas = state(); window.linesWere = marks().length; return ${at};`);
+    await finger('touchStart', ...from);
+    await ev(`for (let i = 0; i < 10; i++) { dash(i, 700 + i); await sleep(4); } touch('pointerdown', ...spot(40), 51, false); touch('pointermove', spot(40)[0] + 60, spot(40)[1], 51, false); touch('pointerup', spot(40)[0] + 60, spot(40)[1], 51, false);`);
+    await finger('touchMove', from[0], from[1] - 4); await finger('touchEnd');
+    const palm = await ev(`${BAR} await sleep(200); return { kept: marks().length - window.linesWere, was: window.barWas, now: state() };`);
+    check(palm.kept === 10 && palm.now === palm.was, `10 lines while a palm lies on the bar's ${where} and another on the page: ${palm.kept} kept, the palms write nothing, and the one on the bar moves and presses nothing (${palm.was}, ${palm.now})`);
+  }
   const byPen = await ev(`btn('Done marking').click(); await sleep(600); dash(0, 800); await until(() => btn('Done marking')); await sleep(700);
     const a = document.querySelector('.dir-part-reader-arrow[data-to="on"]'), r = a.getBoundingClientRect(), x = r.left + 20, y = r.top + 30, n = marks().length, was = paper().getAttribute('aria-label');
     pen('pointerdown', x - 190, y, 801); pen('pointermove', x - 150, y, 801); pen('pointerup', x - 150, y, 801); await sleep(150); fire(a, 'pointerdown', x, y, 802); pen('pointerup', x, y, 802); await sleep(900);
     return { lines: marks().length - n, turned: paper().getAttribute('aria-label') !== was };`);
   check(byPen.lines === 1 && byPen.turned, `the same where the Pencil opened marking: ${JSON.stringify(byPen)}`);
+
+  // The tool last in hand is in hand again when Mark is tapped; a Pencil that lands with the tools shut writes all the same (#reader-last-tool).
+  const tools = await ev(`const hand = () => [...document.querySelectorAll('.dir-part-reader-tools [aria-pressed="true"]')].map(b => b.getAttribute('aria-label').split(/[:,]/)[0]).join(' and '), out = [];
+    const shut = async () => { btn('Done marking').click(); await sleep(600); }, open = async () => { btn('Mark').click(); await until(() => btn('Done marking')); await sleep(300); };
+    for (const t of ['Eraser', 'Select', 'Snippet']) { btn(t).click(); await sleep(60); await shut(); await open(); const back = hand(), n = marks().length; await shut(); dash(20, 900); await until(() => btn('Done marking')); await sleep(300); out.push([t, back, marks().length - n, hand()]); }
+    return out;`);
+  for (const [t, back, lines, after] of tools) { check(back === (t === 'Snippet' ? 'Select' : t), `${t} in hand, Done, then Mark: ${back} is in hand`); check(lines === 1 && /pen$/.test(after), `and a Pencil that lands with the tools shut wrote ${lines} line, erased and took hold of nothing, and has the pen: ${after}`); }
 
   // The Hub answers each write a moment later, as the next line begins (#reader-pen-lag): nothing is painted under it, and what
   // is on the page is what painting it all again would show. `same`: the pixels that differ from that (Undo and Redo paint it all).
@@ -136,7 +149,7 @@ try {
   check(under.kept === 1 && under.now !== under.was && under.here === 0, `a line whose page was turned under it is not left on the next page (${JSON.stringify(under)})`);
 
   // A layer above the pen's: the line lies over it while the hand writes, and where it belongs once it rests. A shared layer: with its sign.
-  for (const [name, take] of [['a layer under another', `window.prompt = () => 'Above'; const open = async () => { document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400); }; await open(); (btn('New layer') ?? btn('Add a layer')).click(); await sleep(500); btn('Color') ; await cross(1000); await sleep(200); await open(); [...document.querySelectorAll('.dir-layers-name')].find(b => /My marks/.test(b.textContent)).click(); await sleep(400); if (document.querySelector('.dir-layers')?.dataset.open === 'on') document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400);`],
+  for (const [name, take] of [['a layer under another', `const open = async () => { document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400); }; await open(); btn('New layer').click(); await sleep(500); btn('Add this layer').click(); await sleep(500); await cross(1000); await sleep(200); await open(); [...document.querySelectorAll('.dir-layers-name')].find(b => /My marks/.test(b.textContent)).click(); await sleep(400); if (document.querySelector('.dir-layers')?.dataset.open === 'on') document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400);`],
     ['a shared layer', `document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400); [...document.querySelectorAll('.dir-layers-name')].find(b => /Section layer/.test(b.textContent)).click(); await sleep(400); if (document.querySelector('.dir-layers')?.dataset.open === 'on') document.querySelector('.dir-part-reader-layerbtn').click(); await sleep(400);`]]) {
     await ev(`localStorage.removeItem('hub.fixture.marks');`); await reopen();
     const r = await ev(`${INK} ${take} const n = marks().length, was = window.wipes; await cross(1100); const wipes = window.wipes - was; await sleep(900); const rest = window.wipes - was - wipes; return { lines: marks().length - n, wipes, rest, same: await same(), ink: count(ink()), pen: document.querySelector('.dir-part-reader-layerbtn').textContent.trim() };`);

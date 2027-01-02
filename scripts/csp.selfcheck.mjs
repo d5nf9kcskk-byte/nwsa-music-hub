@@ -197,6 +197,9 @@ if (readerShipped) {
   // The Jump and Smart buttons screens (#reader-jumps): the same, and for an orchestra's build. One stylesheet for both, which the bundler names.
   const place = assetsNamed(/^(PlaceMode|SmartMode)-[\w-]+\.js$|^[Pp]laceMode-[\w-]+\.css$/);
   if (playerPageShipped && (place.length !== 3 || place.some(f => !precached.has(f)))) fail(`the Jump and Smart buttons screens are not files of their own, with their stylesheet, kept for a hall with no signal (found: ${place.join(' ') || 'none'})`);
+  // The Rearrange screen (#reader-rearrange): the same.
+  const order = assetsNamed(/^RearrangeMode-[\w-]+\.(js|css)$/);
+  if (playerPageShipped ? order.length !== 2 || order.some(f => !precached.has(f)) : order.length) fail(`the Rearrange screen is not a file of its own, with its stylesheet, kept for a hall with no signal, or the standalone reader ships it (found: ${order.join(' ') || 'none'})`);
   // Recordings with a piece (#reader-recordings-list): the same, on an orchestra's build. The standalone reader has no button for them.
   const sounds = assetsNamed(/^(ReaderSounds|SignalsmithStretch)-[\w-]+\.m?js$/);
   if (playerPageShipped ? sounds.length !== 2 || sounds.some(f => !precached.has(f)) : sounds.length || code.includes('Recordings of this piece')) fail(`the recordings and what changes their pitch are not kept for a hall with no signal, or the standalone reader ships them (found: ${sounds.join(' ') || 'none'})`);
@@ -376,6 +379,8 @@ if (personnelShipped) {
     const school = /\.m?js$/.test(name) && text.match(SCHOOL_JS);
     if (school) fail(`${name} carries "${school[0]}": a school gesture joke or the event page's second calendar button`);
     if (MDCPS_DAYS.test(text)) fail(`${name} carries the school's no-school calendar: a personnel build follows none (academicCalendars.ts)`);
+    // Only the school's attendance Tracker draws a chart. One line run as its file loads brings all 150 kB of it back.
+    if (/\.m?js$/.test(name) && text.includes('doughnut')) fail(`${name} carries chart.js, which no personnel screen draws with (TrackerView.tsx)`);
   }
 }
 

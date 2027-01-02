@@ -29,7 +29,7 @@ declare const __ORG_PERSONNEL__: boolean;
 export function GroupPicker({
   ensembles, value, onChange,
   label = __ORG_PERSONNEL__ ? 'Ensembles' : 'Ensembles & classes',
-  emptyLabel = 'None chosen — tap to pick',
+  emptyLabel = __ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None chosen — tap to pick',
   tools,
 }: {
   ensembles: Ensemble[];
@@ -72,7 +72,7 @@ export function GroupPicker({
   return (
     <details className="dir-group-picker">
       <summary className="dir-group-picker-summary">
-        <span className="dir-group-picker-count">{chosen.length || '—'}</span>
+        {__ORG_PERSONNEL__ && !chosen.length ? null : <span className="dir-group-picker-count">{chosen.length || '—'}</span>}
         <span className="dir-group-picker-names">{summary}</span>
       </summary>
       <div className="dir-group-picker-panel" role="group" aria-label={label}>

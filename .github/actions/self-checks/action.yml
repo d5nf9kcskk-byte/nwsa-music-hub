@@ -878,6 +878,11 @@ runs:
       run: node --experimental-strip-types functions/src/sheetDoorbell.selfcheck.ts
       shell: bash
 
+    # The screen test (#screen-test): stays on the device, keeps no typed word.
+    - name: Check the screen test
+      run: node --experimental-strip-types src/director/office/returnLog.selfcheck.ts
+      shell: bash
+
     - name: Check the messages screens' small rules
       run: node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
       shell: bash
@@ -908,6 +913,12 @@ runs:
       run: node --experimental-strip-types src/director/member/markStore.selfcheck.ts
       shell: bash
 
+    # The saved sign (#reader-saved): "Saved" only when nothing waits, in this
+    # tab, another one or an earlier visit, and nothing was refused.
+    - name: Check that the reader says Saved only when it is
+      run: node --experimental-strip-types src/director/member/saved.selfcheck.ts
+      shell: bash
+
     # The reader's setup follows the account (#reader-setup): two devices
     # merge without losing a pen, a removed pen stays off, another person on
     # the device sees none of it, and every reader key is sorted.
@@ -919,6 +930,12 @@ runs:
     # before is known for what it is, and that nothing else is taken for one.
     - name: Check where Select's menu stands and what two fingers do
       run: node --experimental-strip-types src/director/member/selectPlace.selfcheck.ts
+      shell: bash
+
+    # Typed words (#reader-page-text): a long line breaks at a space, a word
+    # longer than the line is cut, and what is broken stays as it is.
+    - name: Check how typed words break into lines
+      run: node --experimental-strip-types src/director/member/words.selfcheck.ts
       shell: bash
 
     - name: Check the reader's shapes
@@ -952,11 +969,35 @@ runs:
       run: node --experimental-strip-types src/director/member/spots.selfcheck.ts
       shell: bash
 
+    # A player's own order of the pages (#reader-rearrange): a list laid over
+    # the posted file, and every page shown is still its own posted page.
+    - name: Check the reader's page order
+      run: node --experimental-strip-types src/director/member/pageOrder.selfcheck.ts
+      shell: bash
+
+    # The copy a player saves in their own order (#reader-rearrange): read back
+    # with pdf.js, every word is where the reader shows it.
+    - name: Check the reader's saved copy in the player's order
+      run: node --experimental-strip-types src/director/member/arrangedPdf.selfcheck.ts
+      shell: bash
+
     # A player's own layers (#reader-own-layers): the first is the marks they
     # had, no change to the list can lose a layer, two devices keep both, and
     # the copies, the delete and the offline copy know every layer.
     - name: Check the reader's own layers
       run: node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
+      shell: bash
+
+    # The second page of colours (#reader-more-colours): 37 in all with the
+    # first eleven, no two alike, every one a colour a mark may have.
+    - name: Check the reader's second page of colours
+      run: node --experimental-strip-types src/director/member/colours.selfcheck.ts
+      shell: bash
+
+    # A layer copied (#reader-layer-copy): every mark that shows, page for
+    # page, none that was erased, and for the person who copied it alone.
+    - name: Check copying a layer
+      run: node --experimental-strip-types src/director/member/layerCopy.selfcheck.ts
       shell: bash
 
     # Where a touch lands on a page and where a mark shows (#reader-crop):
@@ -983,6 +1024,12 @@ runs:
     # and names no note for silence or noise, and the limits hold.
     - name: Check the reader's metronome and tuner numbers
       run: node --experimental-strip-types src/director/member/practice.selfcheck.ts
+      shell: bash
+
+    # The tuner's instruments, by key and name (#reader-practice): each step's
+    # key is the one a player reads as C, and every step is still in the list.
+    - name: Check the tuner's instruments by key
+      run: node --experimental-strip-types src/director/member/tunerKeys.selfcheck.ts
       shell: bash
 
     # A player's own takes (#reader-takes): the pitch sum, the file format,
@@ -1286,4 +1333,22 @@ runs:
     # short, but for the previews named in scripts/cut-words.mjs.
     - name: Cut words self-check
       run: node scripts/cut-words.selfcheck.mjs
+      shell: bash
+
+    # AISO's history (#history): every collection is recorded or named with the
+    # reason it is not, no save goes around the name that rides with it, every
+    # print says so, and no row keeps a secret or the words of a message.
+    - name: History self-check
+      run: npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/history.selfcheck.ts
+      shell: bash
+
+    # A failed save says so in the Hub's words, never a service's own.
+    - name: Plain error self-check
+      run: npx tsx src/shared/plainError.selfcheck.ts
+      shell: bash
+
+    # An upload whose connection was lost says so within about 30 seconds, a
+    # slow one is never cut off, and every upload goes through the one door.
+    - name: Stalled uploads self-check
+      run: npx tsx src/shared/orLost.selfcheck.ts
       shell: bash

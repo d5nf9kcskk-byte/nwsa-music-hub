@@ -1,4 +1,5 @@
-import { getBlob, getMetadata, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { getBlob, getMetadata, ref as storageRef } from 'firebase/storage';
+import { putFile } from '../../shared/putFile';
 import { db } from '../firebase';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -68,7 +69,7 @@ export async function toJpeg(src: CanvasImageSource, width: number, height: numb
   throw new Error('picture');
 }
 
-const send = (path: string, bytes: Uint8Array) => uploadBytes(storageRef(storage!, path), bytes, { contentType: JPEG }).then(() => {});
+const send = (path: string, bytes: Uint8Array) => putFile(storageRef(storage!, path), bytes, { contentType: JPEG }).then(() => {});
 /** The Hub takes the download link Storage gave the upload off (memberLibrary `picture`). */
 const unlink = (path: string) => call('picture', { id: path.slice(path.lastIndexOf('/') + 1) });
 const sending = new Set<string>();
@@ -97,13 +98,18 @@ export async function sendWaiting(): Promise<void> {
   for (const p of await listParts(me, MARK_IMAGES).catch(() => [])) if (p.label === WAITING) await upload(p.path);
 }
 
-/** How many pictures on this device have not reached the Hub, after one more try (at most `ms`). Sign out asks with it,
+/** How many pictures on this device have not reached the Hub. */
+export async function picturesLeft(): Promise<number> {
+  const me = uid();
+  return fxOn || !me ? 0 : (await listParts(me, MARK_IMAGES)).filter(p => p.label === WAITING).length;
+}
+
+/** How many are left after one more try (at most `ms`). Sign out asks with it,
  *  on the player page and on the public menu's Sign out row (PersonnelEntry.tsx). */
 export async function picturesWaiting(ms = 8_000): Promise<number> {
-  const me = uid();
-  if (fxOn || !me) return 0;
+  if (fxOn || !uid()) return 0;
   await within(sendWaiting(), ms).catch(() => {});
-  return (await listParts(me, MARK_IMAGES).catch(() => [])).filter(p => p.label === WAITING).length;
+  return picturesLeft().catch(() => 0);
 }
 
 /** A new picture of `owner`'s, kept here and on its way to Storage: its id, for the mark. */
@@ -113,7 +119,7 @@ export async function savePicture(owner: string, bytes: Uint8Array): Promise<str
   if (await putPart(me, { path, label: fxOn ? '' : WAITING, pieceTitle: '', bytes }).then(() => true, () => false)) void upload(path);
   // No room on the device (private browsing, a store held by an old tab): straight to Storage, or not at all.
   else if (fxOn || !storage || offline()) throw new Error('picture');
-  else { await within(send(path, bytes), 30_000); await unlink(path).catch(() => {}); }
+  else { await send(path, bytes); await unlink(path).catch(() => {}); }
   return id;
 }
 
@@ -172,13 +178,13 @@ export function pictureOf(owner: string, id: string): ImageBitmap | null {
   return null;
 }
 
-/** Each picture named, decoded afresh for a marked copy (none if it cannot be had). The caller closes them. */
-export async function loadPictures(owner: string, ids: Iterable<string>): Promise<Map<string, ImageBitmap>> {
+/** Each picture named, decoded afresh for a marked copy (none if it cannot be had). The caller closes them, and hands every page
+ *  the same `line`. */
+export async function loadPictures(owner: string, ids: Iterable<string>, line: { up: boolean }): Promise<Map<string, ImageBitmap>> {
   const out = new Map<string, ImageBitmap>();
   // After one slow answer the rest come from this device only: a bad signal costs Save and Print one wait, not one each.
-  let net = true;
   for (const id of new Set(ids)) {
-    const b = await decode(markImagePath(owner, id), net).catch((e: Error) => { if (e?.message === 'slow') net = false; return null; });
+    const b = await decode(markImagePath(owner, id), line.up).catch((e: Error) => { if (e?.message === 'slow') line.up = false; return null; });
     if (b) out.set(id, b);
   }
   return out;

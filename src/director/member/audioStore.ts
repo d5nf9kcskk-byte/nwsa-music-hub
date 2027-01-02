@@ -1,5 +1,7 @@
 import { collection, doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
-import { getBlob, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
+import { getBlob, ref as storageRef } from 'firebase/storage';
+import { putFile } from '../../shared/putFile';
+import { LOST } from '../../shared/withRetry';
 import { db } from '../firebase';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON, FIXTURE_PIECES } from '../hooks/fixtures';
@@ -43,10 +45,8 @@ export const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
 export const takesOf = () => (auth ? takesOwner(auth.currentUser) : fxOn ? 'fixture' : '');
 
 /** Sound straight to Storage, onto a ticket the Hub wrote. */
-const putUp = (path: string, sound: Uint8Array | Blob, type: AudioType, onProgress: (done: number) => void) => new Promise<void>((resolve, reject) => {
-  const task = uploadBytesResumable(storageRef(storage!, path), sound, { contentType: type });
-  task.on('state_changed', s => onProgress(s.totalBytes ? s.bytesTransferred / s.totalBytes : 0), reject, () => resolve());
-});
+const putUp = (path: string, sound: Uint8Array | Blob, type: AudioType, onProgress: (done: number) => void) =>
+  putFile(storageRef(storage!, path), sound, { contentType: type }, onProgress);
 
 /**
  * Attach one audio file to a piece: the Hub makes room for it (or refuses),
@@ -139,7 +139,12 @@ export async function addRecording(owner: string, given: Omit<RecordingMeta, 'vi
   const { id } = await call<{ id: string }>('recBegin', { ...row, size: sound.size, type });
   // An upload that failed gives its room back at once. Not after recCommit: that may have gone through, with its answer lost.
   try { await putUp(recordingPath(owner, id), sound, type, onProgress); }
-  catch (e) { await call('recDelete', { id }).catch(() => {}); throw e; }
+  catch (e) {
+    const room = call('recDelete', { id }).catch(() => {});
+    // With no connection this cannot be answered either, and must not hold the message back.
+    if ((e as { code?: unknown } | null)?.code !== LOST) await room;
+    throw e;
+  }
   await call('recCommit', { id });
   // Kept here at once, so the first play needs no download. A full device only means it is fetched later.
   await keep(owner, id, sound).catch(() => {});
@@ -176,7 +181,8 @@ async function keep(owner: string, id: string, sound: Blob): Promise<void> {
 
 /** A recording's sound, from this device or else from Storage (and then kept). An id's sound never changes. */
 export async function fetchRecording(owner: string, r: Recording): Promise<Blob> {
-  if (fxOn) { const b = fxRec.sound.get(r.id); if (!b) throw new Error('gone'); return b; }
+  // As a real one: it takes a moment, and the sound begun in the tap has found nothing to play by then.
+  if (fxOn) { await new Promise(ok => setTimeout(ok, 150)); const b = fxRec.sound.get(r.id); if (!b) throw new Error('gone'); return b; }
   const path = recordingPath(owner, r.id), me = uid();
   const kept = me ? await getPart(me, path).catch(() => undefined) : undefined;
   if (kept) return new Blob([kept.bytes as BlobPart], { type: r.type });
@@ -196,7 +202,7 @@ export async function renameRecording(owner: string, id: string, typed: string):
 
 /** Delete a recording, on the Hub and here. */
 export async function deleteRecording(owner: string, id: string): Promise<void> {
-  if (fxOn) { fxRec.sound.delete(id); fxRows(fxRec.rows.filter(r => r.id !== id)); return; }
+  if (fxOn) { if (fxHub.wait) await new Promise(r => setTimeout(r, fxHub.wait)); fxRec.sound.delete(id); fxRows(fxRec.rows.filter(r => r.id !== id)); return; }
   await call('recDelete', { id });
   const me = uid();
   if (me) await deletePart(me, recordingPath(owner, id)).catch(() => {});

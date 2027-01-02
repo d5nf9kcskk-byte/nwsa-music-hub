@@ -24,6 +24,7 @@ import { alphaOf, liveStrokes, onPaper, stampBox, type Stroke } from './markings
 import { readSpots, type Spot } from './spots.ts';
 import { readFollowed, type Followed } from './follow.ts';
 import { readSplits, type Split } from './halfSplit.ts';
+import { readOrder, type Ord } from './pageOrder.ts';
 
 export type LayerKind = 'o' | 's';
 /** Bottom to top: the Orchestra's marks, then the Section's, then the player's own. */
@@ -291,7 +292,7 @@ export interface PartPrefs {
   hide: LayerKind[];
   /** The newest send this player has looked at (ms). */
   seen: number;
-  /** How the page is shown (#reader-view): white margins cut off, the page's width fitted on a wide screen, the zoom it opens at (1 to 3), darker ink for a faint scan. */
+  /** How the page is shown (#reader-view): white margins cut off, the page's width fitted on a wide screen, the zoom it opens at (1 to MAX_ZOOM), darker ink for a faint scan. */
   trim: boolean;
   wide: boolean;
   zoom: number;
@@ -300,6 +301,8 @@ export interface PartPrefs {
   bm: Bookmark[];
   /** Save and Print hand this part over as posted, without the marks (#reader-marked-pdf). */
   bare: boolean;
+  /** ...and with its pages as posted: not cropped, straightened or in the player's own order (#reader-rearrange). */
+  asis: boolean;
   /** Score view (#reader-score-view): on a screen wider than tall, this page and the next side by side. */
   two: boolean;
   /** The player's jumps and smart buttons on this part (#reader-jumps, spots.ts). */
@@ -308,12 +311,17 @@ export interface PartPrefs {
   hs: Split[];
   /** Where the pages turn as a recording plays (#reader-follow, follow.ts), a recording at a time. */
   fol: Followed[];
+  /** The player's own order of the pages (#reader-rearrange, pageOrder.ts); empty is as posted. */
+  ord: Ord;
 }
 /** A page of the part file (its own numbering, not a concert book's), the player's name for it and its colour (#rrggbb; none on an older one). */
 export interface Bookmark { p: number; n: string; c?: string }
 export const MAX_BOOKMARKS = 30;
 const MAX_BOOKMARK_NAME = 40;
-export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, two: false, btn: [], hs: [], fol: [] };
+/** As far as two fingers zoom in. Newzik goes to about 4.3. It costs no more memory than 2 does: the page's canvas is at
+ *  MAX_CANVAS_EDGE by then, and the ink never holds more than a screenful (#reader-ink-sharp). */
+export const MAX_ZOOM = 4.5;
+export const NO_PREFS: PartPrefs = { crop: null, pc: [], turn: [], hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false, asis: false, two: false, btn: [], hs: [], ord: [], fol: [] };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string, c?: unknown): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -332,13 +340,15 @@ export function readPrefs(v: unknown): PartPrefs {
     turn: readTurns(p.turn),
     trim: p.trim === true,
     wide: p.wide === true,
-    zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= 3 ? p.zoom : 1,
+    zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= MAX_ZOOM ? p.zoom : 1,
     boost: p.boost === true,
     bare: p.bare === true,
+    asis: p.asis === true,
     two: p.two === true,
     btn: readSpots(p.btn),
     hs: readSplits(p.hs),
     fol: readFollowed(p.fol),
+    ord: readOrder(p.ord),
     bm: (Array.isArray(p.bm) ? p.bm : []).reduce<Bookmark[]>((l, v) => {
       const b = obj(v);
       return b && Number.isInteger(b.p) && (b.p as number) >= 1 && (b.p as number) <= 999 && typeof b.n === 'string' ? withBookmark(l, b.p as number, b.n, b.c) : l;

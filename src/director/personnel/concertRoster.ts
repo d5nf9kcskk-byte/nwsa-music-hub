@@ -86,8 +86,9 @@ export function seatRows(people: SeatRow[], doubles: (DoubleSeat & { principal?:
     const p = by.get(d.personnelId);
     if (!p || sat.has(`${p.id}|${key(d.section)}`)) return [];
     sat.add(`${p.id}|${key(d.section)}`);
-    const { principal: _roster, ...rest } = p;
-    return [{ ...rest, section: d.section, seat: d.seat, extraSeat: d.n, ...(d.principal ? { principal: true as const } : {}) }];
+    const row: SeatRow = { ...p, section: d.section, seat: d.seat, extraSeat: d.n };
+    delete row.principal;
+    return [d.principal ? { ...row, principal: true as const } : row];
   })];
 }
 
@@ -132,6 +133,11 @@ export function fillLabel(c: SectionCard): string {
 }
 
 export const isOpen = (c: SectionCard) => c.name !== '' && c.needed != null && c.people.length < c.needed;
+
+/** May this section's card come off the concert (#empty-section)? Nobody sits in it, no chair count is typed for it,
+ *  and another section stays: an empty list would bring every roster section back (sectionCards). */
+export const comesOff = (c: SectionCard, cards: SectionCard[]) =>
+  c.name !== '' && !c.people.length && c.needed == null && cards.some(x => x.name !== '' && x !== c);
 
 const seatsOf = (xs: Pick<Personnel, 'seat'>[]) => xs.map(p => p.seat).filter((s): s is number => s != null);
 
@@ -456,8 +462,9 @@ export type BookEntry<P> = { part: P; pieceTitle: string; pieceId?: string } | {
  * A player's part book for one concert (#part-books): `program` is the
  * concert's pieces in order (`concertPieces`), `mine` this player's parts by
  * piece id. Their parts in program order, and a TACET placeholder where a
- * `tacet` piece falls, so the book shows where the orchestra sits out (Grant,
- * 2026-12-06). Empty when the player has no part on the concert: a book of
+ * `tacet` piece falls, so the book shows where they sit out (Grant,
+ * 2026-12-06). The player page also passes as `tacet` the pieces its front
+ * sheet calls TACET for this player (Grant, 2027-01-02). Empty when the player has no part on the concert: a book of
  * TACET pages alone is no book.
  */
 export function partBookEntries<P>(

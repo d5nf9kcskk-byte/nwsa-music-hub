@@ -48,6 +48,11 @@ What changes a pitch (`assets/SignalsmithStretch-*`) is precached: never put it 
 - **A YouTube row keeps the video's id and the person's own name for it, which may be empty.**
   Never store a title, a picture or anything else YouTube gives: the list shows YouTube's title from
   `videoTitles.ts` (`called()` in `soundRows.ts`), and Rename never stores that title as a name.
+- **No browser pop-up box** (#reader-no-popups): Rename and Delete ask in the row itself. Delete's keys start on
+  Cancel (`data-keys`, which the card's `calm` leaves alone), so Escape shuts the question and not the part.
+  The real Delete comes up under the finger, so a press within half a second is ignored. A name typed and left
+  by Done, Close or another row is kept (`RenameRow`); Cancel and Escape drop it. An answer that arrives late
+  shuts its own row only. A box to type in keeps the keys after a press, textareas too.
 - **Landing order** for any change here: merge, deploy the AISO functions,
   let the rules deploy, and only then a site that can upload.
 - The privacy page must say what is kept before players get a screen that
@@ -64,6 +69,13 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   of sound gives it a `Player`; never a second bar or a second play row.
   Every Play goes through `sayPlaying()`, and one that must fetch its sound first calls
   `inTap()` before it waits: Safari refuses a sound first played seconds after the tap.
+- **The bar is there from the start** (#reader-bar-start), as Newzik's: Play and Repeat pale until something is loaded, Record a red
+  ring. So `ReaderSounds` is mounted with every open part: mounting it asks for nothing, listens to nothing and opens no
+  microphone. What a first use brings (the metronome, YouTube's window) still waits for it (`soundsUsed`).
+  The list is there first, so nothing in it waits for the window to be drawn (a row that came late took a tap with it): a tap on a video, or on Find, waits (`tube`).
+- **A score to study has its piece's recordings** (`sounds` in `PartReader.tsx`), and no marks: the two are apart on purpose. It gives
+  an owner, a path and the piece's name, and the key is the piece's, so the score and the player's own part show the same
+  ones. Nothing of `viewOnly` is loosened by it. Not for those who only look on in the office: they have no space of their own.
 - **`ReaderSounds` holds all of it**: what is loaded, the clock, the timeline, the
   upload. The reader holds one word (`show`) and gives a place in the foot
   (`bar`). `viewKept` lets a new time through once a second.
@@ -77,7 +89,7 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   foot is one row or two, by width, text size and the player bar.
 - **The timeline has room to be dragged** (#reader-sound-room). At 520 px and less it has the row above the buttons to itself (but for the tools' row, below),
   and every button is on one row: the bar's boxes are `display: contents` there, so they all sit in the foot. Where they do not
-  fit (under 375 px, and 521 to 640), the arrows to the piece before and after give way: the Setlist beside them has both, and
+  fit beside a timeline (under 375 px, and 521 to 640), the arrows to the piece before and after give way: the Setlist beside them has both, and
   with no Setlist there is neither. **Where the bars stay, or the score is beside, that row takes the page strip's place and its
   exact height (51 px)**, or the page would jump as a recording begins (`plays` in the layout browser check). With no strip
   (switched off, or one page) the foot grows UPWARD over what is there, by a negative margin. Where the bars stay (and the screen
@@ -89,6 +101,10 @@ Pinned in `libraryAudio.selfcheck.ts`, `library.selfcheck.ts`,
   (`stages` in the browser check).
 - **The keys stay in the card.** A button that goes when pressed, or is `disabled` while it
   works, drops them on the page, where Escape shuts the part: `aria-disabled`, never `disabled`.
+
+- **A passage to repeat** (#reader-passage) is `ReaderSounds`'s, not the players': it reads what the player tells and moves it with
+  `seek`, so a file, a take and a video all have it. `backIn()` in `soundRows.ts` decides, and times the last moment, since a player
+  speaks four times a second. Start and End take `place`, never `view.at` (drawn once a second). Gone with the recording, stored nowhere.
 
 ## Shared with the orchestra (#reader-share, Dec 31, 2026)
 
@@ -128,7 +144,7 @@ picks all parts, or some. Server: `functions/src/recordingShare.ts`.
   sections): offered under a recording's three dots to `writesOrchestraLayer`
   on a `staff:` owner, for a posted piece only, never a take. Nothing is
   ticked for them. `all` is sent only when its own box was ticked: every part
-  by hand is those parts, not the ones posted later. A player's shared row (`Row.shared`) has no three dots.
+  by hand is those parts, not the ones posted later. A player's shared row (`Row.shared`) has no three dots. Edit opens nothing under it either.
   Shared rows stand under the player's own, and what is below waits for them.
 - **On a player's device** (`sharedNow`, decided on purpose): a shared sound
   they play is kept at `members/recordings/shared/<id>` in the parts' store,

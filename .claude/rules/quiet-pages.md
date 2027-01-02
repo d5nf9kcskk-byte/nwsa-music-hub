@@ -27,7 +27,9 @@ paths:
 
 Grant, 2026-11-10: "I can barely understand what all of these buttons are for."
 The approved design is `docs/superpowers/specs/2026-11-11-hub2-integrated-design.md`,
-section 4. School builds only.
+section 4. School builds only, except that AISO draws `Fold` too: on Take Roll
+(Other dates) and on History (Filter). `quiet.css` is empty there, so each is
+styled in its screen's own sheet (`personnel.css`, `history.css`).
 
 A page gets loud one button and one paragraph at a time. So:
 
@@ -129,7 +131,9 @@ A page gets loud one button and one paragraph at a time. So:
   schedule (`sched.changes`) and the times they booked. A fold with nothing in
   it is not drawn.
 - **AISO draws the same `PublicHome` and `PublicLayout`** in its own order,
-  with nothing folded. `quietPublic.css` is empty there, so new public styles
+  with nothing folded, and no tile or button that repeats the tab bar or the
+  menu, but for My page, Home's one main button. (Our ensemble is in neither.)
+  `quietPublic.css` is empty there, so new public styles
   go in it and never in `public.css`, `hub2Public.css`, `pubShell.css` or
   `nowNext.css`.
 

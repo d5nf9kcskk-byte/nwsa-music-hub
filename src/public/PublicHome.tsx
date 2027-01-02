@@ -17,7 +17,7 @@ import { eventLabel } from './eventLabel';
 import { getIdentity, onIdentityChange } from '../shared/identity';
 import { t, useLang, getLang } from '../shared/i18n';
 import { fmtLongDate, fmtShortDate, formatLang } from '../shared/dates';
-import { changeNoteFor } from '../shared/changeNoteEs';
+import { changeNoteFor, noteAfterWord } from '../shared/changeNoteEs';
 import { composerBirthdaysOn, birthdayLine, musicHolidayOn, concertDayLine, dailyPun, say, schoolMomentLine, weekdayMomentLine, fermataHoldLine } from '../shared/whimsy';
 import { useTapTempo } from '../shared/useTapTempo';
 import { useEggCheer } from '../shared/useEggCheer';
@@ -248,7 +248,7 @@ export function PublicHome() {
         </>
       )}
 
-      {(orderedEnsembles.length > 0 || orderedCollege.length > 0) && (
+      {!__ORG_PERSONNEL__ && (orderedEnsembles.length > 0 || orderedCollege.length > 0) && (
         <Link to="/repertoire" className="pub-quick-btn" style={{ marginTop: 10 }}>
           <Music size={18} /><span>{t('rep.browseAll')}</span>
         </Link>
@@ -296,7 +296,7 @@ export function PublicHome() {
       {weekdayMomentLine(new Date(), getLang()) && (
         <div className="pub-birthday-line">{weekdayMomentLine(new Date(), getLang())}</div>
       )}
-      {todayEvents.some(e => e.type === 'Concert' && e.status !== 'Cancelled') && (
+      {!__ORG_PERSONNEL__ && todayEvents.some(e => e.type === 'Concert' && e.status !== 'Cancelled') && (
         <div className="pub-birthday-line">{concertDayLine(getLang())}</div>
       )}
 
@@ -311,8 +311,8 @@ export function PublicHome() {
             renderItem={e => (
               <Link key={e.id} to={`/event/${e.id}`} className="pub-alert-row">
                 <strong>{label(e)}</strong>
-                {e.status === 'Cancelled' ? ` — ${t('alert.cancelled')}` : ''}
-                {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? ` — ${t('card.updated')}` : e.changeNote ? ` — ${changeNoteFor(e, formatLang())}` : ''}
+                {e.status === 'Cancelled' ? (__ORG_PERSONNEL__ ? `: ${t('alert.cancelled')}` : ` — ${t('alert.cancelled')}`) : ''}
+                {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}` : e.changeNote ? (__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : ` — ${changeNoteFor(e, formatLang())}`) : ''}
                 <ChevronRight size={14} />
               </Link>
             )}
@@ -328,7 +328,6 @@ export function PublicHome() {
           <Link to="/director" className="pub-cta-btn">
             <LogIn size={22} /> {getLang() === 'es' ? 'Mi página' : 'My page'}
           </Link>
-          {quickLinks}
           {comingUp}
           {groupLinks}
         </>
@@ -439,7 +438,7 @@ function UpcomingRow({ e, label, color }: { e: CalendarEvent; label: string; col
         {label}
         {e.status === 'Cancelled' && <span className="pub-cancelled-tag" style={{ marginLeft: 6 }}>{t('card.cancelled')}</span>}
         {e.status !== 'Cancelled' && e.changeNote && <span className="pub-changed-tag" style={{ marginLeft: 6 }}>{t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')}</span>}
-        {e.startTime ? <span className="pub-upcoming-time"> · {formatTimeRange(e.startTime, e.endTime)}</span> : null}
+        {e.startTime ? <span className="pub-upcoming-time">{__ORG_PERSONNEL__ ? '' : ' · '}{formatTimeRange(e.startTime, e.endTime)}</span> : __ORG_PERSONNEL__ && (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="pub-upcoming-time">{t('card.timeTba')}</span> : null}
       </span>
       <ChevronRight size={15} className="pub-upcoming-chev" />
     </Link>

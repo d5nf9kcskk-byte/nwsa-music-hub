@@ -63,7 +63,7 @@ export function ConcertDayBanner({ checkinNav, localized = false }: ConcertDayBa
             <summary>
               {__ORG_PERSONNEL__ ? <><Music size={15} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> </> : '🎵 '}{say('cday.tonight', { label })}
               {time ? (__ORG_PERSONNEL__ ? `, ${event.callTime ? 'call' : 'starts'} ${formatTime(time)}` : `, ${formatTime(time)}`) : ''}
-              {event.location ? ` · ${event.location}` : ''}
+              {event.location ? `\u00a0· ${event.location}` : ''}
             </summary>
             <div className="concert-day-banner-detail">
               {names.length > 0 && <div>{say('cday.performing', { names: names.join(', ') })}</div>}

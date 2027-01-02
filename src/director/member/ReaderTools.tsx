@@ -1,6 +1,10 @@
 import { Suspense, createContext, lazy, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, Minus, Pause, Play, Plus, Square, X } from 'lucide-react';
-import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, TRANSPOSE_MAX, TRANSPOSE_MIN, VOL_MAX, clampA4, clampAccuracy, clampBeats, clampBpm, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, sayPlaying, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
+import { keptWritten } from './readerSettings';
+import { useKeptAgain } from './useKeptAgain';
+import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, COUNT_IN_MAX, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, VOL_MAX, beat as beatDoor, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountBars, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, sayPlaying, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
+import { INSTRUMENT_KEYS, OTHER_KEYS } from './tunerKeys.ts';
+import { Pick } from '../../shared/Pick';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import ReaderAudio, { type AudioWith } from './ReaderAudio';
@@ -28,7 +32,9 @@ const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tune
 const METRO_KEY = 'hub.partReader.metro';
 const TUNER_KEY = 'hub.partReader.tuner';
 const keptNumber = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
-const keepNumber = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const keepNumber = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } keptWritten(); };
+/** Only what was chosen is kept over what is there: a setting nobody touched takes no time in the account's copy (readerSetup.ts). */
+const keepChosen = (k: string, p: object) => keepNumber(k, { ...(keptNumber(k) as object | null), ...p });
 
 type Ctx = AudioContext;
 /** What the page tells an iPhone it is doing with sound: with its ring switch off it plays nothing from a web page that
@@ -134,10 +140,12 @@ function Seg<T extends string | number>({ label, value, options, onPick }: { lab
   );
 }
 
-type MetroKept = { bpm: number; beats: number; sub: number; sound: string; vol: number; accent: boolean; see: See };
+/** `lead`: count in before a recording plays, `bars` bars of it. The number is kept while it is off. `along`: click while a recording plays. */
+type MetroKept = { bpm: number; beats: number; sub: number; sound: string; vol: number; accent: boolean; see: See; lead: boolean; bars: number; along: boolean };
+const BARS = Array.from({ length: COUNT_IN_MAX }, (_, i) => ({ id: i + 1, name: String(i + 1) }));
 const keptMetro = (): MetroKept => {
   const k = keptNumber(METRO_KEY) as Partial<MetroKept> | null;
-  return { bpm: clampBpm(k?.bpm), beats: clampBeats(k?.beats), sub: clampSub(k?.sub), sound: soundOf(k?.sound).id, vol: clampVol(k?.vol), accent: k?.accent !== false, see: seeOf(k?.see) };
+  return { bpm: clampBpm(k?.bpm), beats: clampBeats(k?.beats), sub: clampSub(k?.sub), sound: soundOf(k?.sound).id, vol: clampVol(k?.vol), accent: k?.accent !== false, see: seeOf(k?.see), lead: k?.lead === true, bars: clampCountBars(k?.bars), along: k?.along === true };
 };
 
 /** The green frame round the screen. It lives beside the tools' box, which is hidden with its card shut; the metronome lights it. */
@@ -145,9 +153,17 @@ const Lamp = createContext<RefObject<HTMLDivElement | null> | null>(null);
 /** A press already acted on: the reader keeps its last one, and the metronome mounts afresh after concert mode, which must not start the click again. */
 const spent = new WeakSet<Cue>();
 
-function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning: (on: boolean) => void; onBpm: (n: number) => void; cue: Cue | null }) {
+/** The count before a recording (#reader-count-in): so many bars of so many beats, `done` of them counted. */
+type Counting = { bars: number; beats: number; done: number };
+/** One count: its length in beats, what it calls, whether the click was going already (`stays`: it goes on whatever becomes of the count), whether it goes on into the music, and `due`, its end is on the clock. */
+type Lead = { bars: number; beats: number; then: () => void; off: () => void; stays: boolean; into: boolean; due?: true };
+/** An audio clock that does not run by now never will: the music starts without its count. */
+const NO_CLOCK_MS = 1000;
+
+function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown: boolean; onRunning: (on: boolean) => void; onBpm: (n: number) => void; onCount: (c: Counting | null) => void; recording: boolean; cue: Cue | null }) {
   const [m, setM] = useState<MetroKept>(keptMetro);
-  const { bpm, beats, sub, sound, vol, accent, see } = m;
+  const { bpm, beats, sub, sound, vol, accent, see, lead, bars, along } = m;
+  useKeptAgain(() => setM(keptMetro()));
   const [on, setOn] = useState(false);
   const [beat, setBeat] = useState(0);
   const [note, setNote] = useState('');
@@ -162,24 +178,83 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
   const waiting = useRef(new Set<number>());
   const after = (ms: number, f: () => void) => { const id = window.setTimeout(() => { waiting.current.delete(id); f(); }, ms); waiting.current.add(id); };
   const dark = () => { for (const id of waiting.current) window.clearTimeout(id); waiting.current.clear(); lamp?.current?.removeAttribute('data-on'); };
-  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; if (p.see === 'audible') dark(); setM(v); keepNumber(METRO_KEY, v); };
+  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; if (p.see === 'audible') dark(); setM(v); keepChosen(METRO_KEY, Object.fromEntries((Object.keys(p) as (keyof MetroKept)[]).map(k => [k, v[k]]))); };
   // The foot shows the tempo, and telling it draws the whole reader: once the slider rests, not at each step under a finger (#reader-still).
   useEffect(() => { const id = window.setTimeout(() => onBpm(bpm), FOOT_MS); return () => window.clearTimeout(id); }, [bpm, onBpm]);
   // The sound goes with the click: left open, it keeps the device's audio running for as long as the part is.
   const drop = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; dark(); };
+  /** Silent, and still unlocked: an iPhone lets no sound begin that a tap did not open, and a recording goes on again without one (a headphone's button, a video's own). */
+  const rest = () => { drop(); void audio.current?.suspend().catch(() => {}); };
   const hush = () => { drop(); void audio.current?.close().catch(() => {}); audio.current = null; };
-  const run = (go: boolean) => {
+  const counting = useRef<Lead | null>(null);
+  /** The click goes (`on`, for what is asked before the next draw); the music started it, so it ends with it; a recording sounds; and the count has just run on into it. */
+  const going = useRef(false), mine = useRef(false), heard = useRef(false), flows = useRef(false);
+  /** The count is over: it ran out, or it was called off. */
+  const counted = (l: Lead, played: boolean) => {
+    counting.current = null;
+    onCount(null);
+    flows.current = played && l.into;
+    if (played) l.then(); else l.off();
+    if (!l.stays && !(played && l.into)) run(false, true);
+  };
+  const callOff = () => { const l = counting.current; if (l) counted(l, false); };
+  const wake = () => { audio.current ??= newAudio(); void audio.current?.resume().catch(() => {}); return audio.current; };
+  /** `quiet`: a count's own clicks. The reader is not told: its switch is for the click that goes on, and telling it draws the page's frame twice as the music starts. */
+  const run = (go: boolean, quiet = false) => {
+    if (!quiet) callOff();
+    mine.current = false;
     if (go) {
-      audio.current ??= newAudio();
-      if (!audio.current) { setNote(NO_SOUND); return; }
-      void audio.current.resume().catch(() => {});
+      if (!wake() || !audio.current) { setNote(NO_SOUND); return; }
       drop(); // asked to start while it runs (a smart button): from the first beat, with none of the old clicks
       count.current = firstCount(audio.current.currentTime + 0.08);
-    } else hush();
+    } else if (along) rest(); else hush();
     setNote('');
+    going.current = go;
     setOn(go);
-    onRunning(go);
+    if (!quiet) onRunning(go);
   };
+  /** The click with the music: from the bar's first beat as it starts, unless the count has just brought it there, and over when it stops. One that was going by hand goes on. */
+  const follow = (go: boolean) => {
+    const was = going.current && !mine.current, counted = flows.current;
+    flows.current = false;
+    if (!go) { if (mine.current) run(false); return; }
+    if (counted) { if (!was) onRunning(true); return; }
+    run(true);
+    mine.current = !was;
+    // Opened by no tap (made afresh after the background): it stays silent, and the switch must not say on.
+    after(NO_CLOCK_MS, () => { if (going.current && audio.current?.state !== 'running') run(false); });
+  };
+  // Today's settings each time it draws.
+  useEffect(() => {
+    // Not during a take: the count would be in it, and lie over its Stop.
+    const wanted = lead && !recording;
+    beatDoor.now = {
+      warm: () => { if (wanted || along) wake(); },
+      begin: (then, off) => {
+        // Fetched while the page is out of sight: it plays, with no count nobody can see.
+        if (document.hidden) return false;
+        if (wanted || along) wake();
+        if (!wanted || !audio.current) return false;
+        const l: Lead = { bars, beats, then, off, stays: going.current && !mine.current, into: along };
+        counting.current = l;
+        onCount({ bars, beats, done: 0 });
+        run(true, true);
+        mine.current = !l.stays;
+        // A call or Siri stops the clock: called off, or the sheet stays over the page and the music starts by itself after the call.
+        const ctx = audio.current;
+        ctx.onstatechange = () => { if (counting.current === l && String(ctx.state) === 'interrupted') callOff(); };
+        window.setTimeout(() => { if (counting.current === l && audio.current?.state !== 'running') { callOff(); then(); } }, NO_CLOCK_MS);
+        return true;
+      },
+      music: (playing, again) => {
+        // Switched off by hand meanwhile, a repeat does not bring it back.
+        if (playing === heard.current && !(playing && again && going.current)) return;
+        heard.current = playing;
+        follow(playing && along && !document.hidden);
+      },
+      end: () => { if (counting.current) callOff(); else if (!going.current) hush(); },
+    };
+  });
   // The reader's cue: the foot's switch (start or stop) or a tempo asked for.
   useEffect(() => {
     if (cue?.what !== 'metro' || spent.has(cue)) return;
@@ -196,8 +271,14 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
     // A faster tempo does not wait out the old one's beat (12 seconds at the slowest).
     retime(count.current, bpm);
     const more = () => {
-      const c = count.current;
-      while (c.next < ctx.currentTime + AHEAD_S) {
+      const c = count.current, l = counting.current;
+      while (!(l?.due && !l.stays && !l.into) && c.next < ctx.currentTime + AHEAD_S) {
+        // The beat after the count is the music's own.
+        if (l && !l.due && !c.part && c.beat === l.bars * l.beats) {
+          l.due = true;
+          after(Math.max(0, (c.next - ctx.currentTime) * 1000), () => { if (counting.current === l) counted(l, true); });
+          continue;
+        }
         const { at, beat, part: inBeat } = takeClick(c, bpm, sub, ctx.currentTime), k = beat % beats;
         // Visible only: the same clock, no sound.
         if (see !== 'visible') {
@@ -209,6 +290,7 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
         if (!inBeat) {
           after(Math.max(0, (at - ctx.currentTime) * 1000), () => {
             setBeat(k);
+            if (l && counting.current === l) onCount({ bars: l.bars, beats: l.beats, done: beat + 1 });
             // The frame: on and off with no fade, set on the element (a one-beat bar gives React nothing new to draw).
             if (see === 'audible') return;
             lamp?.current?.setAttribute('data-on', '');
@@ -225,10 +307,10 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
   }, [on, bpm, beats, sub, sound, vol, accent, see]);
   // In the background it stops: a metronome nobody can see must not keep clicking.
   useEffect(() => {
-    const hide = () => { if (document.hidden) { hush(); setOn(false); onRunning(false); } };
+    const hide = () => { if (document.hidden) { callOff(); hush(); going.current = mine.current = false; setOn(false); onRunning(false); } };
     document.addEventListener('visibilitychange', hide);
     // Closed, or taken away by concert mode: no click, and no frame left lit.
-    return () => { document.removeEventListener('visibilitychange', hide); hush(); };
+    return () => { document.removeEventListener('visibilitychange', hide); counting.current?.off(); counting.current = null; onCount(null); beatDoor.now = null; hush(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!shown) return null;
@@ -279,6 +361,22 @@ function Metronome({ shown, onRunning, onBpm, cue }: { shown: boolean; onRunning
         </label>
         <Seg label="How the beat is given" value={see} options={SEES} onPick={v => set({ see: v })} />
       </div>
+      {!__ORG_STANDALONE__ && <div className="dir-reader-group">
+        <div className="dir-reader-line">
+          <b>Count in</b>
+          <button type="button" role="switch" aria-checked={lead} aria-label="Count in" className="dir-reader-switch" onClick={() => set({ lead: !lead })}><i aria-hidden /></button>
+        </div>
+        <div className="dir-reader-line">
+          <span aria-hidden>Bars</span>
+          <Seg label="Bars to count in" value={bars} options={BARS} onPick={v => set({ bars: v })} />
+        </div>
+        <p>Counted before a recording plays. Tap the page to stop it. A YouTube video starts at once.</p>
+        <div className="dir-reader-line">
+          <b>Metronome during playback</b>
+          <button type="button" role="switch" aria-checked={along} aria-label="Metronome during playback" className="dir-reader-switch" onClick={() => { set({ along: !along }); if (heard.current) follow(!along); }}><i aria-hidden /></button>
+        </div>
+        <p>Clicks at your tempo from the moment a recording plays. It does not know the recording’s own tempo.</p>
+      </div>}
       {note && <p role="alert">{note}</p>}
       {on && <p>It keeps going with this card closed. The switch beside the tempo stops it.</p>}
     </div>
@@ -307,9 +405,9 @@ function Wheel({ at, onPick }: { at: number; onPick: (k: number) => void }) {
   const step = () => row.current?.querySelector('button')?.offsetWidth || 64;
   // Braces, not an arrow's value: a newer browser's scrollTo answers with a promise, which an effect must not return.
   const go = (k: number, how: ScrollBehavior) => { void row.current?.scrollTo({ left: Math.max(0, Math.min(11, k)) * step(), behavior: how }); };
-  // Where it stands when it opens; after that the scroll itself says which note is chosen.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => go(at, 'auto'), []);
+  // Where it stands when it opens; after that the scroll itself says which note is chosen. One chosen elsewhere (another device)
+  // moves it there, also on the draw that shows a shut card again, or a nudge would write the old note back.
+  useLayoutEffect(() => { const r = row.current; if (r?.offsetWidth && Math.round(r.scrollLeft / step()) !== at) go(at, 'auto'); });
   return (
     <div ref={row} className="dir-reader-wheel" role="slider" tabIndex={0} aria-label="Note" aria-valuemin={0} aria-valuemax={11} aria-valuenow={at} aria-valuetext={NOTES[at]}
       onScroll={e => { const k = Math.max(0, Math.min(11, Math.round(e.currentTarget.scrollLeft / step()))); if (k !== at) onPick(k); }}
@@ -333,6 +431,10 @@ function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open
   const [acc, setAcc] = useState<number>(() => clampAccuracy(kept?.acc));
   const [wave, setWave] = useState<OscillatorType>(() => toneOf(kept?.tone));
   const [tab, setTab] = useState<'tuner' | 'pipe'>('tuner');
+  useKeptAgain(() => {
+    const k = keptNumber(TUNER_KEY) as typeof kept, v = keptA4(), r = clampRef(k?.ref), w = toneOf(k?.tone);
+    setA4(v); setShift(clampTranspose(k?.shift)); setRef(r); setAcc(clampAccuracy(k?.acc)); setWave(w);
+  });
   const [settings, setSettings] = useState(false);
   const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
   /** The device left the sound asleep (no tap woke it): it hears nothing until Listen is tapped. */
@@ -448,6 +550,14 @@ function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open
     else { letGo(); setState('off'); setHeard(null); }
   };
   const loud = (w: OscillatorType) => (w === 'square' || w === 'sawtooth' ? 0.08 : 0.2);
+  // A pitch that is sounding takes a change of note, A or tone, made here or on another device.
+  useEffect(() => {
+    const o = out.current;
+    if (!o) return;
+    o.osc.frequency.value = noteHz(ref, a4);
+    o.osc.type = wave;
+    o.gain.gain.value = loud(wave);
+  }, [ref, a4, wave]);
   const sound = () => {
     if (tone) { hush(); setTone(false); return; }
     const ctx = newAudio();
@@ -464,10 +574,10 @@ function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open
     ctx.onstatechange = () => { if (out.current?.ctx === ctx && String(ctx.state) === 'interrupted') { hush(); setTone(false); } };
     setTone(true);
   };
-  const keep = (p: { shift?: number; ref?: number; acc?: number; tone?: string }) => keepNumber(TUNER_KEY, { shift, ref, acc, tone: wave, ...p });
-  const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); if (out.current) out.current.osc.frequency.value = noteHz(ref, v); };
-  const pickRef = (n: number) => { const v = clampRef(n); setRef(v); keep({ ref: v }); if (out.current) out.current.osc.frequency.value = noteHz(v, a4); };
-  const pickWave = (id: string) => { const v = toneOf(id); setWave(v); keep({ tone: v }); if (out.current) { out.current.osc.type = v; out.current.gain.gain.value = loud(v); } };
+  const keep = (p: { shift?: number; ref?: number; acc?: number; tone?: string }) => keepChosen(TUNER_KEY, p);
+  const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); };
+  const pickRef = (n: number) => { const v = clampRef(n); setRef(v); keep({ ref: v }); };
+  const pickWave = (id: string) => { const v = toneOf(id); setWave(v); keep({ tone: v }); };
   const n = heard ? noteOf(writtenHz(heard.hz, shift), a4) : null;
   const ok = !!n && Math.abs(n.cents) <= acc;
   const good = n ? (ok ? 'in' : 'out') : undefined;
@@ -494,9 +604,10 @@ function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open
             </div>
             <p>A whole number from {A4_MIN} to {A4_MAX}.</p>
             <label className="dir-reader-line">Transposition
-              <select value={shift} onChange={e => { const v = clampTranspose(Number(e.target.value)); setShift(v); keep({ shift: v }); }}>
-                {Array.from({ length: TRANSPOSE_MAX - TRANSPOSE_MIN + 1 }, (_, k) => { const t = TRANSPOSE_MIN + k; return <option key={t} value={t}>{t === 0 ? 'Concert pitch (C)' : t === 2 ? 'B♭ (+2)' : t === 9 ? 'E♭ alto sax (+9)' : t === 7 ? 'F horn (+7)' : t > 0 ? `+${t} semitones` : `${t} semitones`}</option>; })}
-              </select>
+              <Pick className="dir-reader-pick" value={shift} onChange={e => { const v = clampTranspose(Number(e.target.value)); setShift(v); keep({ shift: v }); }}>
+                <optgroup label="Instruments">{INSTRUMENT_KEYS.map(k => <option key={k.shift} value={k.shift}>{k.name}</option>)}</optgroup>
+                <optgroup label="Other keys">{OTHER_KEYS.map(k => <option key={k.shift} value={k.shift}>{k.name}</option>)}</optgroup>
+              </Pick>
             </label>
           </div>
           <div className="dir-reader-group">
@@ -584,9 +695,9 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   turns?: TurnsWith;
   /** The piece of the player's own library on screen, if it is one: its recording. */
   audio?: AudioWith;
-  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped; the list of recordings can show the new one.
+  /** The recorder. The piece on the page: `pieceKeyOf` of its file, '' for a TACET page. `onSaved`: Save was tapped on a take of this piece; the list of recordings can show the new one.
    *  `onRunning`: a recording goes on, or no longer. `listed`: the list of recordings is open, so a finished take's card gives way to it. */
-  takes?: { piece: string; onSaved?: () => void; onRunning?: (on: boolean) => void; listed?: boolean };
+  takes?: { piece: string; onSaved?: (piece: string) => void; onRunning?: (on: boolean) => void; listed?: boolean };
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   /** The metronome's tempo changed (the pill over the page shows it). */
@@ -616,6 +727,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   /** The box on screen: the one asked for, or the card still shrinking away. */
   const tool = asked ?? (taking ? 'takes' : closing ? last : null);
   const lamp = useRef<HTMLDivElement>(null);
+  const [count, setCount] = useState<Counting | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const shut = useRef<HTMLButtonElement>(null);
   /** What had the keys before a card opened, and whether a card was open. */
@@ -642,7 +754,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
   const byTouch = useRef(false);
   const calm = (list = false) => window.setTimeout(() => {
     const c = box.current, a = document.activeElement;
-    if (c && a && a !== c && c.contains(a) && !a.matches(list ? 'input[type="text"]' : 'select, input[type="text"]')) c.focus({ preventScroll: true });
+    if (c && a && a !== c && c.contains(a) && !a.matches(list ? 'input[type="text"], textarea' : 'select, input[type="text"], textarea, [data-keys]')) c.focus({ preventScroll: true });
   });
   const touch = card ? {
     onPointerDown: () => { byTouch.current = true; },
@@ -667,6 +779,10 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
     <Lamp.Provider value={lamp}>
       {/* The beat you can see: beside the box, so it shows with the card shut. Nothing of it in concert mode. */}
       {!concert && <div ref={lamp} className="dir-reader-flash" aria-hidden />}
+      {/* The count before a recording: over everything but a video, so a tap anywhere stops it and turns nothing. The keys stay where they were, so a pedal still turns. */}
+      {count && !concert && <button type="button" tabIndex={-1} className="dir-reader-count" aria-label="Counting in. Tap to stop" onMouseDown={e => e.preventDefault()} onClick={() => beatDoor.now?.end()}>
+        <span aria-hidden style={{ '--n': count.beats } as CSSProperties}>{Array.from({ length: count.bars * count.beats }, (_, i) => <i key={i} data-on={i < count.done || undefined} data-first={i % count.beats === 0 || undefined} />)}</span>
+      </button>}
       <div className="dir-part-reader-changes-at" hidden={!tool || concert} data-tool={tool ?? undefined} data-closing={closing || undefined} inert={closing || undefined}>
         <div ref={box} tabIndex={-1} className="dir-part-reader-changes" role="region" aria-label={tool ? TOOL_NAME[tool] : undefined} {...touch}>
           {/* Concert mode: nothing of the box is there, only the shared turns going on (ReaderTurns keeps its place, so it is not started afresh). */}
@@ -675,7 +791,7 @@ export default function ReaderTools({ tool: asked, auto, erased, onBring, concer
             <b>{tool ? TOOL_NAME[tool] : ''}</b>
             <button ref={shut} type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
           </div>}
-          {!concert && <Metronome shown={tool === 'metro'} onRunning={onRunning} onBpm={onBpm} cue={cue} />}
+          {!concert && <Metronome shown={tool === 'metro'} onRunning={onRunning} onBpm={onBpm} onCount={setCount} recording={recording} cue={cue} />}
           {!concert && <Tuner shown={tool === 'tuner'} open={asked === 'tuner'} close={close} onTone={onTone} recording={recording} />}
           {tool === 'auto' && <Auto auto={auto} />}
           {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}

@@ -24,7 +24,7 @@ import { PayTab, PlayerCard, type PlayerCardProps } from './PlayerCard.tsx';
 import { markPaidQuestion, noPaymentNote, removePaymentQuestion, takesPayment } from './contractMoney.ts';
 import { BLANK, STARTER_TEMPLATES, contractQuestion, dressWording, needsAgreement, resolveContractTokens, signedAtText, termText } from './contractTerms.ts';
 import type { CalendarEvent, Contract, Payment, Personnel } from '../types.ts';
-import { byScoreSectionSeat, byWhen, defaultService, deletedServiceIds, sectionIsInstrument } from './personnelOrder.ts';
+import { byScoreSectionSeat, byWhen, defaultService, deletedServiceIds, sectionIsInstrument, stillToCome } from './personnelOrder.ts';
 // The sheet stamps the org's own name; resolve the expected text with the
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
@@ -164,7 +164,7 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   }
   assert(!/onClick=\{onMarkSent\}|run\(onCountersign\)\}|run\(onVoid\)\.then/.test(sheetSrc), 'no lifecycle step is written in one tap');
   // A signed copy is recorded only on a Sent contract.
-  assert(/\) : c\.status === 'Sent' \? \(/.test(sheetSrc) && sheetSrc.includes('Record a signed copy'), 'the signature row is for a Sent contract only');
+  assert(/\) : edits && c\.status === 'Sent' \? \(/.test(sheetSrc) && sheetSrc.includes('Record a signed copy'), 'the signature row is for a Sent contract only');
 }
 
 // ── The contract form refuses a per-unit amount with no count ─────────────
@@ -208,10 +208,19 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   // mark (often an approved request) is never taken away in one tap.
   const rollSrc = readFileSync(new URL('./ServiceAttendanceSheet.tsx', import.meta.url), 'utf8');
   assert(rollSrc.includes('.sort(byWhen)') && rollSrc.includes('defaultService(services, today, openedAt)'), 'Take Roll sorts by time and opens on the service on now');
-  assert(/if \(current === 'Excused'\) setUnexcusing\(/.test(rollSrc), 'a tap on an Excused row asks before it changes the mark');
+  assert(rollSrc.includes("if (current === 'Excused' || (current !== status && stillToCome(service, orgClock(ORG.timezone)))) setWaiting("), 'a tap on an Excused row, or on a call still to come, asks before it changes the mark');
+  assert((rollSrc.match(/setStatus\(service/g) ?? []).length === 2 && rollSrc.includes('else if (current !== ask.status) void setStatus('), 'marks are written by the tap and the yes alone, and a yes never toggles one off');
+  // "No contract covers it" may be said only of lists that have arrived.
+  assert(/rosterLoading \|\| concertsLoading \? \(\s*\/\/[^\n]*\s*<p className="dir-loading"/.test(rollSrc), 'the roll waits for the players, their contracts and the concerts before it says who is called');
+  assert(rollSrc.includes('<Fold title="Other dates" open={!eventsLoading && services.length === 0}>'), 'the dates are put away while there is a call to choose, and open when there is none');
+  // Dec 30, 2026: a stray tap on the next rehearsal told a player they were excused (#roll-ahead).
+  const clock = { today: '2026-12-12', now: '13:00' };
+  assert(stillToCome({ date: '2026-12-13', startTime: '10:00' }, clock) && stillToCome({ date: '2026-12-13' }, clock), 'another day is still to come, timed or not');
+  assert(stillToCome({ date: '2026-12-12', startTime: '14:00' }, clock), 'later today is still to come');
+  assert(!stillToCome({ date: '2026-12-12', startTime: '13:00' }, clock) && !stillToCome({ date: '2026-12-12' }, clock) && !stillToCome({ date: '2026-12-11', startTime: '19:00' }, clock), 'started, untimed today, and past calls are marked in one tap');
   // "Clear it" removes the mark doc; it does not lean on setStatus's toggle,
   // which would write Excused again if the mark had changed meanwhile.
-  assert(rollSrc.includes("void (asking === 'Excused' ? clearMark(service.id, p.id) : setStatus(service.id, p.id, asking))"), 'Clear it calls clearMark');
+  assert(rollSrc.includes("if (ask.clears && ask.status === 'Excused') void clearMark("), 'Clear it calls clearMark');
   const hookSrc = readFileSync(new URL('../hooks/useServiceAttendance.ts', import.meta.url), 'utf8');
   const clearBody = hookSrc.slice(hookSrc.indexOf('async function clearMark('), hookSrc.indexOf('async function setStatus('));
   assert(clearBody.includes("fxPatch('serviceAttendance', id, null)") && clearBody.includes('deleteDoc(ref)') && !clearBody.includes('setDoc(') && !clearBody.includes('setStatus('), 'clearMark deletes the mark and writes no status');
@@ -414,6 +423,33 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   assert((mgr.match(/takesPayment\(open(CC|Contract)\)/g) ?? []).length === 2, 'the manager refuses a payment on a contract that takes none, behind both buttons');
 }
 
+// ── The Executive Director sees pay and is offered nothing that changes it (#executive-view) ──
+{
+  const noop = async () => {};
+  for (const status of ['Draft', 'Sent', 'Signed', 'Countersigned', 'Void'] as const) {
+    const contract: Contract = { ...BASE, status, baseRateBasis: 'flat', baseRateCents: 35000, personnelName: 'Chen, Grace' };
+    const payments = [{ id: 'pay1', contractId: contract.id, personnelId: 'p1', amountCents: 10000, paidOn: '2026-12-09', method: 'check' } as Payment];
+    const sheet = renderToStaticMarkup(<PaymentsSection contract={contract} payments={payments} edits={false} onMarkPaid={noop} onDeletePayment={noop} />);
+    const card = renderToStaticMarkup(<PayTab {...({ person: { id: 'p1', name: 'Chen, Grace' }, contact: null, concert: { id: 'e1', title: 'Concert', date: '2027-01-04' }, contract,
+      contracts: [contract], payments, extraSeats: [], sections: [], edits: false, reachNote: () => null, eventTitle: () => 'Concert' } as unknown as PlayerCardProps)} total={35000} paid={10000} />);
+    for (const [where, html] of [['sheet', sheet], ['card', card]]) {
+      assert(html.includes('$100.00'), `view only, ${where}: a ${status} contract's pay is readable`);
+      assert(!/<(input|select|textarea)/.test(html) && !/Mark paid(?! appears)|Delete this|Remove|Edit|Void this|Draft a|Add/.test(html), `view only, ${where}: a ${status} contract offers no change, got: ${textOf(html)}`);
+    }
+  }
+  const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const mgr = src('./PersonnelManager.tsx');
+  assert(mgr.includes('const edits = editsPayroll(me);') && (mgr.match(/\bedits=\{edits\}/g) ?? []).length === 4, 'Personnel hands "may change" to the cards, the player, the contract and the words box');
+  const [, more = '', looker = ''] = mgr.match(/\{edits \? \(\s*<PersonnelMenu [^\n]*label="More">([\s\S]*?)<\/PersonnelMenu>\s*\) : \(([\s\S]*?)<\/button>\s*\)\}/) ?? [];
+  for (const word of ['label="Take Roll"', 'label="Add a person"', 'label="Contract templates"', 'label="Import a spreadsheet"'])
+    assert(more.includes(word) && mgr.split(word).length === 2, `${word} is offered only to someone who may change the roster`);
+  assert(looker.includes('What the words mean') && (looker.match(/\bset\w+\(/g) ?? []).join() === 'setBox(', 'someone who only looks is offered what the words mean, and nothing else of More');
+  assert(mgr.includes('onSave={edits ? change => savePartHolder(concert.id, change) : undefined}'), 'Parts is a list, not an editor, for someone who only looks');
+  const rep = src('../repertoire/RepertoireManager.tsx');
+  assert(rep.includes('marks: uid && !views ?') && rep.includes('viewOnly={views}') && rep.includes('const views = looksOnly(me);') && rep.includes('onEdit={views ? undefined :'),
+    'Repertoire opens a part view only, with no marks, and offers no Edit, for someone who only looks');
+}
+
 // ── The calls a contract covers print under its term, never inside the
 // agreement's own text (#contract-calls) ──
 {
@@ -434,7 +470,7 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   const older = textOf(renderToStaticMarkup(<ContractPrintSheet contract={c} calls={contractCalls(c, evs)} callsNote="Calls before Dec 11, 2025 are not listed." />));
   assert(/Concert Hall Calls before Dec 11, 2025 are not listed\./.test(older), `the note prints after the calls: ${older.slice(0, 400)}`);
   const sheet = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
-  assert(/<ContractPrintSheet contract=\{c\} calls=\{events && contractCalls\(c, events\)\} \/>/.test(sheet) && /contractCalls\(c, events\)\.map\(e => <div key=\{e\.id\} className="dir-contract-call">\{callLine\(e\)\}<\/div>\)/.test(sheet),
+  assert(/<ContractPrintSheet contract=\{c\} calls=\{events && contractCalls\(c, events\)\} \/>/.test(sheet) && /contractCalls\(c, events\)\.map\(e => <div key=\{e\.id\} className="dir-contract-call">\{keepTimes\(callLine\(e\)\)\}<\/div>\)/.test(sheet),
     'the staff sheet shows the same calls and prints them');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   assert(/events=\{eventsLoading \? undefined : events\}/.test(mgr), 'the staff sheet gets the calendar once it has loaded');
@@ -445,15 +481,19 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
 // section and chair are named, not edited ──
 {
   const noop = () => {};
-  const card = (concertChair?: { section: string; seat?: number }) => textOf(renderToStaticMarkup(
+  const card = (concertChair?: { section: string; seat?: number }, more: object = {}) => textOf(renderToStaticMarkup(
     <PlayerCard {...({ person: { id: 'p1', name: 'Chen, Grace', section: 'Flute', seat: 1, status: 'Contracted' }, contact: null, paperCalls: [], signIns: [], office: true,
       concert: { id: 'e1', date: '2027-01-03', title: 'Winter' }, contract: null, contracts: [], payments: [], extraSeats: [], parts: [], program: [], principalOf: [], sections: ['Flute', 'Piccolo'],
-      partChanges: 0, eventTitle: () => undefined, reachNote: () => null, concertChair, onUsualChair: noop, onConcertChair: noop, onClose: noop } as unknown as PlayerCardProps)} />));
+      partChanges: 0, eventTitle: () => undefined, reachNote: () => null, concertChair, onUsualChair: noop, onConcertChair: noop, onClose: noop, ...more } as unknown as PlayerCardProps)} />));
   const here = card({ section: 'Piccolo', seat: 2 });
   assert(/Section on this concert/.test(here) && /Chair on this concert/.test(here) && /These two change this concert only\. Their usual chair stays Flute, chair 1 ?\./.test(here),
     `with a concert chair the fields say they change this concert, and name the usual chair: ${here.slice(0, 300)}`);
   const usual = card();
   assert(!/on this concert|change this concert only/.test(usual) && /Section/.test(usual), 'without one they are the roster\'s Section and Chair');
+  // Principal of a section they only double in: the list seats them in chair 1, and the card's own number is another.
+  const doubling = (seat: number) => card(undefined, { edits: false, contract: { ...BASE, status: 'Signed' }, extraSeats: [{ personnelId: 'p1', n: 2, section: 'Oboe', seat: 2 }], movedSeats: [{ personnelId: 'p1', n: 2, section: 'Oboe', seat }] });
+  assert(/In Oboe on this concert they sit in chair 1, because a principal takes chair 1\./.test(doubling(1)), `an extra chair a principal moves says so: ${doubling(1).slice(0, 400)}`);
+  assert(!/they sit in chair/.test(doubling(2)), 'and says nothing when it is the same chair');
   const src = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
   assert(/onChange=\{e => \(here \? props\.onConcertChair\(\{ section: e\.target\.value \}\) : props\.onSection\(e\.target\.value\)\)\}/.test(src)
     && /onSave=\{v => \(here \? props\.onConcertChair\(\{ seat: v \? Number\(v\) : undefined \}\) : props\.onPerson\(\{ seat: v \? Number\(v\) : undefined \}\)\)\}/.test(src),

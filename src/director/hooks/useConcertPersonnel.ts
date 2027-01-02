@@ -11,6 +11,7 @@ import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_CONCERT_PERSONNEL } from './fixturesAdult';
 import { fxPatch, fxApply, useFxVersion } from '../personnel/fixtureWrites';
 import { applyPartChange, confirmedSave, savePartChange, PART_SAVE_MS, type PartChange } from '../personnel/partAssignment';
+import { plainError } from '../../shared/plainError';
 
 /**
  * The concert link (#aiso-personnel, docs/aiso-personnel-screen.md): one doc
@@ -23,8 +24,10 @@ export const CHAIR_NOT_SAVED = 'Concert chair not saved: the Hub could not be re
 
 export function useConcertPersonnel() {
   const [docs, setDocs] = useState<ConcertPersonnel[]>([]);
+  const [settled, setSettled] = useState(false); // see usePersonnel
   const [links, setLinks] = useState<SheetLink[]>([]);
   const gate = usePersonnelGate();
+  const loading = Boolean(db) && gate !== 'blocked' && !settled;
   // The sheet registry is Owner and Admin only in the rules: a Personnel entry
   // never listens for it (a refused listener keeps the load-error strip up).
   const office = runsTheOffice(useCurrentDirector());
@@ -34,7 +37,7 @@ export function useConcertPersonnel() {
   useEffect(() => {
     if (!db || gate !== 'open') return;
     return watchCollection(collection(db, 'concertPersonnel'), 'concertPersonnel',
-      snap => setDocs(snap.docs.map(d => ({ id: d.id, ...d.data() } as ConcertPersonnel))));
+      snap => setDocs(snap.docs.map(d => ({ id: d.id, ...d.data() } as ConcertPersonnel))), () => setSettled(true));
   }, [gate]);
   useEffect(() => {
     if (!db || gate !== 'open' || !office) return;
@@ -136,7 +139,7 @@ export function useConcertPersonnel() {
       }), PART_SAVE_MS, CHAIR_NOT_SAVED);
       return true;
     } catch (e) {
-      reportWriteError(e instanceof Error ? e.message : CHAIR_NOT_SAVED);
+      reportWriteError(plainError(e, CHAIR_NOT_SAVED));
       return false;
     }
   }
@@ -160,5 +163,5 @@ export function useConcertPersonnel() {
   }
 
   const sheetLinks = fixtures ? fxApply('sheetLinks', [] as SheetLink[]) : links;
-  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolder, setPrincipal, setConcertChair, copySetup, linkSheet };
+  return { concertDocs: all, loading, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolder, setPrincipal, setConcertChair, copySetup, linkSheet };
 }

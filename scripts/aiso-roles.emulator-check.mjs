@@ -1,5 +1,5 @@
 /**
- * AISO's two scoped staff roles (#aiso-roles, W3r), asked on the emulators.
+ * AISO's scoped staff roles (#aiso-roles, W3r; #executive-view), asked on the emulators.
  * Runs against the GENERATED firestore.aiso.rules / storage.aiso.rules:
  *
  *   node scripts/gate-rules.mjs --check && \
@@ -11,7 +11,9 @@
  * repertoire or the parts. Librarian: repertoire, a concert's piece links,
  * the posted parts, and who plays each part on a concert (#office-assign:
  * concertPersonnel's partHolders and nothing else of it); never pay or contact details. Neither may raise its own
- * role. An Admin (stored 'director') keeps everything, and a player still
+ * role. The Executive Director reads what the Personnel and Repertoire screens
+ * show and writes nothing: every collection and Storage path in the two rules
+ * files is swept, so a new one is asked about the day it is added. An Admin (stored 'director') keeps everything, and a player still
  * cannot open a part straight from Storage (memberPart is their only door).
  * A player's phone for alerts (#player-push, AISO only): only the signed-in
  * player, for their own roster row, at the token's hash, exactly its four
@@ -19,6 +21,7 @@
  * All people here are fictional.
  */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
@@ -45,14 +48,15 @@ const client = who => {
   connectAuthEmulator(auth, `http://${AUTH_HOST}`, { disableWarnings: true });
   return auth;
 };
-const STAFF = { admin: ['director'], personnel: ['personnel'], librarian: ['librarian'] };
+const STAFF = { admin: ['director'], personnel: ['personnel'], librarian: ['librarian'], executive: ['executive'], mixed: ['executive', 'personnel'],
+  doubled: ['executive', 'executive'], unknown: ['executive', 'something'], oldfield: 'executive' };
 for (const [who, roles] of Object.entries(STAFF)) {
   const email = `${who}@orchestra.test`;
   const cred = GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${who}`, email, email_verified: true }));
   const { user } = await signInWithCredential(client(who), cred);
   token[who] = await user.getIdToken();
   // Bound, as after the Google confirm (Storage always asks for it).
-  await adminDb.doc(`directors/${email}`).set({ roles, name: who, boundUid: user.uid, googleSub: `google-${who}` });
+  await adminDb.doc(`directors/${email}`).set({ ...(Array.isArray(roles) ? { roles } : { role: roles }), name: who, boundUid: user.uid, googleSub: `google-${who}` });
 }
 const player = await getAdminAuth(admin).createUser({ email: 'player@orchestra.test', password: 'pw-123456', emailVerified: true });
 await adminDb.doc('directors/player@orchestra.test').set({ roles: ['member'], personnelId: 'p1', boundUid: player.uid, passwordSet: true });
@@ -109,6 +113,8 @@ const stGet = (who, p) => fetch(`${stUrl()}/${encodeURIComponent(p)}?alt=media`,
 const stPut = (who, p) => fetch(`${stUrl()}?name=${encodeURIComponent(p)}`, {
   method: 'POST', headers: { ...hdr(who), 'Content-Type': 'application/pdf' }, body: '%PDF-1.4 x',
 }).then(r => r.status);
+
+const stDel = (who, p) => fetch(`${stUrl()}/${encodeURIComponent(p)}`, { method: 'DELETE', headers: hdr(who) }).then(r => r.status);
 
 let failed = 0;
 const expect = async (label, want, got) => {
@@ -230,6 +236,105 @@ await expect('admin edits a piece', 'allow', set('admin', 'repertoire/r1', { tit
 await expect('admin opens a posted part', 'allow', stGet('admin', 'members/parts/r1/Flute 1.pdf'));
 await expect('player opens a part straight from Storage', 'deny', stGet('player', 'members/parts/r1/Flute 1.pdf'));
 await expect('player reads a payment', 'deny', get('player', 'payments/pay1'));
+
+// ── The Executive Director (#executive-view): sees pay and music, changes nothing ──
+const PAY = ['personnel', 'personnelContacts', 'contracts', 'serviceAttendance', 'payments', 'paymentLog', 'concertPersonnel'];
+for (const c of PAY) await expect(`executive lists ${c}`, 'allow', list('executive', c));
+for (const d of ['personnel/p1', 'personnelContacts/p1', 'contracts/c1', 'payments/pay1', 'paymentLog/L-pay2', 'serviceAttendance/e1__p1', 'concertPersonnel/e1', 'repertoire/r1', 'events/e1'])
+  await expect(`executive reads ${d}`, 'allow', get('executive', d));
+await expect('executive reads the contract templates', 'deny', list('executive', 'contractTemplates'));
+await expect('executive opens a posted part', 'allow', stGet('executive', 'members/parts/r1/Flute 1.pdf'));
+await expect('executive reads their own entry (the sign-in needs it)', 'allow', get('executive', 'directors/executive@orchestra.test'));
+await expect('executive leaves a sign-in receipt as executive', 'allow', set('executive', 'loginEvents/executive1', { email: 'executive@orchestra.test', role: 'executive', at: now }));
+await expect('executive leaves a sign-in receipt claiming personnel', 'deny', set('executive', 'loginEvents/executive2', { email: 'executive@orchestra.test', role: 'personnel', at: now }));
+// The sweep: each collection in the rules file, with a record in it. They read what every signed-in person reads, and
+// the seven above; they create, change and delete nothing.
+const rulesOf = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+const colls = [...new Set([...rulesOf('firestore.aiso.rules').matchAll(/^ {4}match \/(\w+)\/\{\w+\}/gm)].map(m => m[1]))];
+if (colls.length < 50) { failed++; console.log(`FAIL the sweep found only ${colls.length} collections`); }
+for (const c of colls) {
+  await adminDb.doc(`${c}/sweep`).set({ name: 'Seed', title: 'Seed', status: 'x' });
+  // (sectionLinks: the players' own section chats, and the office's.)
+  const shared = PAY.includes(c) || (c !== 'sectionLinks' && (await list('player', c)) === 200);
+  await expect(`executive lists ${c}`, shared ? 'allow' : 'deny', list('executive', c));
+  await expect(`executive creates in ${c}`, 'deny', set('executive', `${c}/new-sweep`, { name: 'x' }));
+  await expect(`executive changes ${c}`, 'deny', set('executive', `${c}/sweep`, { name: 'y' }));
+  // A device's alert record goes by its secret id alone, for anyone who knows it, signed in or not (#push).
+  if (c !== 'pushSubscriptions') await expect(`executive deletes from ${c}`, 'deny', del('executive', `${c}/sweep`));
+}
+// The same records an Admin or the personnel manager saves, whole and right, so no refusal above is only for a bad shape.
+// Each is asked as them straight after.
+const good = [
+  ['personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '3' }, 'personnel'],
+  ['personnelContacts/p1', { payMethod: 'check', payHandle: 'x' }, 'personnel'],
+  ['serviceAttendance/e1__p2', { personnelId: 'p2', eventId: 'e1', status: 'Excused' }, 'personnel'],
+  ['concertPersonnel/e1', { partHolders: holder(['p1']), updatedAt: now, updatedBy: 'x', updatedByRole: 'personnel' }, 'personnel'],
+  ['concertPersonnel/e1', { saidYes: ['p1', 'p2'] }, 'admin'],
+  ['contracts/c2', { status: 'Sent', sentAt: now, sentBy: 'x' }, 'personnel'],
+  ['contracts/c9', { personnelId: 'p1', personnelName: 'Sam Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' }, 'personnel'],
+  ['contractTemplates/t1', { name: 'T', category: 'chair', bodyText: 'Text', version: 1 }, 'personnel'],
+  ['repertoire/r1', { title: 'Demo Overture 2' }, 'librarian'],
+  ['repertoire/r9', { title: 'New' }, 'librarian'],
+  ['events/e1', { pieceIds: ['r1'], updatedAt: now, updatedBy: 'x' }, 'librarian'],
+  ['events/e9', { title: 'New', type: 'Rehearsal', date: '2027-05-01' }, 'admin'],
+  ['announcements/a9', { title: 'New', body: 'x' }, 'admin'],
+  ['parentMessages/m1', { parentName: 'Test Person', email: 'x@example.test', topic: 'other', message: 'Hello there, a message', submittedAt: now, status: 'new' }, 'player'],
+  ['readerSetup/UID', { v: '{}' }, 'personnel'],
+];
+const uidOf = who => JSON.parse(Buffer.from(token[who].split('.')[1], 'base64url')).user_id;
+for (const [path, data, other] of good) {
+  await expect(`executive saves ${path}`, 'deny', set('executive', path.replace('UID', uidOf('executive')), data));
+  await expect(`  and ${other} may`, 'allow', set(other, path.replace('UID', uidOf(other)), data));
+}
+const signed = { contractId: 'c3', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' };
+await expect('executive records a payment, with its record', 'deny', payWithRecord('executive', 'pay7', signed));
+await expect('  and personnel may', 'allow', payWithRecord('personnel', 'pay7', signed));
+for (const d of ['personnel/p2', 'contracts/c9', 'payments/pay1', 'paymentLog/L-pay2', 'concertPersonnel/e3', 'serviceAttendance/e1__p2', 'repertoire/r9', 'events/e9'])
+  await expect(`executive deletes ${d}`, 'deny', del('executive', d));
+// Their own entry, and everyone else's.
+const mine = 'directors/executive@orchestra.test';
+for (const data of [{ name: 'New name' }, { roles: ['director'] }, { roles: ['owner'] }, { roles: ['executive', 'personnel'] }, { role: 'director' }, { assignedStudentIds: ['x'] }, { extraEventIds: ['e1'] }, { boundUid: 'x' }])
+  await expect(`executive changes ${Object.keys(data)[0]} on their own entry`, 'deny', set('executive', mine, data));
+await expect('executive deletes their own entry', 'deny', del('executive', mine));
+await expect('executive reads another entry', 'deny', get('executive', 'directors/personnel@orchestra.test'));
+await expect('executive adds an Admin', 'deny', set('executive', 'directors/new-ex@orchestra.test', { roles: ['director'] }));
+await expect('executive invites a player', 'deny', set('executive', 'directors/new-pl@orchestra.test', { roles: ['member'], personnelId: 'p2' }));
+// Players' private things, and the marks (owner `staff:<uid>` is their own space: no marks there either).
+await adminDb.doc('threads/p1').set({ personnelId: 'p1' });
+await adminDb.doc('threads/p1/messages/m1').set({ text: 'hi' });
+for (const d of ['threads/p1', 'threads/p1/messages/m1', 'memberRequests/sweep', 'partFetches/p1', 'markings/p1/parts/x/pages/1', 'library/p1', 'memberRows/p1', 'feedSecrets/staff__personnel@orchestra.test'])
+  await expect(`executive reads ${d}`, 'deny', get('executive', d));
+const space = `staff:${uidOf('executive')}`, key = 'a'.repeat(40);
+for (const d of [`markings/${space}/parts/${key}/pages/1`, `markings/${space}/parts/${key}`, `partLayers/${key}/pages/o1_${space}`, `library/${space}`, `library/${space}/setlists/00`, `turns/${key}/leads/${space}`])
+  await expect(`executive writes ${d.split('/')[0]} (${d.split('/').length} deep)`, 'deny', set('executive', d, { v: 'x' }));
+await expect('executive makes a private calendar link by hand', 'deny', set('executive', 'feedSecrets/staff__executive@orchestra.test', { token: 'x'.repeat(40), email: 'executive@orchestra.test', createdAt: now }));
+// Storage: every path in the rules file.
+const paths = [...new Set([...rulesOf('storage.aiso.rules').matchAll(/^ {4}match \/([^\s]+)/gm)].map(m => m[1]))].filter(p => p !== '{allPaths=**}')
+  .map(p => p.replace('{owner}', space).replace(/\{\w+(=\*\*)?\}/g, 'sweep'));
+if (paths.length < 12) { failed++; console.log(`FAIL the sweep found only ${paths.length} Storage paths`); }
+for (const p of paths) {
+  await expect(`executive uploads to ${p}`, 'deny', stPut('executive', p));
+  await getAdminStorage(admin).bucket(BUCKET).file(p).save('%PDF-1.4');
+  await expect(`executive replaces ${p}`, 'deny', stPut('executive', p));
+  await expect(`executive deletes ${p}`, 'deny', stDel('executive', p));
+  await expect(`executive opens ${p}`, /^members\/(parts|part-pages)\//.test(p) ? 'allow' : 'deny', stGet('executive', p));
+}
+await expect('executive replaces a posted part', 'deny', stPut('executive', 'members/parts/r1/Flute 1.pdf'));
+await expect('executive deletes a posted part', 'deny', stDel('executive', 'members/parts/r1/Flute 1.pdf'));
+// The sweep's small record is refused for its shape by the creates that any sign-in may make, so each of those lines is read
+// too: it says who may not. A new one without the words fails here.
+const open = rulesOf('firestore.aiso.rules').split('\n').filter(l => /allow create(, update)?: if (readerOpen\(\) && )?signedIn\(\)( &&|$)/.test(l) && !/hasAny\(/.test(l));
+if (open.length !== 10 || open.some(l => !l.includes("!= ['executive'].toSet()"))) { failed++; console.log(`FAIL of ${open.length} creates open to every sign-in, some do not refuse a view-only one`); }
+// An odd entry is no way round it: a doubled word, one the rules do not know, or the one old field.
+for (const who of ['doubled', 'unknown', 'oldfield']) {
+  await expect(`${who} reads a payment`, 'allow', get(who, 'payments/pay1'));
+  await expect(`${who} edits the roster`, 'deny', set(who, 'personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '5' }));
+  await expect(`${who} writes to the office`, 'deny', set(who, `parentMessages/${who}`, { parentName: 'Test Person', email: 'x@example.test', topic: 'other', message: 'Hello there, a message', submittedAt: now, status: 'new' }));
+  await expect(`${who} saves reader settings`, 'deny', set(who, `readerSetup/${uidOf(who)}`, { v: '{}' }));
+  await expect(`${who} changes their own name`, 'deny', set(who, `directors/${who}@orchestra.test`, { name: 'New name' }));
+}
+// Held beside a level that writes, it has that level's powers.
+await expect('executive + personnel edits the roster', 'allow', set('mixed', 'personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '4' }));
 
 for (const a of apps) await deleteApp(a);
 console.log(failed ? `${failed} FAILED` : 'all pass');

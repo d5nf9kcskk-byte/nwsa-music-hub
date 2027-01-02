@@ -133,7 +133,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/const left = !!from && !from\.includes\('\/'\) && !from\.startsWith\('staff:'\) && playerEnded\(/.test(server), 'an offer from a player who has left the roster is not taken');
   check(/if \(known\.has\(o\.name\.slice\(o\.name\.lastIndexOf\('\/'\) \+ 1\)\)\) await unlink\(bucket, o\);/.test(server) && /if \(named\.has\([^\n]*\) \{ await unlink\(bucket, o\); continue; \}/.test(server), 'every sweep takes a download link off a piece and off a recording');
   check(/\.\.\.\(s\.a !== undefined \? \{ a: s\.a \} : \{\}\)/.test(server), 'a sent mark keeps its opacity (#reader-palette)');
-  check(/\.\.\.\(i \? \{ i, \.\.\.\(s\.r \? \{ r: s\.r \} : \{\}\) \} : \{\}\)/.test(server), 'a sent picture keeps its angle (#reader-twist)');
+  check(/\.\.\.\(i \? \{ i \} : \{\}\), \.\.\.\(s\.r && \(i \|\| s\.tool === 'st' \|\| s\.tool === 'tx'\) \? \{ r: s\.r \} : \{\}\),/.test(server), 'a sent picture keeps its angle (#reader-twist), and so do a stamp and words (#reader-rearrange)');
   check(/let room = SENT_MARKS_BYTES, left = SENT_MARKS_PAGES;[\s\S]*for \(const \[i, l\] of layers\.entries\(\)\) \{[\s\S]*if \(left <= 0\) break;[\s\S]*\.limit\(left\)\.stream\(\)\) \{\s*left--;/.test(server) && /room -= JSON\.stringify\(raw \?\? \{\}\)\.length;\s*if \(room < 0\) break;\s*if \(![^\n]*\.test\(p\.id\)\) continue;\s*await ownPictures\(bucket, from, caller\.owner, raw, pictures\);\s*const strokes = ownStrokes\(raw, pictures\);/.test(server) && /const SENT_MARKS_PAGES = 300,/.test(server), 'the marks that travel are read a page at a time, charged as read (erased ink too), up to a held size and one count of pages, every layer together');
   // Pictures on sent marks (#reader-pictures; proved in scripts/mark-images.emulator-check.mjs): each copied into the
   // recipient's own space with its link and name taken off, a bounded number an accept; a mark whose picture was not copied is left behind.
@@ -213,9 +213,11 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     const concert = (id: string, date: string, pieceIds: string[], more = {}) => ({ id, date, type: 'Concert', title: id, pieceIds, ...more }) as unknown as CalendarEvent;
     const pieces = ['a', 'b', 'c', 'd', 'x'].map(id => ({ id, title: id, ...(id === 'x' ? { tacet: true } : {}) })) as unknown as RepertoirePiece[];
     const events = [concert('spring', '2027-03-01', ['a']), concert('ny', '2027-01-03', ['c', 'x', 'd', 'b']), concert('old', '2026-11-01', ['d']), concert('off', '2027-01-02', ['a'], { status: 'Cancelled' })];
-    const shelf = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    const shelf = [{ id: 'a' }, { id: 'b' }, { id: 'c' }], withX = [...shelf, { id: 'x' }];
     const got = (on: CalendarEvent[], today: string) => shelfGroups(shelf, shelfPrograms(on, pieces, today)).map(g => `${g.program?.id ?? 'other'}:${g.rows.map(r => `${r.n ?? ''}${r.piece.id}`).join(' ')}`).join('|');
     check(got(events, '2027-01-03') === 'ny:1c 3b|spring:1a', 'coming concerts in date order, each in its own program order, numbered over the whole program (d has no parts)');
+    check(shelfGroups(withX, shelfPrograms(events, pieces, '2027-01-03')).map(g => g.rows.map(r => `${r.n ?? '-'}${r.piece.id}`).join(' ')).join('|') === '1c -x 3b|1a',
+      'a tacet piece with a page posted keeps its place, with no number, and moves nobody else\'s (Grant, 2027-01-02)');
     check(got(events, '2027-04-01') === 'spring:1a|other:b c', 'no concert coming: the most recent one, then the rest A to Z');
     check(got([], '2027-01-01') === 'other:a b c', 'no concert at all: the shelf as it is');
     check(/useState\(savedAz\)/.test(screen) && /localStorage\.getItem\(ORDER_KEY\) === 'az'/.test(screen) && /\[false, 'Concert order'\], \[true, 'A to Z'\]/.test(screen) && /aria-pressed=\{az === v\}/.test(screen)

@@ -11,7 +11,7 @@ paths:
 # Crop, page by page (#reader-crop, AISO)
 
 - **The frame stays still and the music moves in it**, as in Newzik: two fingers size and move it, one moves it. The frame
-  keeps the shape of the cut it began with. No handles. The stage has `touch-action: none`, or an iPad takes the fingers away.
+  keeps the shape of the cut it began with. No handles. The grid shows while two fingers are on the music, or a finger on the slider. The stage has `touch-action: none`, or an iPad takes the fingers away.
 - **Nothing is saved before Done.** What was done is kept in the screen, by part and by page, so leaving a page keeps its
   crop and Cancel puts everything back. Done hands over only the pages that were touched. Cancel stays on the page the
   reader was on.
@@ -31,7 +31,7 @@ paths:
 - **A page in `pc` with the whole page as its box is not cut**, though `crop` is set: that is Reset this page.
 - **A page is the part file's own**, as marks are, so each page of a concert book takes its own part's crop.
   Odd and even go by the numbers the reader shows.
-- **A crop changes what is drawn and never a mark.** Save and Print keep the PDF's own page. Nothing is larger than the page.
+- **A crop changes what is drawn and never a mark.** Save and Print cut and straighten the page too, unless the part is set to go as posted (`aiso-reader-rearrange.md`). Nothing is larger than the page.
 - **Straighten** (#reader-straighten): `turn`, a list of `{p, r}` of its own, degrees clockwise, at most 45 each way, about the
   middle of the cut. Never on `pc` or `crop`: an app from before writes those whole, and one crop there straightened nothing any
   more. Its Reset leaves the turns. A page turned with no cut
@@ -43,7 +43,7 @@ paths:
   its own it put the old turn back at its next move.
 - **A page turns about the middle of its own cut, never of the view it lies in** (`inHeight`, for a half turn): about the other
   middle the music stayed right and every mark slid off it.
-- **Words, stamps and photos are square to the paper**, not to the straightened music: they have no turn of their own. What is
+- **Words, stamps and photos are square to the paper**, not to the straightened music: they have no turn of their own. Only on a page turned on its side do new ones stand upright for the eye (#reader-rearrange). What is
   dragged out by its corners (a box, a circle, a staff, a hairpin, a snippet) is level with what is seen (`levelled`), or it
   held something else than what was dragged round, by the way the hand went. A side past the paper's edge comes in alone (`onSheet`). On a turned page such a box is slanted on the
   paper, so it has the one round handle. What is pasted on another page looks as it did where it was copied (`clipTurn`),
@@ -67,6 +67,12 @@ paths:
   first: once it left Crop with all that was not saved.
 - **A touch beside the menu shuts it on the click, never on `pointerdown`.** An iPad sends the click after the lift, to what is
   there by then: with the menu gone that was Cancel, and every crop was lost. Look in the iPad Simulator.
+- **Another page comes up under the reader's page curl** (`curlPage`, once it is drawn), none with Animation off. The page
+  arrows lie over it.
+- **The menu stays in the page when shut** (`data-off`, `inert`), so the style sheet can shrink it back into its button.
+  `.crop-menu:not([data-off])` is the open one.
 - After a change here run `node scripts/reader-crop.browser-check.mjs` (about five minutes, by hand).
 
 Pinned in `layers.selfcheck.ts` and `pagePoints.selfcheck.ts`.
+- **Done and Cancel fade** (`shrinkBack.ts` on the screen): what is shown for the fifth of a second is the screen React
+  has already let go of. It is inert, and nothing waits on it: the save is at the press. Reduced motion shuts it at once.

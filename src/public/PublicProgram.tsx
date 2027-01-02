@@ -33,7 +33,7 @@ declare const __ORG_PERSONNEL__: boolean;
 // Cover-page identity — per-org (config/orgs/*.json → ORG.program).
 const LEADERSHIP = ORG.program.leadership;
 const MISSION_STATEMENT = ORG.program.missionStatement;
-const PARTNERS = ORG.program.partners;
+const PARTNERS = ORG.program.partners.replace(/ +· +/g, '\u00a0· '); // the dot ends a line, never starts one
 
 /** Ensembles on this concert, grouped by shared conductor (mirrors the
  *  template's cover page: one conductor's name over every ensemble they
@@ -156,7 +156,7 @@ export function PublicProgram() {
         <div className="pub-program-piece-composer">
           {p.composer}
           {p.composerDates && <span className="pub-program-piece-dates"> ({p.composerDates})</span>}
-          {p.arranger && <span> · arr. {p.arranger}</span>}
+          {p.arranger && <span>{p.composer ? ' · ' : ''}arr. {p.arranger}</span>}
         </div>
         {soloistLine(p) && (
           <div className="pub-program-soloist">{soloistLine(p)}</div>
@@ -166,7 +166,7 @@ export function PublicProgram() {
             {mvts.map((m, i) => (
               <li key={i}>
                 {m.title}
-                {m.duration ? <span className="pub-program-mvt-dur"> — {m.duration}′</span> : null}
+                {m.duration ? <span className="pub-program-mvt-dur">{__ORG_PERSONNEL__ ? ' · ' : ' — '}{m.duration}′</span> : null}
               </li>
             ))}
           </ol>
@@ -292,7 +292,7 @@ export function PublicProgram() {
                     <div key={p.id} className="pub-program-note">
                       <div className="pub-program-note-title">
                         {p.title}
-                        {p.composer ? <span className="pub-program-note-by"> — {p.composer}</span> : ''}
+                        {p.composer ? <span className="pub-program-note-by">{__ORG_PERSONNEL__ ? ' · ' : ' — '}{p.composer}</span> : ''}
                       </div>
                       <div className="pub-program-note-body"><NotesText text={p.programNotes!} /></div>
                     </div>

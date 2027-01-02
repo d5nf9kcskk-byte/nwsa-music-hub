@@ -101,6 +101,14 @@ assert(logins.includes("{ to: '/director?signout', label: 'nav.signOut' },"),
 const words = read('../src/shared/translations.ts');
 const fold = words.slice(words.indexOf('...(typeof __ORG_PERSONNEL__'));
 assert(/'nav\.signOut':\s+\{ en: 'Sign out'/.test(fold), 'translations.ts must carry nav.signOut in the personnel fold.');
+// Plain lines and one name for one page (#short-menu).
+assert(layout.includes('NAV_TOP.push(...RESOURCES.map(r => ({ ...r, end: false })));')
+  && ['/announcements', '/repertoire', '/documents', '/forms'].every(p => layout.includes(`{ to: '${p}', label: `))
+  && layout.includes("const school = ['/lookup', '/required-concerts', '/checkin', '/assignments', '/copies', '/absence', '/contact'];")
+  && ['NAV_TOP', 'RESOURCES'].every(l => layout.includes(`${l}.splice(0, ${l}.length, ...${l}.filter(kept));`))
+  && (layout.match(/\{!__ORG_PERSONNEL__ && \(\s*<NavGroup \{\.\.\.group\('(?:drawer|rail)', 'resources'\)\}/g) ?? []).length === 2
+  && /'nav\.concerts':\s+\{ en: 'Concerts'/.test(fold),
+  'A personnel org\'s menus list Announcements, Repertoire, Documents and Forms as plain lines, with no Resources fold, and /concerts is called Concerts.');
 const entry = read('../src/director/PersonnelEntry.tsx');
 assert(entry.includes("const signingOut = new URLSearchParams(useLocation().search).has('signout');")
   && entry.includes('if (signingOut) return <AuthGate>{(user, signOut) => <SignOutNow user={user} signOut={signOut} />}</AuthGate>;')
@@ -126,8 +134,9 @@ for (const [file, label] of [['../src/public/PublicCalendar.tsx', "allLabel={t('
 }
 
 // Calendar opens on List on a personnel build, on both calendars (Grant,
-// 2026-12-19). The school keeps Month; a staff link to a date opens that day.
-assert(read('../src/public/PublicCalendar.tsx').includes("useState<'month' | 'list'>(__ORG_PERSONNEL__ ? 'list' : 'month')"),
+// 2026-12-19), or as the person left it when they come back to it. The school
+// keeps Month; a staff link to a date opens that day.
+assert(read('../src/public/PublicCalendar.tsx').includes("useState<'month' | 'list'>(__ORG_PERSONNEL__ ? left!.view ?? 'list' : 'month')"),
   'PublicCalendar must open on List on a personnel build.');
 assert(read('../src/director/schedule/ScheduleView.tsx').includes("useState<'month' | 'list'>(initialCalView ?? (__ORG_PERSONNEL__ && !initialDate ? 'list' : 'month'))"),
   'ScheduleView must open on List on a personnel build unless a link names a date.');

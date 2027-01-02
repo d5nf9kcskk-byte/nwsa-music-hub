@@ -45,6 +45,7 @@ check(dropOwn(FIRST, 5) === null && !readOwn({ [FIRST]: { x: 5 } })[0].gone, 'th
   check(names(v) === FIRST_NAME && goneOwn(readOwn(v)).map(l => l.id).join() === `${A},${B}`, 'deleted layers are out of the list and can be named, the latest first');
   v = saved(v, putBackOwn(readOwn(v), B));
   check(names(v) === `Breaths,${FIRST_NAME}` && !readOwn(v)[0].hidden, 'Put back brings one back where it was, shown');
+  check(readOwn(saved(saved(v, dropOwn(B, 300)), putBackOwn(readOwn(v), B, true)))[0].hidden, 'Undo brings a hidden layer back hidden');
 }
 
 // ── Two devices with no signal: neither one's layer is lost ──

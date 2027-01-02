@@ -59,4 +59,12 @@ const sharedGot = readFields(addedText(await read(sharedSigned), await read(blan
 assert.equal(sharedGot.studentId, '0123456');
 assert.equal(sharedGot.grade, '11th');
 
+// An answer that turned onto a second line (#sign-pdf) reads back whole, in order.
+const longName = 'Wilhelmina Featherstonehaugh-Montgomery-Cholmondeley of Coral Gables';
+const two: FieldSpot[] = [{ key: 'altName', page: 0, x: 240, y: 614.9, size: 8, maxWidth: 101 }];
+const twoSigned = await stampPdf(blank, [{ kind: 'text', id: 'n', page: 0, x: 240, y: 614.9, size: 8, maxWidth: 101, text: longName }]);
+const twoAdded = addedText(await read(twoSigned), await read(blank));
+assert.equal(twoAdded.length, 2, 'it took two lines');
+assert.equal(readFields(twoAdded, two).altName, longName);
+
 console.log('pdfFieldRead self-check: OK');

@@ -1,10 +1,11 @@
 // Marks made fast stay on the page while this device's store is still answering the first of them (#reader-fast-pen).
 //   node --experimental-strip-types src/director/member/markStore.selfcheck.ts
 // The real markStore.ts over a pretend Firestore that answers one write at a time, late, as the real one does.
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
 type Doc = { sha256?: string; strokes?: Record<string, Record<string, unknown>> };
-type Fake = { once?: () => Promise<unknown>; lists?: boolean; server?: () => Promise<unknown>; cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
+type Fake = { once?: () => Promise<unknown>; lists?: boolean | ((path: string) => boolean); server?: () => Promise<unknown>; cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
 const kept = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 const g = globalThis as unknown as { __ORG_STANDALONE__: boolean; __fake: Fake };
@@ -12,20 +13,28 @@ g.__ORG_STANDALONE__ = false;
 const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
     export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, a, b) => globalThis.__fake.watch(typeof a === 'function' ? a : b);
-    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return { metadata: { fromCache: !!globalThis.__fake.lists } }; }, writeBatch = no, runTransaction = no;`,
+    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), waitForPendingWrites = async () => {}, getDocs = async p => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; const l = globalThis.__fake.lists; return { metadata: { fromCache: typeof l === 'function' ? l(p) : !!l } }; }, writeBatch = no, runTransaction = no;`,
   '../firebase': 'export const db = {}; export let persisting = true; globalThis.__persist = on => { persisting = on; };',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
+  '../currentDirector': 'export const currentDirectorRoles = () => globalThis.__roles ?? ["member"];',
 };
 registerHooks({
   resolve: (name, ctx, next) => (name in mock ? { url: `data:text/javascript,${encodeURIComponent(mock[name])}`, shortCircuit: true } : next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts` : name, ctx)),
 });
-const { keepAhead, primeMarks, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
+const { keepAhead, marksAsked, primeMarks, putSetup, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
 const { applyPatch, liveStrokes } = await import('./markings.ts');
 
 let failed = 0;
 const check = (ok: boolean, what: string) => { if (!ok) { failed++; console.error(`FAIL: ${what}`); } };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// The Executive Director's reader settings stay on the device (#executive-view): nothing is sent. Anyone else's are.
+{
+  const sent = async (roles: string[]) => { Object.assign(globalThis, { __roles: roles }); try { await putSetup('u1', '{}', undefined); return false; } catch { return true; } };
+  check(!(await sent(['executive'])) && await sent(['executive', 'personnel']) && await sent(['member']), 'only someone who only looks keeps their reader settings off the Hub');
+  Object.assign(globalThis, { __roles: undefined });
+}
 const pen = (t: number) => ({ tool: 'pen' as const, color: 'k' as const, w: 1, t, pts: 'AAAAAAAAPAAP' });
 
 /** A fresh store, watched as the reader watches it. `answer()`: the listener is told of the next write; `settle`: the Hub takes or refuses a write. */
@@ -164,7 +173,7 @@ const start = (key: string, has: Doc = {}) => {
 }
 { // Bookmarks and crops with no signal (#reader-bookmarks, #reader-crop): known from a copy that came whole from the server, never from one this device only wrote to.
   const snap = (there: boolean, pending: boolean, fromCache = true, has = '') => ({ exists: () => there, get: (f: string) => (f === has ? [] : undefined), metadata: { fromCache, hasPendingWrites: pending } });
-  const known = async (key: string, s: ReturnType<typeof snap>, here = true, field: 'bm' | 'crop' | 'btn' = 'bm') => {
+  const known = async (key: string, s: ReturnType<typeof snap>, here = true, field: 'bm' | 'crop' | 'btn' | 'ord' = 'bm') => {
     let yes = false;
     g.__fake = { write: () => Promise.resolve(), watch: cb => { cb(s); return () => {}; }, cached: () => (here ? Promise.resolve(s) : Promise.reject(new Error('not in cache'))) };
     whenKnown('me', key, field, () => { yes = true; });
@@ -174,6 +183,8 @@ const start = (key: string, has: Doc = {}) => {
   const made = snap(true, true, true, 'prefs.bm'); // a bookmark made here with no signal, on a part never read
   check(await known('made', made) && !await known('made', made, true, 'crop'), 'a list kept here is in hand, and says nothing of the crops, which were never read');
   check(!await known('made', made, true, 'btn') && await known('placed', snap(true, true, true, 'prefs.btn'), true, 'btn'), 'nor of the jumps and smart buttons, which are known once their own list is here');
+  check(!await known('made', made, true, 'ord') && await known('ordered', snap(true, true, true, 'prefs.ord'), true, 'ord'), 'nor of the order of the pages (#reader-rearrange): Rearrange waits for it');
+  check(/const PLACED = \[[^\]]*'ord'\];/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')), 'the saved sign answers for the order too');
   check(!await known('unread', snap(true, true)), 'a doc this device only wrote to is not the kept list');
   check(!await known('unread', snap(true, false), true, 'crop'), 'nor is it once that one setting was sent: nothing is unsent, and the Hub has more');
   check(!await known('never', snap(false, false), false), 'nothing here and no signal is not known to be empty');
@@ -195,10 +206,17 @@ const start = (key: string, has: Doc = {}) => {
   check(await readAhead('me', 'cut').then(() => false, () => true) && !await known('cut', snap(true, false)), 'a part whose marks did not come from the Hub is not read, and says so');
   kept.set('hub.settingsRead.me/cut', '1'); g.__fake = { ...g.__fake, cached: () => Promise.reject(new Error('not in cache')) };
   check(await readAhead('me', 'cut').then(() => false, () => true), 'nor by a note left from before they signed out');
+  { // A copy to keep (#save-all): the Hub's own word on the player's marks, on what others sent and on a writer's draft, before it is made.
+    const was = g.__fake, asked = (old: string, no = '') => { g.__fake = { ...was, once: () => Promise.resolve(snap(true, false, false)), lists: p => { if (no && p.includes(no)) throw new Error('refused'); return !!old && p.includes(old); } }; return marksAsked('me', 'k', 'd'); };
+    check(await asked('') && await asked('', 'partLayers/k/'), 'the Hub answered for all of it, and a refusal of the shared layers is an answer');
+    check(!await asked('parts/k/') && !await asked('partLayers/k/') && !await asked('parts/d/'), 'an answer that came from this device is none: not the marks, not what others sent, not the draft');
+    g.__fake = { ...was, once: () => Promise.reject(new Error('client is offline')) }; check(await marksAsked('me', 'k', '').then(() => false, () => true), 'nor with no signal and no settings kept here');
+    g.__fake = was;
+  }
   { // Visits: the app opened, back in front, the signal back.
     const page = Object.assign(new EventTarget(), { visibilityState: 'visible' }), win = new EventTarget(), clock = Date.now; let at = 1e12, rounds = 0, fails = false;
     Object.assign(globalThis, { document: page, window: win }); Date.now = () => at;
-    const rest = () => new Promise(r => setTimeout(r, 5)), back = async (by: number, where: EventTarget = page, what = 'visibilitychange') => { const was = rounds; at += by * 60_000; where.dispatchEvent(new Event(what)); await rest(); return rounds - was; };
+    const rest = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r)); }, back = async (by: number, where: EventTarget = page, what = 'visibilitychange') => { const was = rounds; at += by * 60_000; where.dispatchEvent(new Event(what)); await rest(); return rounds - was; };
     g.__fake = { ...g.__fake, lists: false, cached: () => Promise.reject(new Error('not in cache')), once: () => (fails ? Promise.reject(new Error('no signal')) : Promise.resolve(snap(true, false, false))) };
     const stop = keepAhead('me', async () => { rounds++; return ['a.pdf', 'b.pdf', 'a.pdf']; }); await rest();
     check(rounds === 1 && await back(0.3) === 0 && await back(0.3) === 1, 'the app back in front asks again, and not twice in half a minute');

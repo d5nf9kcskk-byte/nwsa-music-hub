@@ -1,3 +1,4 @@
+import { plainError } from '../../shared/plainError';
 import { Pick } from '../../shared/Pick';
 import './personnel.css';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,7 +10,7 @@ import { usePersonnel } from '../hooks/usePersonnel';
 import { useContracts } from '../hooks/useContracts';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { useCurrentDirector } from '../currentDirector';
-import { seesPayroll } from '../scopedRoles';
+import { editsPayroll } from '../scopedRoles';
 import { call } from '../member/libraryStore';
 import { calledIds } from './personnelOrder';
 import { concertPieces, contractFor } from './concertRoster';
@@ -28,7 +29,7 @@ type Call = Pick<Personnel, 'id' | 'name' | 'preferredName' | 'instrument' | 'se
  * piece on it, every player the concert calls, the same rows, editor and one-chair save (savePartHolder). The piece on
  * the page is open first.
  *
- * The paid-roster levels (`seesPayroll`) work it out from the roster and the contracts, as the Personnel screen does.
+ * The paid-roster levels (`editsPayroll`) work it out from the roster and the contracts, as the Personnel screen does.
  * A Librarian may read neither (pay tier): who the concert calls comes from the memberLibrary function's `calls`
  * (names and seats only), the concert's setup from its one doc, which AISO's rules let a Librarian read, and the save
  * is the same transaction, never queued (the rules let a Librarian change `partHolders` and nothing else).
@@ -39,7 +40,7 @@ export default function OfficeParts({ path }: { path: string | undefined }) {
   const { personnel } = usePersonnel();
   const { contracts } = useContracts();
   const { concertDocs, savePartHolder } = useConcertPersonnel();
-  const payroll = seesPayroll(useCurrentDirector()) || !db;
+  const payroll = editsPayroll(useCurrentDirector()) || !db;
   const piece = path ? pieces.find(p => p.memberParts?.some(m => m.path === path)) : undefined;
   // The piece's concerts, by date: either side may link them (#part-assignment).
   const concerts = useMemo(() => (piece ? events
@@ -58,7 +59,7 @@ export default function OfficeParts({ path }: { path: string | undefined }) {
     let live = true;
     call<{ players: Call[] }>('calls', { eventId: concertId })
       .then(a => { if (live) setCalls({ id: concertId, players: a.players }); })
-      .catch(e => { if (live) setCalls({ id: concertId, error: e instanceof Error && e.message && !/^memberLibrary|signed out/.test(e.message) ? e.message : 'The Hub did not answer. Check your connection and try again.' }); });
+      .catch(e => { if (live) setCalls({ id: concertId, error: plainError(e instanceof Error && /^memberLibrary|signed out/.test(e.message) ? null : e, 'The Hub did not answer. Check your connection and try again.') }); });
     return () => { live = false; };
   }, [payroll, concertId]);
   useEffect(() => {

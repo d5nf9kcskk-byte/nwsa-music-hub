@@ -14,6 +14,8 @@ import { writeImport } from './importWrite';
 import { formatCents } from './contractMoney';
 import { usableEmail } from './concertRoster';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Bring a spreadsheet of players in (#personnel): personnel doc, private
@@ -58,6 +60,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
   async function readFile(f: File | undefined) {
     if (!f) return;
     const t = await f.text();
+    if (!t.trim()) { setError('That file is empty. Choose another one.'); return; }
     if (looksBinary(t)) { setError('That looks like an Excel or Numbers file. Export it as CSV first.'); return; }
     setError('');
     setText(t);
@@ -71,7 +74,10 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
     setError('');
     const stamp = { updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() };
     try {
-      await writeImport(dbRef, plan.people, ensembleId, concert, stamp, batch => trackWrite('Roster import', () => batch.commit()));
+      await writeImport(dbRef, plan.people, ensembleId, concert, stamp, async batch => {
+        // trackWrite tells the tray of a failure and goes on: here it stops, or the rest would read as imported.
+        if (!await trackWrite('Roster import', () => batch.commit().then(() => true))) throw new TypeError('not saved');
+      });
       const n = plan.people.length;
       const rosterOnly = n - drafts;
       setDone(`Imported ${n} ${n === 1 ? 'person' : 'people'}${drafts ? ` and ${drafts} draft ${drafts === 1 ? 'contract' : 'contracts'}` : ''}.`
@@ -80,7 +86,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
           : ` ${rosterOnly} with no draft contract (no fee, or archived) ${rosterOnly === 1 ? 'is' : 'are'} on the roster only, on no concert yet. “Whole roster” lists them.`));
       setText('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import failed, nothing more was written.');
+      setError(plainError(e, 'The import stopped. Press Import again: anyone already added is left out.'));
     } finally {
       setBusy(false);
     }
@@ -88,22 +94,29 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import players">
+      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import a spreadsheet">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">Import players</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <span className="dir-drawer-title">Import a spreadsheet</span>
+          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
           <p className="dir-field-hint">
-            A CSV with a heading row. Recognized: Name (or First and Last), Goes by, Instrument, Doubles, Section, Seat
-            (or Part/Seat), Status (“sub”, “archived”), Email, Phone, Emergency contact, Emergency phone, Address, Pay
-            method, Zelle / Venmo / PayPal / Handle, W-9, Position, Fee (or Payment), Services. Any other column is kept as
-            a note on the player’s card; the preview says how each heading was read. A Fee makes a Draft contract for the
-            concert picked below: per service when Services is given, otherwise one flat sum. It calls them to that concert
-            and its rehearsals, not to every service.
-            Never put a Social Security, tax id or bank number in the file: those are refused.
+            A CSV file with a heading row. Never put a Social Security, tax id or bank number in it: those are refused.
           </p>
+          <details className="dir-tmpl-tokens">
+            <summary>Which columns it reads</summary>
+            <p className="dir-field-hint">
+              Name (or First and Last), Goes by, Instrument, Doubles, Section, Seat (or Part/Seat), Status (“sub”,
+              “archived”), Email, Phone, Emergency contact, Emergency phone, Address, Pay method, Zelle / Venmo / PayPal /
+              Handle, W-9, Position, Fee (or Payment), Services. Any other column is kept as a note on the player’s card;
+              the preview says how each heading was read.
+            </p>
+            <p className="dir-field-hint">
+              A Fee makes a Draft contract for the concert picked below: per service when Services is given, otherwise one
+              flat sum. It calls them to that concert and its rehearsals, not to every service.
+            </p>
+          </details>
           {choices.length > 0 && (
             <div className="dir-field">
               <label className="dir-label" htmlFor="pers-import-ens">Add them all to</label>
@@ -121,7 +134,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
             </Pick>
           </div>
           <div className="dir-field">
-            <label className="dir-tool-btn" style={{ display: 'inline-flex' }}>
+            <label className="dir-tool-btn" style={{ display: 'inline-flex', alignSelf: 'flex-start' }}>
               <Upload size={14} /> Choose a CSV file
               <input type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={e => void readFile(e.target.files?.[0])} />
             </label>
@@ -135,18 +148,18 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
           {plan && !plan.refused && (
             <div className="pers-import-preview">
               <p><strong>{plan.people.length}</strong> to add{drafts > 0 && <> · <strong>{drafts}</strong> draft contracts</>}{plan.skipped.length > 0 && <> · <strong>{plan.skipped.length}</strong> left out</>}{plan.differ ? <> · <strong>{plan.differ}</strong> {plan.differ === 1 ? 'roster row differs' : 'roster rows differ'} from the Hub</> : null}</p>
-              {plan.headings.length > 0 && <p className="dir-field-hint">Headings: {plan.headings.join(' · ')}</p>}
+              {plan.headings.length > 0 && <p className="dir-field-hint">Headings: {plan.headings.join('\u00a0· ')}</p>}
               <ul style={{ maxHeight: 280, overflowY: 'auto' }} aria-label="Everyone to add, as they will be stored">
                 {plan.people.map(p => (
                   <li key={p.name}>
                     <strong>{p.name}</strong>
-                    {' · '}{[
+                    {'\u00a0· '}<EmailText>{[
                       p.section || 'no section',
-                      p.seat ? `Seat ${p.seat}` : null,
+                      p.seat ? `Chair ${p.seat}` : null,
                       p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : null,
                       p.email ? (usableEmail(p.email) ? p.email : `${p.email} (not an email address, so no invitation can go out)`) : 'no email',
                       p.feeCents != null ? `${formatCents(p.feeCents)}${p.services ? ` × ${p.services}` : ''}` : 'no fee',
-                    ].filter(Boolean).join(' · ')}
+                    ].filter(Boolean).join('\u00a0· ')}</EmailText>
                   </li>
                 ))}
               </ul>

@@ -22,15 +22,24 @@ interface Bucket {
 }
 export type AddAnswer = { status: 200; path: string; sha256: string } | { status: 400 | 404 | 409 | 413; message: string };
 
+export const LABEL_RULE = 'Give the part a name of up to 80 characters, with no slash.';
+/** A name a posted part may have, trimmed, or '' (LABEL_RULE says why). Add a part and Rename ask alike. */
+export function partLabel(v: unknown): string {
+  const label = typeof v === 'string' ? v.trim() : '';
+  return label.length > 80 || label.startsWith('.') || /[/\\]|\p{Cc}|\p{Cs}/u.test(label) ? '' : label;
+}
+
+/** A file added under a score's name is the score (#score-book): everything that looks for one asks the role, never the
+ *  name. Filed as a part it reached no score book, no conductor and no Score button (Grant, 2027-01-02). */
+export const partRole = (label: string): 'score' | 'part' => (/^(?:(?:full|conductor(?:['’]?s)?)\s+)?score$/i.test(label) ? 'score' : 'part');
+
 /** The checks before any read or write: which piece, what label, what rights, and is it a PDF it may be. */
 export function addRefusal(input: unknown, bytes: Buffer | undefined, today: string): AddAnswer | { pieceId: string; label: string; path: string; rights: ReturnType<typeof cleanRights> } {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const pieceId = typeof o.pieceId === 'string' ? o.pieceId : '';
   if (!pieceId || pieceId.length > 200 || pieceId === '.' || pieceId === '..' || /[/\\]|^__.*__$|\p{Cs}|\p{Cc}/u.test(pieceId)) return { status: 400, message: 'Which piece?' };
-  const label = typeof o.label === 'string' ? o.label.trim() : '';
-  if (!label || label.length > 80 || label.startsWith('.') || /[/\\]|\p{Cc}|\p{Cs}/u.test(label)) {
-    return { status: 400, message: 'Give the part a name of up to 80 characters, with no slash.' };
-  }
+  const label = partLabel(o.label);
+  if (!label) return { status: 400, message: LABEL_RULE };
   const why = rightsRefusal(o.rights, today);
   if (why) return { status: 400, message: why };
   const path = `members/parts/${pieceId}/${label}.pdf`;
@@ -79,7 +88,7 @@ async function put(db: Firestore, bucket: Bucket, ok: Exclude<ReturnType<typeof 
     if (!now.exists) return { status: 404, message: 'That piece is not in the Library any more.' } as const;
     const parts = (now.get('memberParts') ?? []) as unknown[];
     if (taken(parts)) return { status: 409, message: `${ok.label} was posted on this piece meanwhile.` } as const;
-    tx.update(ref, { memberParts: [...parts, { label: ok.label, role: 'part', path: ok.path, sha256, rights: ok.rights, changedAt: Date.now() }], updatedAt: Date.now(), updatedBy: by });
+    tx.update(ref, { memberParts: [...parts, { label: ok.label, role: partRole(ok.label), path: ok.path, sha256, rights: ok.rights, changedAt: Date.now() }], updatedAt: Date.now(), updatedBy: by });
     return { status: 200, path: ok.path, sha256 } as const;
   }).catch(async (err: unknown) => { if (!(await listed())) await undo(); throw err; });
   if (answer.status !== 200) await undo();

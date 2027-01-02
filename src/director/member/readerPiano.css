@@ -1,5 +1,5 @@
-/* The reader's piano (#reader-piano). Loaded with ReaderPiano.tsx only. No motion: it appears at once, as
-   Newzik's does. The keys are a piano's own colours and the header is the Hub's navy and cream in either theme. */
+/* The reader's piano (#reader-piano). Loaded with ReaderPiano.tsx only. The keyboard appears at once, as Newzik's
+   does; its two cards grow out of their button. The keys are a piano's own colours and the header is the Hub's navy and cream in either theme. */
 .dir-reader-piano {
   --pi-keys: clamp(120px, 30vh, 206px);
   --pi-h: calc(48px + var(--pi-keys) + env(safe-area-inset-bottom));
@@ -43,18 +43,47 @@
 .dir-reader-piano-keys > button[data-black][data-on] { background: linear-gradient(#000, #6b6b74); }
 
 .dir-reader-piano-card {
-  position: absolute; z-index: 2; bottom: calc(100% + 8px); box-sizing: border-box; width: min(300px, calc(100% - 16px)); overflow-y: auto; overscroll-behavior: contain;
+  position: absolute; z-index: 2; bottom: calc(100% + 8px); box-sizing: border-box; width: min(300px, calc(100% - 16px)); overflow: hidden auto; overscroll-behavior: contain;
   display: grid; align-content: start; gap: 6px; padding: 8px 12px; border: 1px solid var(--dir-border, #8886); border-radius: 18px;
   background: var(--rd-paper, #fffdf8); color: var(--rd-ink, #0e1b33); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); touch-action: pan-y;
 }
-.dir-reader-piano-card[data-kind="list"] { left: 50%; transform: translateX(-50%); }
-.dir-reader-piano-card[data-kind="set"] { right: 8px; }
-.dir-reader-piano-card[data-below] { bottom: auto; top: 52px; }
+.dir-reader-piano-card[data-kind="list"] { left: 50%; translate: -50%; transform-origin: 50% 100%; }
+.dir-reader-piano-card[data-kind="set"] { right: 8px; transform-origin: calc(100% - 60px) 100%; } /* the gear */
+.dir-reader-piano-card[data-below] { bottom: auto; top: 52px; transform-origin: 50% 0; }
+.dir-reader-piano-card[data-kind="set"][data-below] { transform-origin: calc(100% - 60px) 0; }
+/* The point, on the piano and not the card, which scrolls and would cut it off. */
+.dir-reader-piano:has(> .dir-reader-piano-card:not([data-off]))::before { content: ''; position: absolute; z-index: 3; left: calc(50% - 8px); bottom: 100%; width: 16px; height: 9px; background: var(--rd-paper, #fffdf8); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+/* The settings card's point sits on the gear, wherever a narrow header puts it. */
+.dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="set"])::before { content: none; }
+.dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="set"]) .dir-reader-piano-head > [aria-label="Piano settings"] { position: relative; }
+.dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="set"]) .dir-reader-piano-head > [aria-label="Piano settings"]::after { content: ''; position: absolute; z-index: 3; left: calc(50% - 8px); bottom: 100%; width: 16px; height: 10px; background: var(--rd-paper, #fffdf8); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="set"][data-below]) .dir-reader-piano-head > [aria-label="Piano settings"]::after { bottom: auto; top: 100%; height: 6px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-below])::before { bottom: auto; top: 44px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+/* The two-row header of a narrow phone: the sound's name is on the second row. A list card below it starts under that
+   row, and one above has no point, which would sit on the padlock and look like its own. */
+@media (max-width: 23.5em) {
+  .dir-reader-piano-card[data-kind="list"][data-below] { top: 92px; }
+  .dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="list"][data-below])::before { top: 84px; }
+  .dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="list"]:not([data-below]))::before { content: none; }
+}
+/* Motion (#reader-piano-cards): out of the button and back into it, and one list slides in for another. None for less motion. */
+.dir-reader-piano-card, .dir-reader-piano:has(> .dir-reader-piano-card:not([data-off]))::before, .dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="set"]) .dir-reader-piano-head > [aria-label="Piano settings"]::after { transition: scale 250ms ease-out, opacity 250ms ease-out; }
+.dir-reader-piano-card { transition: scale 250ms ease-out, opacity 250ms ease-out, display 250ms allow-discrete; }
+.dir-reader-piano-card[data-off] { display: none; scale: .15; opacity: 0; pointer-events: none; transition-duration: 150ms; }
+.dir-reader-piano-card ul[data-in] { transition: translate 250ms ease-out; }
+@starting-style {
+  .dir-reader-piano-card { scale: .15; opacity: 0; }
+  .dir-reader-piano:has(> .dir-reader-piano-card:not([data-off]))::before, .dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="set"]) .dir-reader-piano-head > [aria-label="Piano settings"]::after { opacity: 0; }
+  .dir-reader-piano-card ul[data-in="next"] { translate: 100% 0; }
+  .dir-reader-piano-card ul[data-in="back"] { translate: -30% 0; }
+}
+@media (prefers-reduced-motion: reduce) { .dir-reader-piano-card, .dir-reader-piano-card ul[data-in], .dir-reader-piano:has(> .dir-reader-piano-card:not([data-off]))::before, .dir-reader-piano:has(> .dir-reader-piano-card:not([data-off])[data-kind="set"]) .dir-reader-piano-head > [aria-label="Piano settings"]::after { transition: none; } }
 .dir-reader-piano-title { display: flex; align-items: center; justify-content: center; position: relative; min-height: 44px; }
 .dir-reader-piano-title h3 { margin: 0; font-size: var(--m-16, 16px); }
 .dir-reader-piano-title > button { position: absolute; left: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: inherit; }
 .dir-reader-piano-card input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--glass-edge, #8888); border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 16px; touch-action: auto; user-select: text; -webkit-user-select: text; }
 .dir-reader-piano-card ul { list-style: none; margin: 0; padding: 0; }
+.dir-reader-piano-card li > button > span { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .dir-reader-piano-card li > button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--dir-border, #8886); background: none; color: inherit; text-align: left; }
 .dir-reader-piano-card li > button[aria-pressed="true"] { background: rgb(128 128 128 / 0.18); font-weight: 700; }
 .dir-reader-piano-card p { margin: 4px 0; text-align: center; }
@@ -64,3 +93,4 @@
 .dir-reader-piano-step > button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--dir-border, #8886); border-radius: 50%; background: none; color: inherit; }
 .dir-reader-piano-step > button[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 .dir-reader-piano-deaf { position: absolute; left: 0; right: 0; top: 48px; z-index: 2; margin: 0; padding: 8px; background: #0e1b33; text-align: center; }
+.dir-reader-piano-card .dir-reader-piano-credit { margin: 8px 4px 0; font-size: 12px; line-height: 1.35; opacity: .75; }
