@@ -166,7 +166,7 @@ export function PublicProgram() {
             {mvts.map((m, i) => (
               <li key={i}>
                 {m.title}
-                {m.duration ? <span className="pub-program-mvt-dur"> — {m.duration}′</span> : null}
+                {m.duration ? <span className="pub-program-mvt-dur">{__ORG_PERSONNEL__ ? ' · ' : ' — '}{m.duration}′</span> : null}
               </li>
             ))}
           </ol>
@@ -292,7 +292,7 @@ export function PublicProgram() {
                     <div key={p.id} className="pub-program-note">
                       <div className="pub-program-note-title">
                         {p.title}
-                        {p.composer ? <span className="pub-program-note-by"> — {p.composer}</span> : ''}
+                        {p.composer ? <span className="pub-program-note-by">{__ORG_PERSONNEL__ ? ' · ' : ' — '}{p.composer}</span> : ''}
                       </div>
                       <div className="pub-program-note-body"><NotesText text={p.programNotes!} /></div>
                     </div>

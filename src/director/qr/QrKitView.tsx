@@ -196,7 +196,7 @@ function SlipsPage({ ensemble }: { ensemble: Ensemble }) {
             <div className="dir-qr-slip-info">
               <div className="dir-qr-slip-name">{ensemble.name}</div>
               <div className="dir-qr-slip-sub">{__ORG_PERSONNEL__ ? 'Scan for schedules, parts & announcements' : 'Scan for schedule, parts & announcements'}</div>
-              <div className="dir-qr-slip-url">{SHORT_HOST}{vanity ?? ''}</div>
+              <div className="dir-qr-slip-url">{__ORG_PERSONNEL__ ? SHORT_HOST.split('.').map((w, n) => <Fragment key={w}>{n > 0 && <>.<wbr /></>}{w}</Fragment>) : SHORT_HOST}{vanity ?? ''}</div>
             </div>
           </div>
         ))}
@@ -228,7 +228,7 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
     w.document.write(
       '<!doctype html><html><head><meta charset="utf-8">'
       + (__ORG_PERSONNEL__ ? `<title>${ORG.appName} QR kit</title>` : `<title>${ORG.appName} — QR kit</title>`)
-      + `<style>${QR_PRINT_CSS}</style></head><body>${body}</body></html>`,
+      + (__ORG_PERSONNEL__ ? `<style>${QR_PRINT_CSS}.dir-qr-launch{background:${ORG.themeColor}}</style></head><body>${body}</body></html>` : `<style>${QR_PRINT_CSS}</style></head><body>${body}</body></html>`),
     );
     w.document.close();
     w.focus();

@@ -122,7 +122,7 @@
   }
 
   /* Colour 4: Coming up rows say rehearsal or concert by their bar and wash,
-     and stand apart from each other. The dot stays as the ensemble's own. */
+     and stand apart from each other. In light the dot stays as the ensemble's own. */
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-up-row {
     margin-bottom: 8px;
     padding-left: 10px;
@@ -134,6 +134,28 @@
     border-left-color: var(--hub2-hall-gold);
     background-color: var(--aiso-gold-wash);
   }
+  /* One font for every time in the list: a concert's title is the serif, its time is not. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-up-time { font-family: var(--hub2-font-body); }
+  /* In dark the ensemble's own wine cannot be seen on the midnight (1.6:1). It is inline, so !important; its chip is in
+     personnelLook.css. */
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) :is(.dir-up-dot, .dir-today-stripe, .dir-ens-swatch) { background: var(--hub2-sun) !important; }
+  /* A change note in dark: gold words on a dark wash, not a cream slab. */
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) .dir-today-change { background: var(--aiso-gold-wash); color: var(--hub2-sun); }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-today-badge { background: var(--hub2-sun); color: var(--hub2-ink-on-sun); }
+  /* A concert's name over its pieces is the heading it is (it was lighter than they are). */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-roster-group-header { font-size: 16px; font-weight: 700; color: var(--aiso-head); }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-roster-group-header .dir-roster-count { font-size: 12px; }
+  /* Sign out is a plain row: red is for what cannot be undone. */
+  :root[data-hub2="on"] .dir-app :is(.dir-menu-item.dir-menu-signout, .dir-menu-item.dir-menu-signout svg) { color: var(--dir-text-muted); }
+
+  /* A page's column has a gap of its own, and a heading's and a row's margins were added to it: 32px over a heading,
+     22px under it, 22px between rows of one list. Now 24, 10 and 8. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-page-body > .dir-section-head { margin: 10px 0 -4px; }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-page-body > .dir-up-row { margin-bottom: -6px; }
+  /* A concert card's Program is a pill with room round it. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-event-program-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; margin: 6px 0 4px; border-radius: 999px; }
+  /* Choosing Concert underlined every label of the form, like links. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-drawer[data-event-type="Concert"] .dir-label { text-decoration: none; }
 
   /* Colour 5: pills and chips have an edge, so they read as things. */
   :root[data-hub2="on"] .dir-app:not(.dir-member) :is(
@@ -153,6 +175,22 @@
      instead of running off the drawer at 320px; each row's buttons share it. */
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-segment { flex-wrap: wrap; }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-segment-btn { flex: 1 1 auto; }
+  /* On a phone the four kinds of event stand two by two, and the seven weekdays on one line (the last of each dropped
+     alone to a second row). */
+  @media (max-width: 480px) {
+    :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-drawer[data-event-type] .dir-segment:has(> :nth-child(4):last-child) { display: grid; grid-template-columns: 1fr 1fr; }
+    :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-drawer[data-event-type] .dir-checkbox-group:has(> :nth-child(7):last-child) { display: grid; grid-template-columns: repeat(7, auto); gap: 4px; }
+    :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-drawer[data-event-type] .dir-checkbox-group:has(> :nth-child(7):last-child) > .dir-checkbox-tag { justify-content: center; padding-inline: 2px; }
+  }
+  /* Three things the browser draws its own way: a fold's arrow is the lists' gold, the button in a file box is the
+     Hub's, and a button as wide as its form has its words in the middle like the one beside it. */
+  :root[data-hub2="on"] .dir-app summary::marker { color: var(--aiso-mark); }
+  :root[data-hub2="on"] .dir-app summary::-webkit-details-marker { color: var(--aiso-mark); }
+  :root[data-hub2="on"] .dir-app input[type="file"]::file-selector-button {
+    margin-right: 10px; padding: 4px 12px; border: 1px solid var(--dir-border); border-radius: 999px;
+    background: var(--dir-surface-2); color: var(--dir-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  :root[data-hub2="on"] .dir-app :is(.dir-field, .dir-attach) > .dir-tool-btn { justify-content: center; }
   /* A group picker's choice reads whole ("None chosen — tap to pick" was cut at 280px). */
-  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-group-picker-names { white-space: normal; overflow-wrap: anywhere; }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-group-picker-names { white-space: normal; overflow-wrap: anywhere; color: var(--dir-text); font-weight: 400; }
 }

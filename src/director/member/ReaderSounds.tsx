@@ -1,13 +1,15 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { LineBox } from '../../shared/LineBox';
 import { Check, CircleDot, Ellipsis, Mic, Minus, Music, Pause, Play, Plus, Share, SlidersHorizontal, Video } from 'lucide-react';
 import { mb } from '../../shared/library';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
-import { cleanRecordingName, nameFromFile, type PieceAudio, type Recording, type RecordingShare, type SharedRecording } from '../../shared/libraryAudio';
+import { MAX_RECORDING_NAME, cleanRecordingName, nameFromFile, type PieceAudio, type Recording, type RecordingShare, type SharedRecording } from '../../shared/libraryAudio';
 import { addRecording, askTitles, deleteRecording, fetchAudio, fetchRecording, fetchShared, removeAudio, renameRecording, shareRecording, sharedRecordings, takesOf, watchAudio, watchRecordings } from './audioStore';
 import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
+import { typingUndo } from './typingUndo';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
 import { beat } from './practice';
@@ -320,7 +322,7 @@ function Card({ name, closing, onClose, action, children }: { name: string; clos
     const back = from.current?.isConnected && from.current !== document.body ? from.current : me?.closest('.dir-part-reader');
     (back as HTMLElement | null | undefined)?.focus({ preventScroll: true });
   }, [closing]);
-  const calm = (e: MouseEvent) => { if (e.detail > 0) window.setTimeout(() => { const at = document.activeElement; if (box.current?.contains(at) && !at?.matches('[tabindex="-1"]')) box.current.focus({ preventScroll: true }); }); };
+  const calm = (e: MouseEvent) => { if (e.detail > 0) window.setTimeout(() => { const at = document.activeElement; if (box.current?.contains(at) && !at?.matches('[tabindex="-1"], textarea, [data-keys]')) box.current.focus({ preventScroll: true }); }); };
   return (
     <div className="dir-part-reader-changes-at" data-tool="sounds" data-closing={closing || undefined} inert={closing || undefined}>
       <div ref={box} tabIndex={-1} className="dir-part-reader-changes" role="region" aria-label={name} onClick={calm}
@@ -345,6 +347,30 @@ function AddButton({ busy, onFiles }: { busy: boolean; onFiles: (f: File[]) => v
   </>;
 }
 
+/** A row's name box (#reader-no-popups). Gone by Done, Close, another row or the card, it keeps what was typed, as the
+ *  recorder's title box does; Cancel and Escape do not. */
+function RenameRow({ name, label, was, onSave, onLeft, onCancel }: {
+  name: string; label: string; was: string; onSave: (typed: string) => void; onLeft: (typed: string) => void; onCancel: () => void;
+}) {
+  const [typed, setTyped] = useState(was);
+  const done = useRef(false);
+  const left = useEffectEvent(() => { if (!done.current && typed !== was) onLeft(typed); });
+  useEffect(() => () => left(), []);
+  const cancel = () => { done.current = true; onCancel(); };
+  return (
+    <form className="dir-reader-sounds-ask" aria-label={`Rename ${name}`} onSubmit={e => { e.preventDefault(); done.current = true; onSave(typed); }}
+      onKeyDown={e => { typingUndo(e); if (e.key === 'Escape') { e.stopPropagation(); cancel(); } }}>
+      <label>{label}
+        <LineBox autoFocus value={typed} maxLength={MAX_RECORDING_NAME} enterKeyHint="done" onFocus={e => e.currentTarget.select()} onChange={e => setTyped(e.target.value)} />
+      </label>
+      <div className="dir-reader-tool-row">
+        <button type="button" onClick={cancel}>Cancel</button>
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  );
+}
+
 /** Mounted only while the list is open: that is what keeps the Hub from being listened to, and the reader from being drawn, the rest of the time. */
 function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, waiting, on, onPick, onGone, onNamed, onNote, children }: {
   owner: string; piece: string; title: string; canAdd: boolean; editing: boolean;
@@ -365,6 +391,10 @@ function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, wa
   const [late, setLate] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setLate(true), 1500); return () => window.clearTimeout(id); }, []);
   const [more, setMore] = useState('');
+  /** What a row's Rename or Delete is asking, in the row itself (#reader-no-popups). `at`: when Delete asked. */
+  const [ask, setAsk] = useState<{ key: string; what: 'rename' | 'delete'; at: number } | null>(null);
+  const [askedIn, setAskedIn] = useState(editing);
+  if (askedIn !== editing) { setAskedIn(editing); setAsk(null); } // Edit on or off: nothing is left asked
   useEffect(() => watchRecordings(owner, setSaved), [owner]);
   // The one recording an older version hung on a piece of the person's own library.
   useEffect(() => (piece.startsWith('lib/') ? watchAudio(owner, piece.slice(4), a => setOldOf({ piece, a })) : undefined), [owner, piece]);
@@ -410,18 +440,28 @@ function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, wa
   useEffect(() => { rename(); }, [nowNamed, playing]);
   const space = (saved ?? []).reduce((n, r) => n + r.size, 0);
 
-  const act = async (r: Row, what: 'rename' | 'delete' | 'share') => {
+  const keepName = async (r: Row, typed: string) => {
+    // A video may go without: YouTube's title shows then. That title itself is never stored as a name.
+    const film = filmOf(r), was = film ? film.name : r.name;
+    const name = film && cleanRecordingName(typed) === titles.get(film.video ?? '') ? '' : cleanRecordingName(typed);
+    if (name === was || (!name && !film)) return;
+    onNote('');
+    try { if (r.take) await renameTake(r.take, name); else await renameRecording(owner, r.file!.id, name); } catch (e) {
+      onNote(`“${r.name}”: ${r.take ? 'this device would not do that. Try again.' : said(e)}`);
+    } finally {
+      if (r.take) void readTakes();
+    }
+  };
+  /** The row the action was for shuts, and no other: a late answer must not take a box from under the typing. */
+  const shutRow = (r: Row) => setMore(m => (m === r.key ? '' : m));
+
+  const act = async (r: Row, what: 'rename' | 'delete' | 'share', typed = '') => {
+    setAsk(null);
     onNote('');
     try {
       if (what === 'rename') {
-        // A video may go without: YouTube's title shows then. That title itself is never stored as a name.
-        const film = filmOf(r), was = film ? film.name : r.name, typed = window.prompt(film ? 'Your name for this video. Leave it empty to show YouTube’s title.' : 'Name of this recording', was);
-        if (typed === null) return;
-        const name = film && cleanRecordingName(typed) === titles.get(film.video ?? '') ? '' : cleanRecordingName(typed);
-        if (name === was || (!name && !film)) return;
-        if (r.take) await renameTake(r.take, name); else await renameRecording(owner, r.file!.id, name);
+        await keepName(r, typed);
       } else if (what === 'delete') {
-        if (!window.confirm(`Delete “${r.name}”? ${r.take ? 'It is only on this device, so nothing can bring it back.' : `${r.file?.share ? 'It is shared with the orchestra, and the players will lose it too. ' : ''}It is deleted from the Hub and from all your devices. This cannot be undone.`}`)) return;
         if (r.take) await deleteTake(r.take); else if (r.old) await removeAudio(owner, r.piece.slice(4)); else await deleteRecording(owner, r.file!.id);
         onGone(r);
       } else {
@@ -431,7 +471,7 @@ function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, wa
         if (did === 'again') onNote('Tap Share again.'); else if (!did && !isTouch()) downloadPart(f);
         return;
       }
-      setMore('');
+      shutRow(r);
     } catch (e) {
       onNote(`“${r.name}”: ${r.take ? 'this device would not do that. Try again.' : said(e)}`);
     } finally {
@@ -442,7 +482,7 @@ function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, wa
   const setShare = async (r: Row, share: RecordingShare | null) => {
     const { id } = r.file!;
     onNote('');
-    try { await shareRecording(id, share); setSharing(s => (s === id ? '' : s)); setMore(''); } catch (e) {
+    try { await shareRecording(id, share); setSharing(s => (s === id ? '' : s)); shutRow(r); } catch (e) {
       onNote(`“${r.name}”: ${said(e)}`);
       if (box.current) box.current.scrollTop = 0; // where the note is
     }
@@ -462,14 +502,26 @@ function List({ owner, piece, title, canAdd, editing, onFind, onAny, playing, wa
             {now && <Check className="dir-reader-sounds-tick" size={20} strokeWidth={3} aria-hidden />}
           </button>
           {r.take && <button type="button" className="dir-reader-sounds-more" aria-label={`${hand}: ${r.name}`} title={hand} onClick={() => { void act(r, 'share'); }}><Share size={20} aria-hidden /></button>}
-          {!r.shared && !editing && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => setMore(more === r.key ? '' : r.key)}><Ellipsis size={20} aria-hidden /></button>}
+          {!r.shared && !editing && <button type="button" className="dir-reader-sounds-more" aria-expanded={more === r.key} aria-label={`More for ${r.name}`} title="More" onClick={() => { setMore(more === r.key ? '' : r.key); setAsk(null); }}><Ellipsis size={20} aria-hidden /></button>}
         </div>
-        {open && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
-          {canAdd && !pending && !r.old && <button type="button" onClick={() => { void act(r, 'rename'); }}>Rename</button>}
+        {open && ask?.key === r.key && (ask.what === 'rename'
+          ? <RenameRow name={r.name} label={film ? 'Your name for this video. Leave it empty to show YouTube’s title.' : 'Name of this recording'} was={filmOf(r)?.name ?? r.name}
+            onSave={typed => { void act(r, 'rename', typed); }} onLeft={typed => { void keepName(r, typed); }} onCancel={() => setAsk(null)} />
+          : <form className="dir-reader-sounds-ask" aria-label={`Delete ${r.name}`} onSubmit={e => { e.preventDefault(); void act(r, 'delete'); }}
+            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setAsk(null); } }}>
+            <p role="alert">Delete “{r.name}”? {r.take ? 'It is only on this device, so nothing can bring it back.' : `${r.file?.share ? 'It is shared with the orchestra, and the players will lose it too. ' : ''}It is deleted from the Hub and from all your devices. This cannot be undone.`}</p>
+            <div className="dir-reader-tool-row">
+              <button type="button" data-keys autoFocus onClick={() => setAsk(null)}>Cancel</button>
+              {/* It comes up under the finger that asked: the second tap of a double one is no answer. */}
+              <button type="submit" onClick={e => { if (Date.now() - ask.at < 500) e.preventDefault(); }}>Delete</button>
+            </div>
+          </form>)}
+        {open && ask?.key !== r.key && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>
+          {canAdd && !pending && !r.old && <button type="button" onClick={() => setAsk({ key: r.key, what: 'rename', at: 0 })}>Rename</button>}
           {mayShare && r.file && !pending && r.piece.startsWith('part/') && (canAdd
             ? <button type="button" onClick={() => { onNote(''); setSharing(r.file!.id); }}>{share ? 'Change who has it' : 'Share with the orchestra'}</button>
             : share && <button type="button" onClick={() => { void setShare(r, null); }}>Stop sharing</button>)}
-          <button type="button" onClick={() => { void act(r, 'delete'); }}>Delete</button>
+          <button type="button" onClick={() => setAsk({ key: r.key, what: 'delete', at: Date.now() })}>Delete</button>
         </div>}
       </li>
     );

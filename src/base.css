@@ -152,5 +152,5 @@ a.skip-main:focus { transform: none; }
     overflow-wrap: break-word;
   }
   /* As tall as its words too. */
-  :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn { height: auto; min-height: 48px; padding-block: 6px; }
+  :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn { height: auto; min-height: 48px; padding-block: 8px; }
 }

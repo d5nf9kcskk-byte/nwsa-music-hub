@@ -85,8 +85,8 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
             {m.from === 'member' && mine === 'member' && <span className="off-sr">You: </span>}
             {linkify(m.text)}
             <small>
-              {m.from === 'staff' && m.byName ? `${m.byName} · ` : ''}{fmtAt(m.at)}
-              {m.pending ? ' · Not sent yet' : m.id === newestMine ? ' · Sent' : ''}
+              {m.from === 'staff' && m.byName ? `${m.byName}\u00a0· ` : ''}{fmtAt(m.at)}
+              {m.pending ? '\u00a0· Not sent yet' : m.id === newestMine ? '\u00a0· Sent' : ''}
             </small>
           </div>
         ))}
@@ -94,7 +94,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
       <div className="off-compose">
         <GrowTextarea ref={box} className="dir-input" aria-label="Your message" rows={2} maxLength={MESSAGE_MAX} value={text} placeholder={placeholder}
           onChange={e => { setText(e.target.value); if (answer === 'taxId') setAnswer(null); }} />
-        <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!text.trim() || busy} onClick={() => { void go(); }}>
+        <button className="dir-btn dir-btn-primary off-send" disabled={!text.trim() || busy} onClick={() => { void go(); }}>
           <Send size={15} /> {busy ? 'Sending…' : 'Send'}
         </button>
       </div>

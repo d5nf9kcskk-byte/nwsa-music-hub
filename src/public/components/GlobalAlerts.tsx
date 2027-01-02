@@ -12,7 +12,7 @@ import { todayStr, ensembleDisplayName } from '../../director/utils';
 import { getIdentity, onIdentityChange } from '../../shared/identity';
 import { t, useLang, getLang } from '../../shared/i18n';
 import { formatLang } from '../../shared/dates';
-import { changeNoteBesideStatus } from '../../shared/changeNoteEs';
+import { changeNoteBesideStatus, noteAfterWord } from '../../shared/changeNoteEs';
 import { groupScheduleAlerts, groupUrgentAnnouncements } from '../../shared/groupAlerts';
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import { publicAlertGroupTitle, publicMoreLabels } from '../alertGroupTitle';
@@ -128,7 +128,7 @@ function AlertStrip({ onHome }: { onHome: boolean }) {
             className="pub-urgent-banner"
           >
             <Siren size={15} style={{ verticalAlign: '-2.5px' }} /> <strong>{a.title}</strong>
-            {a.body ? ` — ${preview(a.body, 90)}` : ''}
+            {a.body ? (__ORG_PERSONNEL__ ? `: ${preview(a.body, 90)}` : ` — ${preview(a.body, 90)}`) : ''}
             {isStaff ? ` · ${t('alert.edit')}` : ''}
           </Link>
         )}
@@ -142,7 +142,7 @@ function AlertStrip({ onHome }: { onHome: boolean }) {
               <AlertTriangle size={14} style={{ verticalAlign: '-2px' }} />{' '}
               {e.status === 'Cancelled' ? t('alert.cancelledToday') : __ORG_PERSONNEL__ ? 'Updated today' : t('alert.changedToday')}:{' '}
               {e.title || ensName(e.ensembleIds)}
-              {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : changeNoteBesideStatus(e, formatLang()) ? ` — ${changeNoteBesideStatus(e, formatLang())}` : ''}
+              {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : changeNoteBesideStatus(e, formatLang()) ? (__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : ` — ${changeNoteBesideStatus(e, formatLang())}`) : ''}
             </Link>
           )}
         />

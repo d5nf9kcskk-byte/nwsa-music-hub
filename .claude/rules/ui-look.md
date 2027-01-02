@@ -121,7 +121,10 @@ any change. Later sessions apply it page by page.
   preview is on. `globIgnores` keeps `assets/*.woff2` out of the precache and
   one same-origin `runtimeCaching` rule caches them on first use, so a
   visitor without the preview downloads no font file. No Google Fonts (the
-  CSP allows none, and the app works offline).
+  CSP allows none, and the app works offline). A personnel build gives the
+  latin-ext files a range (`fontRanges()` in `vite.config.ts`), so a page
+  fetches one only for a letter it holds (Dvořák); without it every page
+  fetched them all.
 - `hub2.selfcheck.ts` pins the switch, the scoping and the fonts; the
   palette's AA readability (both themes, under every tint and season) rides
   in `look.selfcheck.ts` and `seasons.selfcheck.ts`.
@@ -188,7 +191,8 @@ any change. Later sessions apply it page by page.
     drawer forms out of the peak melt, and a closing one is put back where it
     was as its own copy and melts away. A drawer's copy sits over the REAL
     page, so its pane is the solid `--hub2-surface` (hub2Glass.css), or the
-    page shows through it sharp with the form's words on top.
+    page shows through it sharp with the form's words on top. On AISO the
+    Player view and the Music Library are in `OVERLAY` too.
   - **One tap motion, on the AISO player page only** (#tap-feel; Grant,
     2026-12-06, picked "E, Liquid" from a tappable sample). A tapped button or
     link squishes and settles over 900ms (`member/liquidTap.ts`, imported by
@@ -363,3 +367,54 @@ the design record.
   living logo) and the page dissolve (#hub2-motion), which never animates a
   backdrop-filter.
 
+
+## Small habits of AISO's screens (Jan 2027, #hub-check)
+
+From looking at every AISO screen, player, Player view and office, in one
+sitting. Each was wrong in several places at once, so it is a rule here:
+
+- **A time keeps its AM or PM.** `keepTimes()` in `src/director/utils.ts` puts
+  a space that cannot break between them. Use it on typed words as they are
+  DRAWN (notes, contract lines, History, alerts), never on words that are
+  saved, mailed or put in a feed.
+- **One orchestra is not named.** While there is a single ensemble, no filter,
+  chip, tag or heading says "Orchestra": each asks for two or more first.
+- **A button as wide as its words brings its own side room**, 18 to 20px. The
+  look's 10px (`hub2Staff.css`) is for buttons that stretch; on a short word it
+  made "Open" and "Next" circles.
+- **Red is for off or failed, amber for changed or waiting**, in words as in
+  tags. `.dir-today-alert.changed` is the amber one.
+- **A list, not a row of buttons, where one of several is chosen**: what a
+  request is about, which player, which template, which device. A screen's
+  rarely used actions go under its one More.
+- **A form opened from another screen says so once.** `create` in `DirNavOpts`
+  is never in the address or the history, so Back and reload do not open it
+  again (`nav-intent.selfcheck.mjs`).
+- **The menu leaves an open page cleanly.** `go()` in `DirectorApp.tsx`: the
+  screen it is already on closes what is open on it, as Back does; any other
+  takes the open page's history entry, so nothing bounces it back.
+- **Every typed form asks before it goes**: ×, Cancel, Back, Escape, a click
+  outside and the menu. `askToClose(formChanged(form, what it opened with),
+  onClose)`; a form that is a page marks its root `data-typed` for the menu. A
+  save closes at once (`backdropClose.selfcheck.ts`).
+- **A page that scrolls inside `#main` keeps its place**
+  (`src/shared/keepPlace.ts`): the office, and the public pages on a phone.
+  Back returns to where it was; any other move starts at the top, or at its
+  `#place`. The player page has its own (`noteLeftAt` in `MemberApp.tsx`).
+- **A rehearsal or concert with no time set says "Time TBA"**, on every card,
+  and "Next" is never a call that is off or over.
+- **A shortened post ends on a whole line.** `ClampedText` measures the text as
+  it looks when cut and sets `.clamped`, which gives every line one height and
+  drops a typed blank line (`personnelLook.css`). A new place that cuts text
+  uses it.
+- **A dot ends a line, never starts one.** Between two facts write
+  `&nbsp;· ` (`\u00a0· ` in a string), or pass the whole line through
+  `keepTimes()`. `button-fit.mjs` reports a line that starts with the dot, and
+  a shortened post cut through a line.
+- **A question beside a row takes a line of its own on a phone** (Remove an
+  admin, Delete a person): `flexWrap: 'wrap'` on what holds it.
+- **"Cancelled" is said once.** Beside the word itself a change note goes through
+  `noteAlone()` or `noteAfterWord()` on a personnel build, not the bare
+  `changeNoteFor()`.
+- **An AISO build holds none of the school's staff shells**: `?role=` for one of
+  them in the fixtures says "Nothing to open here."

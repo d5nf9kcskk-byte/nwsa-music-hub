@@ -38,6 +38,73 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The marking bar is its own handle (#reader-bar-grab). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bar-grab',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Marking: move the bar by any part of it',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['Touch the marking bar anywhere, even on a button, and slide up or down: the bar comes along. A tap still presses the button.'],
+  }] : []),
+  // The look pass over every AISO screen (#hub-check). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-hub-check-office',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Fewer buttons in the office',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Calendar: Import and Quick Add are now under More.',
+      'Forms: New form opens at once, and a form keeps its less used buttons under More.',
+      'Contract templates: one list says what a new template starts from.',
+      'Take Roll shows the calls around today. Other dates opens the rest.',
+      'Player view: pick the player and the order from two lists. Back closes it.',
+      'A form asks before it throws away what you typed, and Back closes what is open.',
+      'History names a posted part, says a thing done many times once, and no longer lists what the Hub did by itself.',
+    ],
+  }, {
+    id: '2027-01-02-hub-check-players',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Your page: one list for requests, and Back keeps your place',
+    audience: 'public' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Under Requests, choose what it is about from one list.',
+      'Open a rehearsal or a concert and go back: your page is where you left it.',
+    ],
+  }] : []),
+  // The layer's name on the marking bar alone (#reader-layer-name). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-layer-name',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'More room for the music while you mark',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['The row about layers at the top of the page is gone. The marking bar names the layer you are writing on. Tap the name to change it. A layer everyone sees fills the button with its color.'],
+  }] : []),
+  {
+    id: '2027-01-01-sign-on-phone',
+    date: '2027-01-01',
+    title: 'Field trip forms: signing works again, and long answers fit their lines',
+    audience: 'staff',
+    expires: '2027-01-15',
+    bullets: ['The box to sign in now opens in the middle of the screen.'],
+  },
+  // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-white-out-sepia',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'White-out matches the Sepia page',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['With Sepia on, white-out is now cream like the page. Turn Sepia off and it is white again, at once. Saved and printed copies stay white.'],
+  }] : []),
   {
     id: '2027-01-01-gradebook-sideways',
     date: '2027-01-01',
@@ -49,6 +116,43 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On a phone, the student\'s name stays in view while you swipe.',
     ],
   },
+  // Rename a posted part (#part-rename). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-part-rename',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Parts: a posted part can be renamed',
+    audience: 'staff' as const,
+    expires: '2027-01-16',
+    bullets: [
+      'Owners, Admins and Librarians have a Rename button beside each part, in Repertoire and in My parts in Player view.',
+      'The name decides who gets the part: "Trumpet 2 & 3" goes to both chairs. The music and everyone\'s marks stay as they are.',
+    ],
+  }] : []),
+  // Select takes a whole mark by any part of it (#reader-select-part). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-select-part',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Select: touch any part of a mark',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['In the reader, a loop that catches any part of a line, shape, stamp, words or picture now takes the whole thing.'],
+  }] : []),
+  // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-sent-shows',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Messages: what you sent is easier to find',
+    audience: 'staff' as const,
+    expires: '2027-01-15',
+    bullets: [
+      'Conversations now also lists each message sent to a section, a call, one player or everyone. Tap it to see who got it.',
+      'Players who have only been sent such a message are listed below the conversations.',
+      'Sent says who each message is from and who it went to. "Sent" means it is on the player\'s page in the Hub, and "Emailed" means an email went too.',
+    ],
+  }] : []),
   // Long email addresses (#no-cut-words). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-long-emails',
@@ -57,7 +161,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Long email addresses are easier to read',
     audience: 'staff' as const,
     expires: '2027-01-15',
-    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address.'],
+    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address. A box you type one in does the same, where it fits.'],
   }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
@@ -101,8 +205,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-31',
     bullets: [
-      'Tuner, Settings, Transposition now lists instruments by key and name, such as A · clarinet or F · horn.',
+      'Tuner, Settings, Transposition now lists instruments by key and name, such as A\u00a0·\u00a0clarinet or F\u00a0·\u00a0horn.',
     ],
+  }] : []),
+  // A recording and a take are renamed and deleted in their own card (#reader-no-popups). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-no-popups',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Recordings: rename and delete without pop-up boxes',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['Renaming or deleting a recording or a take now asks inside the reader, with Cancel beside it, and no longer in a browser pop-up box.'],
   }] : []),
   // Take Roll asks before it marks a call still to come (#roll-ahead). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
@@ -155,6 +269,99 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Metronome, Count in: one to four bars are counted before a recording plays. Not before a YouTube video.',
       'Metronome, Metronome during playback: it clicks at your tempo while a recording plays.',
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
+    ],
+  }] : []),
+  // The bar's edges (#reader-bar-edge). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bar-edge',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'The marking bar finds the edge',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Move the bar near the top or bottom of the page and it goes the rest of the way. A throw works as before.',
+    ],
+  }] : []),
+  // The magnifier, thicker pens and fainter shapes (#reader-loupe, #reader-pen-range). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-larger-glass',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'A larger glass, thicker pens and fainter shapes',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'The glass over your finger shows more of the music while you place a stamp or a shape.',
+      'Pens and shapes can be thicker, up to 10 points, and a shape can be fainter, down to 5%.',
+    ],
+  }] : []),
+  // The lasso, the tools over a turn, a photo where you tap, more colours (#reader-lasso). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-select-page',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Turn the page and keep marking',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'The marking tools stay open when you turn the page, with the same tool in your hand. Done closes them.',
+      'With Select, the line you draw stays around your marks. Drag anywhere inside it to move them.',
+      'A photo now goes where you tap the music, not in the middle of the page.',
+      'There are 26 more colors, under More colors.',
+    ],
+  }] : []),
+  // A layer duplicated, or copied into another piece (#reader-layer-copy). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-layer-copy',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Copy a layer of your marks',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'While marking, tap the layer’s name, then the gear beside a layer. Duplicate makes a second one with the same marks.',
+      'Copy for another piece takes the whole layer with you. Open the other piece, tap the layer’s name there, and tap Paste.',
+    ],
+  }] : []),
+  // Typed words of more than one line, their size and colour while typing (#reader-page-text). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-words-lines',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Longer notes on your music',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'With Text, a note can have more than one line. Return starts a new line, and a long line goes on below by itself.',
+      'A blue bar beside the words holds their size and color while you type. Tap the check mark when you are done, or tap the page.',
+    ],
+  }] : []),
+  // Pens change where they stand; Duplicate; the shapes' own look (#reader-pen-copy, #reader-shape-look). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-pen-copy',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Pens: change one, or make a second like it',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap the pen in hand again and change its color, thickness or opacity: that same pen changes. It no longer makes another one.',
+      'Duplicate, in the same place, puts a second pen beside it. Plus adds a black pen at the end.',
+      'Shapes now keep their own color and size. Your pens stay as they are.',
+    ],
+  }] : []),
+  // The tool last in hand comes back with Mark (#reader-last-tool). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-last-tool',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Mark opens with the tool you used last',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap Done with the eraser, a stamp or Select in hand, then Mark again: the same tool is ready.',
+      'An Apple Pencil that touches the page before you tap Mark always writes, as before.',
     ],
   }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
@@ -651,14 +858,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
-    id: '2027-01-01-reader-youtube-size',
+    id: '2027-01-02-reader-youtube-size',
     personnel: true,
-    date: '2027-01-01',
+    date: '2027-01-02',
     title: 'Make the YouTube window any size',
     audience: 'both' as const,
     expires: '2027-01-31',
     bullets: [
       'Pinch with two fingers to make the video very small or large. Put the first finger on the dark strip above the video or on its gold edge.',
+      'The smallest is now smaller: the video and a thin strip, with no gold edge. Pinch on the strip, or tap the arrows, to make it larger again.',
       'You can also drag the gold edge with one finger, or tap the arrows for small, middle and large.',
       'It stays the size you leave it on this device.',
     ],
@@ -836,7 +1044,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-29',
     bullets: [
       'Everything for marking is now on one bar: the page arrows, your layer, Undo and Redo, your pens, the tools and Done. The bar at the top of the page is gone while you mark.',
-      'Tap a pen to write with it. Tap it again to change its color, size or opacity, then tap plus to keep the new one.',
+      'Tap a pen to write with it. Tap it again to change its color, size or opacity.',
       'Move the bar by the gray handle in its middle.',
     ],
   }] : []),
@@ -922,7 +1130,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'When the office posts an announcement, phones with alerts turned on get it right away. Tap the alert to read the post.',
       'A post can be for one or more sections, such as Violin I. Only those players get the alert, and everyone can still read it.',
-      'To turn alerts on, go to your own page in the Hub and find Alerts on this phone.',
+      'To turn alerts on, go to your own page in the Hub and find Alerts on this device.',
       'Edits to a post do not buzz anyone again.',
     ],
   }] : []),
@@ -1354,7 +1562,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part. While you write, the top line names the part.',
+      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part.',
       'A mark made in the book is on that part when you open it by itself, and the other way round.',
     ],
   }] : []),

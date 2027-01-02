@@ -257,9 +257,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const tick = (ids: string[], on: boolean) => setSelected(s => withTicks(s, ids, on));
   /** The ticked people, once each and A to Z, so the names a question gives can be checked. One deleted since is nobody. */
   const chosen = personnel.filter(p => selected.has(p.id)).sort((a, b) => byLastName(a.name, b.name));
-  /** The controls' buttons take the focus when what was pressed goes away. */
+  /** The controls' buttons take the focus when what was pressed goes away: View is the first, and More, or the one button that stands in its place, the last. */
   const tools = useRef<HTMLDivElement>(null);
-  const focusOn = (menu: 'View' | 'More') => tools.current?.querySelectorAll<HTMLElement>('[aria-haspopup="menu"]')[menu === 'View' ? 0 : 1]?.focus({ preventScroll: true });
+  const focusOn = (menu: 'View' | 'More') => [...(tools.current?.querySelectorAll<HTMLElement>('.dir-tool-btn') ?? [])].at(menu === 'View' ? 0 : -1)?.focus({ preventScroll: true });
   const showEveryone = () => { setView(SHOW_EVERYONE); setSearch(''); focusOn('View'); };
   const shutBox = () => { setBox(null); focusOn('More'); };
   /** Tick or untick one thing in a group of the View menu. */
@@ -432,7 +432,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     else if (takesPayment(c)) money.toPay += Math.max(0, total - paidCents(paymentsByContract[c.id] ?? []));
     else money.unsigned += total;
   }
-  const canInvite = pool.filter(p => invitable(contacts[p.id])).length;
+  const canInvite = pool.filter(p => has(p, 'notinvited') && invitable(contacts[p.id])).length;
   // Everyone here with an address waiting, whatever View has ticked. The notice goes only once all of them are what is shown.
   const waiting = (concert ? pool : personnel.filter(p => p.status !== 'Inactive')).filter(p => has(p, 'confirm'));
   const emailsToConfirm = waiting.length;
@@ -535,7 +535,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
               <MenuGroup title="Show only">
                 {showChoices(Boolean(concert), office).map(f => (
                   <MenuTick key={f.id} label={f.label} n={count(f.id)} on={view.show.includes(f.id)} onChange={() => setView(v => ({ ...v, show: flip(v.show, f.id) }))}
-                    small={f.id === 'notinvited' ? `${canInvite} of ${pool.length} have an email we can invite` : undefined} />
+                    small={f.id === 'notinvited' ? `${canInvite} with an email we can invite` : undefined} />
                 ))}
               </MenuGroup>
             )}
@@ -561,14 +561,19 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             )}
           </PersonnelMenu>
           {personnel.length > 0 && <button className="dir-tool-btn" data-opens="lists" onClick={() => setReportsOpen(true)}><Share size={17} /> Export</button>}
-          <PersonnelMenu icon={<Ellipsis size={17} />} label="More">
-            {edits && <MenuAction icon={<ClipboardList size={17} />} label="Take Roll" onPick={() => setAttendanceOpen(true)} />}
-            {edits && <MenuAction icon={<UserPlus size={17} />} label="Add a person" small="Conductor, staff, or a player with full details" onPick={() => setEditing('new')} />}
-            {edits && <MenuAction icon={<FileText size={17} />} label="Contract templates" onPick={() => setTemplatesOpen(true)} />}
-            {concert && office && <MenuAction icon={<Sheet size={17} />} label="Google Sheet" small={sheetWords(link)} onPick={() => setBox('sheet')} />}
-            {edits && <MenuAction icon={<Upload size={17} />} label="Import a spreadsheet" onPick={() => setImportOpen(true)} />}
-            <MenuAction icon={<CircleHelp size={17} />} label="What the words mean" onPick={() => setBox('words')} />
-          </PersonnelMenu>
+          {edits ? (
+            <PersonnelMenu icon={<Ellipsis size={17} />} label="More">
+              <MenuAction icon={<ClipboardList size={17} />} label="Take Roll" onPick={() => setAttendanceOpen(true)} />
+              <MenuAction icon={<UserPlus size={17} />} label="Add a person" small="Conductor, staff, or a player with full details" onPick={() => setEditing('new')} />
+              <MenuAction icon={<FileText size={17} />} label="Contract templates" onPick={() => setTemplatesOpen(true)} />
+              {concert && office && <MenuAction icon={<Sheet size={17} />} label="Google Sheet" small={sheetWords(link)} onPick={() => setBox('sheet')} />}
+              <MenuAction icon={<Upload size={17} />} label="Import a spreadsheet" onPick={() => setImportOpen(true)} />
+              <MenuAction icon={<CircleHelp size={17} />} label="What the words mean" onPick={() => setBox('words')} />
+            </PersonnelMenu>
+          ) : (
+            // For someone who only looks this is all More would hold, so it is the button itself.
+            <button className="dir-tool-btn" aria-expanded={box === 'words'} onClick={() => setBox(box ? null : 'words')}><CircleHelp size={17} /> What the words mean</button>
+          )}
         </div>
       </div>
 
@@ -759,6 +764,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           principalOf={concert ? (cdoc?.principals ?? []).filter(x => x.personnelId === open.id).map(x => x.section) : []}
           onPrincipal={(section, on) => { if (concert) void setPrincipal(concert.id, section, on ? open.id : null); }}
           extraSeats={concert ? doubles.filter(d => d.personnelId === open.id) : []}
+          movedSeats={led.doubles.filter(d => d.personnelId === open.id)}
           onAddSeat={section => addSeat(open.id, section)}
           onChangeSeat={changeSeat}
           onRemoveSeat={d => removeSeat(d, openCC)}
@@ -842,7 +848,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       )}
 
       {attendanceOpen && (
-        <ServiceAttendanceSheet personnel={personnel} contracts={contracts} ensembles={ensembles} initialEventId={initialEventId} onClose={() => setAttendanceOpen(false)} />
+        <ServiceAttendanceSheet personnel={personnel} contracts={contracts} ensembles={ensembles} rosterLoading={rosterRead.loading || contractsRead.loading} initialEventId={initialEventId} onClose={() => setAttendanceOpen(false)} />
       )}
       {importOpen && (
         <PersonnelImport ensembles={ensembles} concerts={concerts.filter(c => c.date >= todayStr())} existingNames={personnel.map(p => p.name)} held={personnel.map(p => ({ ...contacts[p.id], ...p }))} onClose={() => setImportOpen(false)} />
@@ -971,8 +977,9 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
               <label className="pm-tick"><input type="checkbox" className="tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={e => onTick([p.id], e.target.checked)} /></label>
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
                 {!arrangedRow && <span className="pm-seat">{p.seat ?? '–'}</span>}
-                <span className="pm-name">{how === 'first' ? who : lastFirst(p.name)}{p.where ? <small> · {p.where}</small> : null}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal && !p.where ? <small className="pm-principal"> · Principal</small> : null}
-                  {emailToConfirm(contacts[p.id]) ? <small className="pm-mail"> · email to confirm</small> : !usableEmail(contacts[p.id]?.email) ? <small className="pm-mail"> · no email</small> : null}</span>
+                {/* The space before each dot does not break: the dot stays with the word before it and never starts a line. */}
+                <span className="pm-name">{how === 'first' ? who : lastFirst(p.name)}{p.where ? <small>&nbsp;· {p.where}</small> : null}{p.status === 'SubList' ? <small>&nbsp;· sub</small> : null}{p.extraSeat ? <small>&nbsp;· doubling</small> : null}{concert && p.principal && !p.where ? <small className="pm-principal">&nbsp;· Principal</small> : null}
+                  {emailToConfirm(contacts[p.id]) ? <small className="pm-mail">&nbsp;· email to confirm</small> : !usableEmail(contacts[p.id]?.email) ? <small className="pm-mail">&nbsp;· no email</small> : null}</span>
                 {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's calls: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
               </button>
               {st && (

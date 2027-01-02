@@ -191,6 +191,19 @@ const loaded = new Set(fontImports.map(m => m[1]));
 const vite = read('../../vite.config.ts');
 assert.ok(vite.includes("...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.woff2'])"),
   'vite.config.ts must keep the preview fonts out of the precache, and precache them once the look is on for everyone');
+// A personnel build gives each latin-ext file the range fontsource's whole-weight file gives it (#hub-check): without one
+// every page fetched them all.
+{
+  const range = /const LATIN_EXT = '([^']+)';/.exec(vite)?.[1];
+  assert.ok(range && /enforce: 'pre',\s*transform: \(code, id\) => \(\/@fontsource\\\/\[\^\/\]\+\\\/latin-ext-\\d\+\\\.css\$\/\.test\(id\)/.test(vite) && vite.includes('[fontPreload(), fontRanges(), quietPages()]'),
+    'a personnel build must give the latin-ext fonts a unicode-range (fontRanges in vite.config.ts)');
+  for (const f of fontFiles) {
+    const m = /^(.*)\/latin-ext-(\d+)$/.exec(f.replace(/\.css$/, ''));
+    if (!m) continue;
+    const whole = readFileSync(new URL(`../../node_modules/@fontsource/${m[1]}/${m[2]}.css`, import.meta.url), 'utf8');
+    assert.equal(/-latin-ext-\d+-normal \*\/\s*@font-face \{[^}]*unicode-range: ([^;]+);/.exec(whole)?.[1], range, `${f}: LATIN_EXT in vite.config.ts is not the range fontsource gives this font`);
+  }
+}
 assert.ok(vite.includes("'assets/*-latin-ext-*.woff2',"), 'vite.config.ts must keep the latin-ext fonts out of the precache for every org');
 // `/director` (AISO's Home Screen address, and staff bookmarks at the school)
 // is a real page: the build copies index.html there, byte for byte, and keeps
@@ -473,11 +486,11 @@ let ambientLoops = 0;
     // sheet, and none for reduced motion. Only the reader (personnel orgs) loads it.
     const motion = strip(read('../director/member/readerMotion.css'));
     assert.deepEqual([...motion.matchAll(/(?<![\w-])((?:animation|transition)(?:-[a-z-]+)?)\s*:\s*([\w-]+)/g)].map(m => `${m[1]}: ${m[2]}`),
-      ['transition: transform', 'transition-timing-function: linear', 'transition: translate', 'transition: opacity', 'transition: scale', 'transition: grid-template-rows', 'transition: transform', 'transition: none', 'transition: none', 'transition: none', 'transition: opacity'], 'readerMotion.css: the throw is one transition of the transform, the bars one of their own place, a turn\'s number one of its opacity, a panel one of its scale, a menu\'s group one of its height, the pens making room one of the transform (#reader-pen-order), and nothing else moves');
+      ['transition: transform', 'transition-timing-function: linear', 'transition: translate', 'transition: opacity', 'transition: scale', 'transition-duration: 180ms', 'transition: grid-template-rows', 'transition: transform', 'transition: none', 'transition: none', 'transition: none', 'transition: opacity'], 'readerMotion.css: the throw is one transition of the transform, the bars one of their own place, a turn\'s number one of its opacity, a panel one of its scale (the marking tools\' a little faster going back, #reader-bar-points), a menu\'s group one of its height, the pens making room one of the transform (#reader-pen-order), and nothing else moves');
     // The bars slide over the page (#reader-bars-slide): a fifth of a second, away means display none, and not as the reader opens.
     assert.ok(motion.includes('transition: translate 200ms ease-out, opacity 200ms ease-out, display 200ms allow-discrete;') && /@starting-style \{\s*\.dir-part-reader\[data-bars="on"\] > /.test(motion) && !/@starting-style \{[^@]*data-bars="off"/.test(motion), 'readerMotion.css: the bars slide in 200 ms and only once they have been away');
     assert.ok(!/@keyframes|will-change|animation-timeline/.test(motion), 'readerMotion.css: transitions are all of it');
-    assert.match(motion, /@media \(prefers-reduced-motion: reduce\) \{ \[data-glide\], \.dir-part-reader\[data-bars\] > \* \{ transition: none; \} \.dir-part-reader :is\(\.dir-part-reader-sheet, \.dir-part-reader-tray, \.dir-part-reader-sub, \.dir-part-reader-changes\), \.dir-part-reader-changes-at::before \{ transition: none !important; \} \.dir-part-reader\[data-bars\] > \.dir-part-reader-flash \{ transition: opacity 0s 600ms; \} \}\s*$/, 'readerMotion.css: reduced motion has no travel, and that rule comes last');
+    assert.match(motion, /@media \(prefers-reduced-motion: reduce\) \{ \[data-glide\], \.dir-part-reader\[data-bars\] > \* \{ transition: none; \} \.dir-part-reader :is\(\.dir-part-reader-sheet, \.dir-part-reader-tray, \.dir-part-reader-sub, \.dir-part-reader-changes\), \.dir-part-reader-changes-at::before, \.dir-part-reader-kit::before \{ transition: none !important; \} \.dir-part-reader\[data-bars\] > \.dir-part-reader-flash \{ transition: opacity 0s 600ms; \} \}\s*$/, 'readerMotion.css: reduced motion has no travel, and that rule comes last');
     assert.match(read('../director/member/PartReader.tsx'), /import '\.\/readerMotion\.css';/, 'PartReader.tsx loads its own motion sheet');
     const slide = strip(read('../director/member/glide.ts'));
     assert.ok(/el\.setAttribute\('data-glide', ''\);\s*el\.style\.transform = '';/.test(slide) && !/^\s*import /m.test(slide) && !/setTimeout|requestAnimationFrame/.test(slide), 'glide.ts: turns that transition on, with no clock of its own and no imports');
@@ -530,7 +543,7 @@ let ambientLoops = 0;
   // INSIDE A SCREEN (director, 2026-11-11: "Yes, melt those too"). Drawers
   // melt by themselves, found by watching the page, and never during a page
   // change; menus and search are how you reach a page, so they are not on it.
-  const overlay = mover.match(/const OVERLAY = '([^']+)'/)?.[1] ?? '';
+  const overlay = mover.match(/const OVERLAY = [^;]+;/)?.[0] ?? '';
   assert.ok(overlay.includes('.dir-drawer-overlay') && !/menu|search/.test(overlay),
     `${MOVER}: OVERLAY must name the drawers and no menu or search (${overlay})`);
   assert.match(mover, /on \?\?= !S\.phase && dissolveOn\(\)/, `${MOVER}: a drawer melts only through the gate, and not during a page change`);
@@ -1085,8 +1098,9 @@ let glassRules = 0;
   };
   const header = { dir: zOf('dir-header'), pub: zOf('pub-header') };
   assert.deepEqual(header, { dir: [100], pub: [50] }, 'the headers\' z-index moved; re-check every overlay against it');
-  const overlays = read('./hub2Dissolve.ts').match(/const OVERLAY = '([^']+)'/)![1].split(',').map(s => s.trim().replace(/^\./, ''));
-  assert.ok(overlays.length >= 7, 'hub2Dissolve.ts: OVERLAY list not found');
+  // The list and, in the same statement, what a personnel build adds to it.
+  const overlays = [...read('./hub2Dissolve.ts').match(/const OVERLAY = [^;]+;/)![0].matchAll(/\.((?:dir|pub)-[a-z-]+)/g)].map(m => m[1]);
+  assert.ok(overlays.length >= 9, 'hub2Dissolve.ts: OVERLAY list not found');
   for (const cls of overlays) {
     const zs = zOf(cls);
     const side = cls.startsWith('pub-') ? 'pub' : 'dir';

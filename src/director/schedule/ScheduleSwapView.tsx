@@ -25,6 +25,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import { backToHead } from '../quiet/backToHead';
 import { DirBack, DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import { Fold } from '../quiet/Fold';
+import { plainError } from '../../shared/plainError';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra has no Move a Student screen for this one to hand off to,
@@ -372,7 +373,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
       setPlanAction(null);
       setPick(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the change — try again.');
+      setError(plainError(e, 'Could not save the change. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -400,7 +401,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
       setPick(null);
       setConfirmSwap(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the swap — try again.');
+      setError(plainError(e, 'Could not save the swap. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -443,7 +444,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
       setPick(null);
       setConfirmCombine(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not combine the blocks — try again.');
+      setError(plainError(e, 'Could not combine the blocks. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -462,7 +463,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
         return ids.length > 0 ? { ...p, ids } : null;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not revert — try again.');
+      setError(plainError(err, 'Could not revert. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -975,7 +976,7 @@ function CancelSheet({ event, name, onApply, onClose }: {
       }
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
       setBusy(false);
     }
   }
@@ -1473,7 +1474,7 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
       await onApply(data, notify ? notifyTitle : undefined);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
       setBusy(false);
     }
   }

@@ -5,6 +5,8 @@ import { KINDS, sentence, type HistoryBy, type HistoryKind } from '../../shared/
 import { useCurrentDirector } from '../currentDirector';
 import { hasDirectorRole, useDirectors } from '../hooks/useDirectors';
 import { usePersonnel } from '../hooks/usePersonnel';
+import { Fold } from '../quiet/Fold';
+import { formatDate } from '../utils';
 import { HistoryList } from './HistoryList';
 import { useHistory } from './useHistory';
 
@@ -13,6 +15,7 @@ export default function HistoryView() {
   return hasDirectorRole(useCurrentDirector(), 'owner') ? <Everything /> : <p className="dir-page-body">Only the Hub's owner can see this.</p>;
 }
 
+const DAY = { month: 'short', day: 'numeric', year: 'numeric' } as const;
 const OTHERS: [HistoryBy, string][] = [['hub', 'The Hub, by itself'], ['sheet', 'The Google Sheet'], ['cleanup', 'The after-concert cleanup'], ['unknown', 'No name came with it']];
 
 function Everything() {
@@ -38,10 +41,17 @@ function Everything() {
     .sort((a, b) => a[1].localeCompare(b[1])), [known, directors]);
   const players = useMemo(() => [...personnel].sort((a, b) => byLastName(a.name, b.name)), [personnel]);
   const filtered = !!(who || player || kind || from || to || only);
+  // The fold's closed line: what is chosen inside it.
+  const said = [
+    OTHERS.find(([k]) => k === by)?.[1] ?? (who ? displayName(people.find(([email]) => email === who)?.[1] ?? who) : 'Anybody'),
+    player ? displayName(players.find(p => p.id === player)?.name ?? 'one player') : 'any player',
+    kind === 'all' ? 'every change and every screen opened' : kind ? KINDS[kind as HistoryKind] : 'every change',
+    from && `from ${formatDate(from, DAY)}`, to && `to ${formatDate(to, DAY)}`,
+  ].filter(Boolean).join(', ');
 
   return (
     <div className="dir-tab-page"><div className="dir-page-body hist">
-      <div className="hist-filters">
+      <Fold title="Filter" says={said}><div className="hist-filters">
         <label><span>Who did it</span><Pick value={who} onChange={e => setWho(e.target.value)}>
           <option value="">Anybody</option>
           {people.map(([email, name]) => <option key={email} value={email}>{displayName(name)}</option>)}
@@ -58,7 +68,7 @@ function Everything() {
         </Pick></label>
         <label><span>From</span><input type="date" className="dir-input" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label>
         <label><span>To</span><input type="date" className="dir-input" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label>
-      </div>
+      </div></Fold>
       {only && <p className="hist-note">Only the record in “{only.words}”.</p>}
       {filtered && <button type="button" className="dir-tool-btn" onClick={() => { setWho(''); setPlayer(''); setKind(''); setFrom(''); setTo(''); setOnly(null); }}>Show everything again</button>}
       {state === 'error' ? <p className="hist-note" role="alert">The history did not load. Check your connection and open this screen again.</p>

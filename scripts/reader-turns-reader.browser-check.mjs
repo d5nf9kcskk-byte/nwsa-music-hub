@@ -225,9 +225,10 @@ async function glides(w, h) {
   // Zoomed and moved to the right, the mark is at the left of what is in sight.
   await g.ev(`${AREA}.scrollTop = 0`); const c = await g.ev(`(() => { const r = ${AREA}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.5]; })()`); for (let i = 0; i < 2; i++) { await g.touch('touchStart', [c]); await g.touch('touchEnd', []); await sleep(60); } await sleep(900);
   await g.ev(`${AREA}.scrollLeft = 200`); await sleep(200); await press('PageDown'); await sleep(700); now = await at(); check(now.mark && now.mark[0] > -2 && now.mark[0] < now.mark[1] / 2, `${name}: zoomed, the mark is in sight (${now.mark})`); await g.shot('zoomed-mark'); await g.done();
-  // A pedal that ends marking by finger lands where it lands without.
-  const lands = async mark => { g = await open(w, h); if (h >= 450) await wide(); if (mark) { await g.go('Mark'); await sleep(700); } const before = await at(); await press('PageDown'); await sleep(900); const t = await at(); await g.done(); return [t.top, before.top]; };
-  const [plain] = await lands(false), [after, from] = await lands(true); check(Math.abs(after - plain) <= 3, `${name}: a pedal that ends marking lands where it does without (${after} from ${from}, ${plain} without)`);
+  // While marking, a pedal goes on by what the tools leave in sight: nothing is passed over unread.
+  const KIT = `document.querySelector('.dir-part-reader-tools')?.getBoundingClientRect()`;
+  g = await open(w, h); if (h >= 450) await wide(); await g.go('Mark'); await sleep(700); const from = (await at()).top, seen = await g.ev(`${KIT}.top - document.querySelector('.dir-part-reader-room').getBoundingClientRect().top`); await press('PageDown'); await sleep(900); const by = (await at()).top - from;
+  check(await g.ev(`!!${KIT}`) && by <= seen && by > seen / 2, `${name}: a pedal while marking goes on by less than the tools leave in sight (${by} of ${Math.round(seen)})`); await g.done();
 }
 
 async function tall(w, h) {

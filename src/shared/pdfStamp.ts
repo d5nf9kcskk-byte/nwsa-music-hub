@@ -59,6 +59,33 @@ export function fitTextSize(text: string, size: number, maxWidth: number | undef
   return Math.max(MIN_FIT_SIZE, Math.floor((size * maxWidth / w) * 4) / 4);
 }
 
+/** `text` as it prints in its blank: shrunk to fit, and when MIN_FIT_SIZE is
+ *  still too wide (a child's medical note in a two-inch blank ran off the
+ *  paper), on two lines. The LAST line sits on the blank and the first goes
+ *  above it, where the district's form has white space. LINE_GAP stays under
+ *  pdfFieldRead's LINE_SLACK, so both lines read back as one answer. */
+export const LINE_GAP = 1.05;
+export function fitText(text: string, size: number, maxWidth: number | undefined, widthAt: (t: string, s: number) => number): { size: number; lines: string[] } {
+  let fit = fitTextSize(text, size, maxWidth, widthAt);
+  if (!maxWidth || widthAt(text, fit) <= maxWidth) return { size: fit, lines: [text] };
+  for (; ; fit -= 0.25) {
+    const lines = [''];
+    for (const word of text.match(/\S+\s*/g) ?? []) {
+      if (lines.at(-1) && widthAt((lines.at(-1) + word).trimEnd(), fit) > maxWidth) lines.push('');
+      // A word wider than the whole blank turns inside itself.
+      for (const ch of word) {
+        if (ch !== ' ' && widthAt(lines.at(-1) + ch, fit) > maxWidth) lines.push('');
+        lines[lines.length - 1] += ch;
+      }
+    }
+    if (lines.length <= 2 || fit <= 2) return { size: fit, lines: lines.map(l => l.trim()) };
+  }
+}
+
+/** How wide a text mark may run: its blank, or for words the family typed on
+ *  the page themselves, up to the edge of the paper. */
+export const markWidth = (m: TextMark, pageWidth: number) => m.maxWidth ?? Math.max(20, pageWidth - m.x - 12);
+
 /** A text box is LINE_HEIGHT × size tall, and its baseline sits BASELINE ×
  *  size under the box's top edge — what Helvetica/Arial does in a CSS line box
  *  that tall (half-leading 0.04 + ascent 0.905). PdfSigner's input uses the
@@ -109,20 +136,20 @@ export async function stampPdf(original: ArrayBuffer | Uint8Array, marks: PdfMar
   for (const m of marks) {
     const page = pages[m.page];
     if (!page) continue;
-    const { height } = page.getSize();
+    const { width, height } = page.getSize();
     if (m.kind === 'text') {
       const text = drawableText(m.text, font).trim();
       if (!text) continue;
-      const size = fitTextSize(text, m.size, m.maxWidth, (t, s) => font.widthOfTextAtSize(t, s));
-      page.drawText(text, {
+      const { size, lines } = fitText(text, m.size, markWidth(m, width), (t, s) => font.widthOfTextAtSize(t, s));
+      lines.forEach((line, i) => page.drawText(line, {
         x: m.x,
         // Same BASELINE as the requested size: a shrunk answer still sits on
         // the line rather than floating up toward the label above.
-        y: height - m.y - m.size * BASELINE,
+        y: height - m.y - m.size * BASELINE + (lines.length - 1 - i) * size * LINE_GAP,
         size,
         font,
         color: rgb(0.05, 0.05, 0.25),
-      });
+      }));
     } else {
       const img = await pdf.embedPng(pngBytes(m.png));
       page.drawImage(img, { x: m.x, y: height - m.y - m.h, width: m.w, height: m.h });

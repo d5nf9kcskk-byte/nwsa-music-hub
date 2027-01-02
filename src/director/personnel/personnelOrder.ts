@@ -1,6 +1,6 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
-import { MEMBER_CONTRACT_STATUSES } from '../../shared/memberView.ts';
-import type { CalendarEvent, Contract, Personnel, ServiceAttendanceStatus } from '../types.ts';
+import { MEMBER_CONTRACT_STATUSES, withConcertChairs, withPrincipals } from '../../shared/memberView.ts';
+import type { CalendarEvent, ConcertPersonnel, Contract, Personnel, ServiceAttendanceStatus } from '../types.ts';
 
 /** True when a section just repeats the instrument ("Flute" / "Flute"), so a
  *  person's line names it once. */
@@ -94,6 +94,19 @@ export function nextConcert<E extends Service & Partial<Pick<CalendarEvent, 'sta
   return events
     .filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && e.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
+}
+
+/**
+ * The players as one call seats them: the concert's own chairs and principals (#concert-chair, #section-principal), and
+ * at a rehearsal those of the next concert its orchestra plays. The roll and Who's Out said each one's usual chair.
+ */
+export function seatedAt<P extends { id: string; section?: string; seat?: number }>(
+  people: P[], call: Service | undefined, concerts: readonly Service[], docs: readonly ConcertPersonnel[],
+): P[] {
+  const concert = !call || call.type === 'Concert' ? call
+    : nextConcert(concerts.filter(c => c.ensembleIds?.some(id => call.ensembleIds?.includes(id))), call.date);
+  const doc = docs.find(d => d.id === concert?.id);
+  return doc ? withPrincipals(withConcertChairs(people, doc.chairs), doc.doubles ?? [], doc.principals).people : people;
 }
 
 /**

@@ -7,7 +7,7 @@ import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES
 import { READER_FILE_BYTES } from '../../shared/readerLimits';
 import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
-import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './markings';
+import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './partPages';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { audioPath, type Recording } from '../../shared/libraryAudio';
 import { watchRecordings } from './audioStore';
@@ -378,7 +378,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
               ))}
             </div>
           </div>
-          <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.{layerFor ? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, then choose “Everyone with this part” at the top. It is a draft until you send it.' : ''}</p>
+          <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.{layerFor ? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, tap the layer’s name on the marking bar, then choose the Orchestra or Section layer. It is a draft until you send it.' : ''}</p>
           {shelf.length > 0 && shelved.length === 0 && ready.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
           {(az ? shelfGroups(shelved, NO_PROGRAMS) : shelfGroups(shelved, programs)).map(g => (
             <div key={g.program?.id ?? ''}>
@@ -523,6 +523,9 @@ async function staffFetch(part: HubPart): Promise<Uint8Array> {
   return new Uint8Array(await (await getBlob(storageRef(storage, part.path))).arrayBuffer());
 }
 
+/** On the sheet's two parts and not on the sheet: the copy that melts in (hub2Dissolve.ts) loses the sheet's own inline style. */
+const SHEET_SIZES = { '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties;
+
 /**
  * The office's own library, over the Admin Panel (LibraryButton). Theirs
  * under their own account (`staff:<uid>`), as their marks are. A full-screen
@@ -530,7 +533,7 @@ async function staffFetch(part: HubPart): Promise<Uint8Array> {
  * theme; the player sizes the library's words use are set here.
  */
 export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void }) {
-  const ref = useModalA11y<HTMLDivElement>(onExit);
+  const ref = useModalA11y<HTMLDivElement>(onExit, true, { closeOnBack: true });
   // Every part the Hub hands out may go in the office's setlists: these levels may read them all (storage rules).
   const { pieces } = useRepertoire();
   // The same parts by piece for the shelf: the score, then the parts in score order (as in Newzik).
@@ -559,13 +562,12 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
     return (path: string) => by.get(path);
   }, [pieces]);
   return (
-    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
-      style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
-      <div className="dir-library-sheet-bar">
+    <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined} style={{ outline: 'none' }}>
+      <div className="dir-library-sheet-bar" style={SHEET_SIZES}>
         <h2 id="lib-sheet-title"><LibraryIcon size={18} aria-hidden /> Music Library</h2>
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
-      <div className="dir-library-sheet-body">
+      <div className="dir-library-sheet-body" style={SHEET_SIZES}>
         <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} assign={assign} shelf={shelf} programs={programs} layerFor={layerFor} scoreFor={scoreFor} />
       </div>
     </div>

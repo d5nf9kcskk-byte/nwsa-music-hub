@@ -57,6 +57,7 @@ import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { useCheckinSettings } from '../../public/hooks/useCheckinSettings';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { plainError } from '../../shared/plainError';
 
 const ASSIGNMENT_TYPES: AssignmentType[] = ['Playing Exam', 'Written Test', 'Performance', 'Other'];
 
@@ -204,7 +205,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
       onClose();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 
@@ -404,7 +405,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
                 await saveMyExamRubric(me.email, normalizeRubric(criteria));
                 setSavedDefault(true);
               } catch (err) {
-                setSaveError(err instanceof Error ? err.message : 'Could not save your default rubric.');
+                setSaveError(plainError(err, 'Could not save your default rubric. Try again.'));
               } finally {
                 setSavingDefault(false);
               }
@@ -513,7 +514,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
   async function toggleClosed() {
     setClosing(true); setCloseError('');
     try { await setAssignmentClosed(assignment, !assignment.closed); }
-    catch (e) { setCloseError(e instanceof Error ? e.message : 'Could not change that.'); }
+    catch (e) { setCloseError(plainError(e, 'Could not change that. Try again.')); }
     finally { setClosing(false); }
   }
   const { pieces } = useRepertoire();
@@ -728,7 +729,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
       if (clearing) await clearResult(studentId);
       else await saveResult(studentId, status);
     } catch (e) {
-      setGradeError(e instanceof Error ? e.message : 'Could not save grade — try again.');
+      setGradeError(plainError(e, 'Could not save grade. Try again.'));
     } finally {
       setSavingId(null);
     }
@@ -752,7 +753,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
       const status = existing?.status && existing.status !== 'Pending' ? existing.status : 'Pass';
       await saveResult(studentId, status, { score: raw });
     } catch (e) {
-      setGradeError(e instanceof Error ? e.message : 'Could not save score — try again.');
+      setGradeError(plainError(e, 'Could not save score. Try again.'));
     } finally {
       setSavingId(null);
     }
@@ -784,7 +785,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
       }
       if (args.rubric.length) setOpenId(nextToGrade(student.id));
     } catch (e) {
-      setGradeError(e instanceof Error ? e.message : 'Could not save grade — try again.');
+      setGradeError(plainError(e, 'Could not save grade. Try again.'));
     } finally {
       setSavingId(null);
     }

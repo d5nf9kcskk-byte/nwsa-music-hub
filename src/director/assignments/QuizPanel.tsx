@@ -6,11 +6,12 @@ import { downloadCsv } from '../attendance/attendanceCsv';
 import { todayStr } from '../utils';
 import { ORG } from '../../org';
 import {
-  QuizFileError, allQuestions, latestPerStudent, parseAnswers, quizCsvFilename, quizResultsToCsv,
+  allQuestions, latestPerStudent, parseAnswers, quizCsvFilename, quizResultsToCsv,
   quizTotalPoints, scoreQuiz, selectedQuiz, unkeyedQuestions, type QuizKey,
 } from '../../shared/quiz';
 import type { Assignment } from '../types';
 import './quizPanel.css';
+import { plainError } from '../../shared/plainError';
 
 /**
  * The director's side of an online test (#online-test), on the grade sheet.
@@ -54,7 +55,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
       const { questions } = await saveQuizFile(assignment.id, await file.text());
       setMsg(`Loaded ${questions} questions. The answer key is stored privately.`);
     } catch (e) {
-      setErr(e instanceof QuizFileError || e instanceof Error ? e.message : 'Could not load that file.');
+      setErr(plainError(e, 'Could not load that file. Try again.'));
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -66,7 +67,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
     try {
       await setQuizOpen(assignment.id, !open);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not change that.');
+      setErr(plainError(e, 'Could not change that. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -136,7 +137,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
     try {
       await setQuizSelection(assignment.id, bank.map(q => q.id).filter(qid => next.has(qid)));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not save that.');
+      setErr(plainError(e, 'Could not save that. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -147,7 +148,7 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
     try {
       await setQuizAnswer(assignment.id, id, answer);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not save that answer.');
+      setErr(plainError(e, 'Could not save that answer. Try again.'));
     } finally {
       setBusy(false);
     }

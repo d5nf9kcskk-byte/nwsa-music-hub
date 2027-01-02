@@ -88,7 +88,7 @@ export function MessagesView() {
           {filter === 'archived'
             ? 'Nothing archived yet.'
             : __ORG_PERSONNEL__
-              ? 'No messages yet. Members reach this inbox from the public site’s Contact Us page.'
+              ? 'No messages yet. People write here from the public site’s Contact Us page.'
               : 'No messages yet. Families reach this inbox from the public site’s Contact Us page.'}
         </div>
       )}

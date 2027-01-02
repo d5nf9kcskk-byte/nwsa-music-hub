@@ -48,6 +48,11 @@ What changes a pitch (`assets/SignalsmithStretch-*`) is precached: never put it 
 - **A YouTube row keeps the video's id and the person's own name for it, which may be empty.**
   Never store a title, a picture or anything else YouTube gives: the list shows YouTube's title from
   `videoTitles.ts` (`called()` in `soundRows.ts`), and Rename never stores that title as a name.
+- **No browser pop-up box** (#reader-no-popups): Rename and Delete ask in the row itself. Delete's keys start on
+  Cancel (`data-keys`, which the card's `calm` leaves alone), so Escape shuts the question and not the part.
+  The real Delete comes up under the finger, so a press within half a second is ignored. A name typed and left
+  by Done, Close or another row is kept (`RenameRow`); Cancel and Escape drop it. An answer that arrives late
+  shuts its own row only. A box to type in keeps the keys after a press, textareas too.
 - **Landing order** for any change here: merge, deploy the AISO functions,
   let the rules deploy, and only then a site that can upload.
 - The privacy page must say what is kept before players get a screen that

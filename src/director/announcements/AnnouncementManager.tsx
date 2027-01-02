@@ -24,7 +24,7 @@ import { shouldProposeWrites } from '../hooks/usePendingActions';
 import { useCurrentDirector } from '../currentDirector';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 import { backdropClose } from '../../shared/backdropClose';
-import { askToClose } from '../../shared/overlayBack';
+import { askToClose, registerOverlayClose } from '../../shared/overlayBack';
 import { ShareButton } from '../../shared/ShareButton';
 import { PostMark, PostText } from '../../shared/PostText';
 import { publicLink } from '../shareLink';
@@ -38,6 +38,7 @@ import { forSections, postSections } from '../../shared/postAudience';
 import {
   deviceElsewhere, endOfNextDay, fmtWhen, momentOf, tomorrowMorning, wallClock,
 } from '../../shared/whenPick';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -119,15 +120,22 @@ interface Props {
   initialId?: string;
   /** Preselect ensemble filter (from ensemble/class hub). */
   initialEnsembleId?: string;
+  /** Open the new announcement form at once, one time (personnel builds only: Today's "Post announcement"). */
+  create?: boolean;
 }
 
 export function AnnouncementManager({ onClose, asTab, initialId, initialEnsembleId }: Props) {
-  const { announcements, addAnnouncement, updateAnnouncement, deleteAnnouncement, archiveAnnouncement, restoreAnnouncement } = useAnnouncements();
+  // Kept whole: AISO reads `loading` from it, and one more name in the braces would change the school's build.
+  const store = useAnnouncements();
+  const { announcements, addAnnouncement, updateAnnouncement, deleteAnnouncement, archiveAnnouncement, restoreAnnouncement } = store;
   const me = useCurrentDirector();
   const isOwner = me?.role === 'owner';
   const { ensembles } = useEnsembles();
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
-  const [editing, setEditing] = useState<Announcement | 'new' | null>(null);
+  // `create` is only where the screen starts, as startNew() would leave it, so closing the form never opens it again.
+  // With a draft waiting it starts on the list, where the draft is: a blank form hid it.
+  // eslint-disable-next-line prefer-rest-params -- not in the braces above: an unused name there would stay in the school's bundle
+  const [editing, setEditing] = useState<Announcement | 'new' | null>(__ORG_PERSONNEL__ && (arguments[0] as Props).create && !listDrafts('announcement', me?.email).length ? 'new' : null);
   // The draft the open form carries on from, if any (#drafts).
   const [draft, setDraft] = useState<Draft<AnnDraft> | null>(null);
   const [, setDraftsRead] = useState(0); // re-read the Drafts list after a delete
@@ -299,7 +307,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
               onDelete={id => { dropDraft('announcement', owner, id); setDraftsRead(n => n + 1); }}
             />
           )}
-          {announcements.length === 0 ? (
+          {__ORG_PERSONNEL__ && store.loading ? <p className="dir-loading" role="status">Loading…</p> : announcements.length === 0 ? (
             <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'No announcements yet. Post one to show it to players.' : 'No announcements yet. Post one to show it on the public site.'}</div>
           ) : shown.length === 0 ? (
             <div className="dir-empty-inline">
@@ -313,23 +321,23 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                 <span className="dir-ens-swatch" style={{ background: a.ensembleId ? ensembleColor(ensembles.find(e => e.id === a.ensembleId)) : '#64748b' }} />
                 <div className="dir-ens-info">
                   <div className="dir-ens-name">
-                    {a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}
-                    {a.title} <PostMark priority={a.priority} />
+                    {__ORG_PERSONNEL__ ? null : a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}
+                    {__ORG_PERSONNEL__ ? <button type="button" className="dir-open-title">{a.pinned && <Pin size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}{a.title}</button> : a.title} <PostMark priority={a.priority} />
                   </div>
                   <div className="dir-ens-sub">
                     {a.publishAt && a.publishAt > now && (
                       <span className="dir-ann-scheduled">
                         <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled · posts {fmtWhen(a.publishAt, TZ)}
-                        {' · '}
+                        {__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}
                       </span>
                     )}
                     {isOwner && a.createdBy && (
-                      <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{' · '}</span>
+                      <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}</span>
                     )}
-                    {__ORG_PERSONNEL__ ? [forSections(a), (a.ensembleId || !forSections(a)) && ensembleName(a.ensembleId)].filter(Boolean).join(' · ') : ensembleName(a.ensembleId)}
-                    {a.expiresAt ? ` · ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
-                      : a.expiresOn ? ` · through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
-                    {isArchived(a) && a.archivedAt ? ` · archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
+                    {__ORG_PERSONNEL__ ? [forSections(a), (a.ensembleId || !forSections(a)) && ensembleName(a.ensembleId)].filter(Boolean).join('\u00a0· ') : ensembleName(a.ensembleId)}
+                    {a.expiresAt ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
+                      : a.expiresOn ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
+                    {isArchived(a) && a.archivedAt ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                   </div>
                   <PostText text={a.body} className="dir-announce-body" />
                   {/* The list is where a director checks their own post. A
@@ -344,7 +352,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                   )}
                   {announcementDownloads(a).length > 0 && (
                     <div className="dir-ens-sub">
-                      {announcementDownloads(a).map(f => f.name).join(' · ')}
+                      {announcementDownloads(a).map(f => f.name).join(__ORG_PERSONNEL__ ? '\u00a0· ' : ' · ')}
                     </div>
                   )}
                 </div>
@@ -537,6 +545,14 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const [opened] = useState(fields);
   const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));
   const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true });
+  if (__ORG_PERSONNEL__) {
+    /* eslint-disable react-hooks/rules-of-hooks -- a build-time constant: the same branch every render */
+    // As a page it has no dialog hook, so Back left the whole screen. It goes back to the list, as its own Back does.
+    const way = useRef(() => {});
+    useEffect(() => { way.current = () => leave(onBack); });
+    useEffect(() => (asTab ? registerOverlayClose(() => way.current()) : undefined), [asTab]);
+    /* eslint-enable react-hooks/rules-of-hooks */
+  }
 
   async function handleSave() {
     if (!title.trim()) return;
@@ -598,13 +614,13 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       const checked = !!announcement && !shouldProposeWrites()
         && checksWithServer(announcement.updatedAt ?? null, deviceOnline());
       if (await whenQueued(save, checked ? CHECK_MS + 2500 : undefined) === 'queued') {
-        void save.catch(e => reportWriteError(e instanceof Error ? e.message : 'An announcement did not save.'));
+        void save.catch(e => reportWriteError(plainError(e, 'An announcement did not save.')));
       }
       dropDraft('announcement', owner, draftId);
       onBack();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not post — try again.');
+      setSaveError(plainError(e, 'Could not post. Try again.'));
     }
   }
 
@@ -620,7 +636,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not delete — try again.');
+      setSaveError(plainError(e, 'Could not delete. Try again.'));
     }
   }
 
@@ -634,7 +650,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       onBack();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not archive — try again.');
+      setSaveError(plainError(e, 'Could not archive. Try again.'));
     }
   }
 
@@ -647,7 +663,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       onBack();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not restore — try again.');
+      setSaveError(plainError(e, 'Could not restore. Try again.'));
     }
   }
 
@@ -704,7 +720,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             )}
             <button
               type="button"
-              className="dir-btn dir-btn-ghost"
+              className={__ORG_PERSONNEL__ ? 'dir-tool-btn' : 'dir-btn dir-btn-ghost'}
               style={{ marginTop: links.length ? 8 : 0 }}
               disabled={links.length >= MAX_ANNOUNCEMENT_LINKS}
               onClick={() => setPickingLink(true)}
@@ -769,16 +785,25 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Urgent shows as a red banner on every page players open. Important gets a gold edge.' : 'Urgent shows as a red banner on every public page. Important gets a gold edge.'}</div>
           </div>
 
-          <div className="dir-field">
-            <label className="dir-label">Pinned</label>
-            <button
-              type="button"
-              className={`dir-toggle ${pinned ? 'on' : ''}`}
-              onClick={() => setPinned(p => !p)}
-            >
-              <Pin size={14} /> {pinned ? 'Pinned' : 'Pin to top'}
-            </button>
-          </div>
+          {/* On AISO a tick like every other yes or no here, in the When box's own look. */}
+          {__ORG_PERSONNEL__ ? (
+            <div className="dir-field dir-schedule dir-when">
+              <label className="tick-row">
+                <input type="checkbox" className="tick" checked={pinned} onChange={e => setPinned(e.target.checked)} /> Pin to top
+              </label>
+            </div>
+          ) : (
+            <div className="dir-field">
+              <label className="dir-label">Pinned</label>
+              <button
+                type="button"
+                className={`dir-toggle ${pinned ? 'on' : ''}`}
+                onClick={() => setPinned(p => !p)}
+              >
+                <Pin size={14} /> {pinned ? 'Pinned' : 'Pin to top'}
+              </button>
+            </div>
+          )}
 
           <WhenCard summary={`${upWords} ${downWords}${relayWords}`}>
             <SendWhen

@@ -743,13 +743,15 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'su.refFile':          { en: 'Reference file', es: 'Archivo de referencia' },
   'su.signedForm':       { en: 'Signed form', es: 'Formulario firmado' },
   'su.why.grade':        { en: 'Pick the grade you’re in to continue.', es: 'Elige el grado en que estás para continuar.' },
-  'su.why.question':     { en: 'A question above still needs an answer.', es: 'Todavía falta contestar una pregunta de arriba.' },
+  'su.why.email':        { en: 'That email doesn’t look right. Please check it.', es: 'Ese correo no parece correcto. Revísalo.' },
   'su.why.sign':         { en: 'Type your full name to sign.', es: 'Escribe tu nombre completo para firmar.' },
   'su.why.guardian':     { en: 'A parent or guardian still needs to add their name and sign.', es: 'Falta que un padre, una madre o un tutor ponga su nombre y firme.' },
-  'su.why.gEmail':       { en: 'That parent/guardian email doesn’t look right — fix it or clear it.', es: 'Ese correo del padre, la madre o el tutor no parece correcto. Corrígelo o bórralo.' },
-  'su.why.pdfQuestions': { en: 'Answer the required questions above the form — the parent’s name, at least one phone number, and a backup contact.', es: 'Contesta las preguntas obligatorias arriba del formulario: el nombre del padre o la madre, al menos un teléfono y un contacto de respaldo.' },
-  'su.why.pdfId':        { en: 'Add the student’s name and ID number above the form.', es: 'Agrega el nombre y el número de ID del estudiante arriba del formulario.' },
-  'su.why.pdfSign':      { en: 'The form still needs a signature — tap Signature, then tap the signature line.', es: 'Al formulario le falta una firma. Toca Firma y después toca la línea de la firma.' },
+  'su.why.gEmail':       { en: 'That parent/guardian email doesn’t look right. Fix it or clear it.', es: 'Ese correo del padre, la madre o el tutor no parece correcto. Corrígelo o bórralo.' },
+  'su.pdfFull':          { en: 'This box is full. If the end is missing, say it in fewer words.', es: 'Este espacio está lleno. Si falta el final, dilo con menos palabras.' },
+  'su.why.pdfField':     { en: 'Still needed: {label}', es: 'Falta: {label}' },
+  'su.why.pdfOnePhone':  { en: 'Still needed: at least one parent or guardian phone number.', es: 'Falta: al menos un teléfono del padre, la madre o el tutor.' },
+  'su.why.pdfPhone':     { en: 'Check this number, it looks too short: {label}.', es: 'Revisa este número, parece muy corto: {label}.' },
+  'su.why.pdfSign':      { en: 'The form still needs a signature. Tap Signature, then tap the signature line.', es: 'Al formulario le falta una firma. Toca Firma y después toca la línea de la firma.' },
   'su.err.tooLong':      { en: 'Your answers are longer than this form can send — please shorten them a little.', es: 'Tus respuestas son más largas de lo que este formulario puede enviar. Acórtalas un poco, por favor.' },
   'su.err.slotTaken':    { en: 'That time ({slot}) was just taken — pick another slot.', es: 'Alguien acaba de tomar ese horario ({slot}). Elige otro.' },
   'su.err.slotGrade':    { en: 'That time ({slot}) isn’t available for your grade — {reason}.', es: 'Ese horario ({slot}) no está disponible para tu grado: {reason}.' },
@@ -960,9 +962,8 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   // school's bundle stays byte-identical; `typeof` because self-checks load
   // this table outside Vite, where the define does not exist.
   ...(typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ ? {
-    'nav.staffLogin':           { en: 'Staff sign-in',      es: 'Acceso para el personal' },
-    // A player's own page (/director). The public pages are members-only, so
-    // whoever reads this row is already signed in.
+    // A player's own page, or the office (/director). The public pages are
+    // members-only, so whoever reads this row is already signed in.
     'nav.musicianLogin':        { en: 'My page',            es: 'Mi página' },
     'nav.signOut':              { en: 'Sign out',           es: 'Cerrar sesión' },
     'nav.contact':              { en: 'Message the office', es: 'Escribe a la oficina' },
@@ -973,12 +974,26 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
     // A personnel org is not a school: posts for no one group are for everyone.
     'search.schoolWide':        { en: 'For everyone', es: 'Para todos' },
     'alert.school':             { en: 'Everyone', es: 'Todos' },
+    'announce.all':             { en: 'Everyone', es: 'Todos' },
+    'alert.allClear':           { en: 'No cancellations today', es: 'Hoy no hay cancelaciones' },
+    'search.placeholder':       { en: 'Search the Hub', es: 'Buscar en el Hub' },
+    'nav.searchPlaceholder':    { en: 'Search the Hub', es: 'Buscar en el Hub' },
+    'event.todaySuffix':        { en: '(today)', es: '(hoy)' },
+    'event.detailsComing':      { en: 'Details coming. Check back soon.', es: 'Pronto habrá más detalles. Vuelve a revisar.' },
+    'season.noUpcoming':        { en: 'No upcoming concerts. The rest of the season is below.', es: 'No hay conciertos próximos. El resto de la temporada está abajo.' },
+    'sa.closesToday':           { en: ', closes today', es: ', cierra hoy' },
+    'sa.by':                    { en: ', by {date}', es: ', hasta el {date}' },
+    'home.comingUpRehearsals':  { en: 'Upcoming rehearsals', es: 'Próximos ensayos' },
+    'home.comingUpConcerts':    { en: 'Upcoming concerts', es: 'Próximos conciertos' },
+    'su.noTimes':               { en: 'No times listed yet. Check back soon.', es: 'Todavía no hay horarios. Vuelve a revisar pronto.' },
+    'su.err.tooLong':           { en: 'Your answers are longer than this form can send. Please shorten them a little.', es: 'Tus respuestas son más largas de lo que este formulario puede enviar. Acórtalas un poco, por favor.' },
+    'su.err.slotTaken':         { en: 'That time ({slot}) was just taken. Pick another one.', es: 'Alguien acaba de tomar ese horario ({slot}). Elige otro.' },
+    'su.err.invite':            { en: 'This form is by invitation. If your name is not on the list, email {email}.', es: 'Este formulario es solo por invitación. Si tu nombre no está en la lista, escribe a {email}.' },
     // Sign-up forms and Home, in an adult orchestra's words (#adult-cleanup).
     'su.tapInvite':             { en: 'Tap your name. Only invited players can submit. If you are not on the list, email the office.', es: 'Toca tu nombre. Solo los músicos invitados pueden enviarlo. Si no estás en la lista, escribe a la oficina.' },
     'su.tapName':               { en: 'Tap your name. Only the players this form is for are listed.', es: 'Toca tu nombre. Solo aparecen los músicos a quienes va dirigido este formulario.' },
     'su.pdfIdPh':               { en: 'Your ID number', es: 'Tu número de ID' },
-    'su.why.pdfQuestions':      { en: 'Answer the required questions above the form: your name, at least one phone number, and a backup contact.', es: 'Contesta las preguntas obligatorias arriba del formulario: tu nombre, al menos un teléfono y un contacto de respaldo.' },
-    'su.why.pdfId':             { en: 'Add your name and ID number above the form.', es: 'Agrega tu nombre y tu número de ID arriba del formulario.' },
+    'su.why.pdfOnePhone':       { en: 'Still needed: at least one phone number.', es: 'Falta: al menos un teléfono.' },
     'home.comingUpEvents':      { en: 'Coming up',                   es: 'Próximos eventos' },
     'home.findSomeoneElse':     { en: 'Find a different player',     es: 'Buscar a otro músico' },
     // Documents and forms come from the office, to adults: no director, no
@@ -986,7 +1001,10 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
     'docs.intro':               { en: 'Handbooks, forms and other papers from the office.', es: 'Manuales, formularios y otros documentos de la oficina.' },
     'forms.intro':              { en: 'Forms the office needs from you. Tap one, fill it in, and send.', es: 'Formularios que la oficina necesita de ti. Toca uno, llénalo y envíalo.' },
     'forms.empty':              { en: 'No forms right now. New forms appear here and on Home.', es: 'No hay formularios por ahora. Los nuevos aparecen aquí y en Inicio.' },
-    'su.openNote':              { en: 'This form is how the office gets your details, so you do not need to be on a list first.', es: 'Con este formulario la oficina recibe tus datos, así que no necesitas estar en ninguna lista antes.' },
+    // Everyone here is signed in, so "open to anyone" said nothing true.
+    'forms.anyone':             { en: 'For every player', es: 'Para todos los músicos' },
+    'su.kind.open':             { en: 'Form', es: 'Formulario' },
+    'su.openNote':              { en: 'Type your name as the office knows it.', es: 'Escribe tu nombre como lo conoce la oficina.' },
     'su.emailNote':             { en: 'So the office can send you what comes next.', es: 'Para que la oficina te pueda mandar lo que sigue.' },
     'su.closed.byDirector':     { en: 'The office has closed this form.', es: 'La oficina cerró este formulario.' },
     'su.done.sentTo':           { en: 'sent to the office.', es: 'enviado a la oficina.' },

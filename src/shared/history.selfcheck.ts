@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { Firestore } from 'firebase-admin/firestore';
 import { stampWrites } from '../../functions/src/history.ts';
-import { DID_KIND, IGNORED, KEEP_DAYS, RECORDED, SCHOOL, eventLabel, isRecorded, keyOf, rowOf, sentence, tag, tagsOf, whoWords, type HistoryRow } from './history.ts';
+import { DID_KIND, IGNORED, KEEP_DAYS, RECORDED, SCHOOL, eventLabel, folded, isRecorded, keyOf, partsSaid, rowOf, sentence, tag, tagsOf, whoWords, withoutRenewals, worthALine, type HistoryRow } from './history.ts';
 
 const root = new URL('../../', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root), 'utf8');
@@ -81,6 +81,19 @@ assert.deepEqual([...slugs].filter(s => did(s).startsWith('did something')), [],
 
 // recordActivity drops '<screen>.view' there, since ScreenOpened says it: nothing else may end so.
 assert.deepEqual([...slugs].filter(s => s.endsWith('.view') && !['schedule.view', 'roster.view'].includes(s)), [], 'an action ending in .view is never recorded on a personnel build');
+// On a player's own page the name is not kept, and the sentence still says what was done.
+const out = read('src/director/historyOut.ts'), note = /'(\(a player[^']*)'/.exec(out)![1].replace('\\u2019', '\u2019');
+assert.equal(did('share', note), 'saved or sent something from their own page (what it was is not kept)');
+assert.deepEqual([...bare(out).matchAll(/\bsay\('([a-z.-]+)'/g)].map(m => m[1]).filter(s => !/from their own page/.test(did(s, note)) || did(s, note).startsWith('did something')), [], 'a player\'s act with no words of its own (DID_OWN)');
+
+/* ── What the list leaves out, and what it says once ── */
+const alerts = (act: 'create' | 'delete', at: number, email = 'a@example.org') => ({ col: 'pushSubscriptions', act, at, email });
+assert.deepEqual(withoutRenewals([alerts('create', 10_400), { ...alerts('delete', 10_200), col: 'events' }, alerts('delete', 10_000)]).map(r => r.col), ['events'], 'alerts a device renewed by itself are not shown');
+assert.equal(withoutRenewals([alerts('create', 90_000), alerts('delete', 10_000)]).length, 2, 'off, and on again later, is a person');
+assert.equal(withoutRenewals([alerts('delete', 10_400), alerts('create', 10_000)]).length, 2, 'so is on, then off');
+assert.equal(withoutRenewals([alerts('create', 10_400, 'b@example.org'), alerts('delete', 10_000)]).length, 2, 'and two people are two');
+const sent = (at: number, name = 'Sam'): HistoryRow & { at: number } => ({ by: 'person', name, act: 'did', kind: 'out', col: 'activityLog', doc: `activityLog/${at}`, did: 'share', detail: note, at });
+assert.deepEqual(folded([sent(5), sent(4), sent(3, 'Ana'), sent(2), sent(1)]).map(r => [r.name, r.since, r.at, r.times]), [['Sam', 4, 5, 2], ['Ana', undefined, 3, undefined], ['Sam', 1, 2, 2]], 'the same thing over and over is one line');
 
 /* ── What a row keeps, and what it never does ── */
 const zone = 'America/New_York';
@@ -89,8 +102,8 @@ const row = (path: string, before?: object, after?: object) => rowOf(path, befor
 const text = (r: HistoryRow | null) => JSON.stringify(r);
 const mark = { personnelId: 'p', eventId: 'e', status: 'Excused', updatedBy: 'Office' };
 const made = row('serviceAttendance/e__p', undefined, mark)!, cleared = row('serviceAttendance/e__p', mark)!;
-assert.equal(sentence(made), 'marked Example, Sam Excused, Rehearsal, Sat, Jan 2, 2027, 7:00 PM');
-assert.equal(sentence(cleared), 'cleared Example, Sam\'s Excused mark, Rehearsal, Sat, Jan 2, 2027, 7:00 PM');
+assert.equal(sentence(made), 'marked Sam Example Excused, Rehearsal, Sat, Jan 2, 2027, 7:00 PM');
+assert.equal(sentence(cleared), 'cleared Sam Example\'s Excused mark, Rehearsal, Sat, Jan 2, 2027, 7:00 PM');
 assert.deepEqual(cleared.changes?.find(c => c.f === 'status'), { f: 'status', was: 'Excused', now: '' });
 for (const t of [tag.player('p'), tag.kind('roll'), tag.doc('events/e'), tag.done]) assert.ok(tagsOf({ ...cleared, by: 'person' }).includes(t), `a roll mark is found by ${t}`);
 const paid = row('payments/x', undefined, { personnelId: 'p', contractId: 'c', amountCents: 123456 })!;
@@ -106,6 +119,16 @@ secret(row('sectionLinks/l', undefined, { section: 'Flute', url: 'https://chat.e
 secret(row('documents/d', undefined, { title: 'D', url: 'https://x.example/f?alt=media&token=opensesame' }), 'opensesame');
 assert.equal(text(row('somethingNew/x', undefined, { a: 'value' }))?.includes('value'), false, 'a collection nobody decided about keeps no values');
 assert.equal(row('events/e', { title: 'A', equipment: { tally: 1 } }, { title: 'A', equipment: { tally: 2 } }), null, 'the Hub\'s own counters are not history');
+// What is drawn under the sentence: no field the reader has no use for, and a posted part by its name.
+const drawn = (r: HistoryRow | null) => worthALine(r!).map(c => c.f);
+assert.deepEqual(drawn(row('threads/p/messages/m', undefined, { from: 'office', text: 'x', at: 1, byName: 'Sam' })), [], 'a new message is said by its sentence');
+assert.deepEqual(drawn(row('pushSubscriptions/s', undefined, { personnelId: 'p', lang: 'en', scope: '/' })), ['personnelId'], 'and so is a new device');
+assert.deepEqual(drawn(row('personnelContacts/p', { address: '1 Elm' }, { address: '2 Oak' })), ['address'], 'a private field that changed is still named');
+assert.equal(row('memberMailQueue/q', { audience: 'all' }, { audience: 'all', processedAt: 1, expireAt: 2 }), null, 'the Hub\'s own stamps on a message are not history');
+const posted = { label: 'Flute 1 (bowed)', role: 'part', path: 'a/b.pdf', sha256: 'x', changedAt: Date.parse('2026-12-30T15:00:00Z'), rights: { c: 'owned', holder: 'A Library, Inc.' } };
+assert.equal(row('repertoire/r', { title: 'T', memberParts: [] }, { title: 'T', memberParts: [posted, { label: 'Score', role: 'score', path: 'a/s.pdf' }] })!.changes![0].now, 'Flute 1 (bowed) (Dec 30, 2026, 10:00 AM), Score');
+assert.equal(partsSaid('changed at Dec 30, 2026, 10:00 AM; label Flute 1 (bowed); rights c owned; holder A Library, Inc.; role part, label Score; role score, changed at Dec 30, 2026, 10:00 AM; label Oboe 2; rights c ow (and 1,204 more letters, not kept here)'),
+  'Flute 1 (bowed) (Dec 30, 2026, 10:00 AM), Score, Oboe 2 (Dec 30, 2026, 10:00 AM) (and 1,204 more letters, not kept here)', 'and so is one on an older row');
 assert.ok(isRecorded('contracts/c') && !isRecorded('markings/p/parts/x/pages/1') && !isRecorded('history/h'));
 assert.ok(row('repertoire/x', undefined, { title: 'x'.repeat(5000), ...Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`f${i}`, 'y'])) })!.more! > 0, 'one row stays small');
 assert.deepEqual((['person', 'hub', 'sheet', 'cleanup', 'unknown'] as const).map(by => whoWords({ by, name: 'Sam' })), ['Sam', 'The Hub, by itself', 'The Google Sheet', 'The after-concert cleanup', 'No name came with this']);

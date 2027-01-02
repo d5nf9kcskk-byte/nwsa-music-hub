@@ -3,6 +3,8 @@ import { t, useLang } from '../../shared/i18n';
 import { usePastDimming } from './usePastDimming';
 import './nowLine.css';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * Where the NowLine belongs in a chronologically-sorted list: the index of the
  * first item that starts after now (items.length if everything today already
@@ -27,7 +29,7 @@ export function NowLine() {
   return (
     <div className="pub-nowline" role="separator" aria-label={`${t('now.label')}, ${label}`}>
       <span className="pub-nowline-dot" aria-hidden="true" />
-      <span className="pub-nowline-label">{t('now.label')} — {label}</span>
+      <span className="pub-nowline-label">{t('now.label')}{__ORG_PERSONNEL__ ? ' ' : ' — '}{label}</span>
       <span className="pub-nowline-rule" aria-hidden="true" />
     </div>
   );

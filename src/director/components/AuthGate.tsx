@@ -837,7 +837,7 @@ export function AuthGate({ children }: Props) {
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
         <h1>Check your email and tap the link</h1>
         <p className="dir-auth-copy">
-          If <strong>{typedEmail.trim()}</strong> is on the staff list, a link is
+          If <strong><EmailText>{typedEmail.trim()}</EmailText></strong> is on the staff list, a link is
           on its way. Tap it and choose your password. It works once, for one
           hour. If you do not see it, look in junk.
         </p>

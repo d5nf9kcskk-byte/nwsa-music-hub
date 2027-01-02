@@ -15,7 +15,7 @@ import { onMicTaken } from './recorder';
 import { PALM_MS } from './markings';
 import { NO_VIEW, soundsNow } from './takePlayer';
 import { AGREED, agreed, noteTitles } from './videoTitles';
-import { CORNERS, CORNER_WORDS, LEAST, MIDDLE, PAST, SMALL, STRIP, UNDER, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, wideOf, widest, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
+import { CORNERS, CORNER_WORDS, LEAST, MIDDLE, PAST, SMALL, STRIP, UNDER, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, stripOf, wideOf, widest, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
 import './readerYouTube.css';
 
 /**
@@ -331,7 +331,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const unhand = (el: HTMLElement) => {
     edge.current = pinch.current = null;
     el.removeAttribute('data-moving'); el.removeAttribute('data-pinch');
-    for (const p of ['left', 'top', '--tube-wide', '--tube-high', '--tube-tall']) el.style.removeProperty(p);
+    for (const p of ['left', 'top', '--tube-wide', '--tube-high', '--tube-strip', '--tube-tall']) el.style.removeProperty(p);
   };
   const shut = (byHand: boolean) => {
     me.pause();
@@ -435,7 +435,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     // Turned while the bars are away: they are measured as they will be when they are back, at once and unseen.
     const turned = out && room.page !== page;
     if (turned) { for (const b of bars) if (b) b.style.transition = 'none'; delete reader.dataset.bars; }
-    const head = own('dir-part-reader-head'), where = own('dir-part-reader-where'), kit = own('dir-part-reader-kit'), piano = own('dir-reader-piano');
+    const head = own('dir-part-reader-head'), kit = own('dir-part-reader-kit'), piano = own('dir-reader-piano');
     const under = (e: HTMLElement | null) => (e?.offsetHeight ? e.offsetTop + e.offsetHeight : 0);
     const all = reader.getBoundingClientRect();
     const seenAt = (e: Element): Box => { const r = e.getBoundingClientRect(); return { x: r.x - all.x, y: r.y - all.y, w: r.width, h: r.height }; };
@@ -455,7 +455,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     // The tuner and the metronome float over the strip. Where there is height for it without covering the page's arrow, they stay in reach.
     const pills = own('dir-part-reader-float[data-at="bottom"]');
     if (page >= TALL && pills?.childElementCount && pills.offsetParent) feet.push(pills.offsetTop - PILLS);
-    let top = Math.max(under(head), under(where)), foot = Math.min(page, ...feet);
+    let top = under(head), foot = Math.min(page, ...feet);
     // Notes over the page, their Got it with them. A line that goes by itself (`-hint`) moves nothing.
     let notes = [...reader.querySelectorAll<HTMLElement>(':scope > :is(.dir-part-reader-tip, .dir-part-reader-note), :scope > .dir-part-reader-over > .dir-part-reader-note')].reduce((y, n) => (n.offsetHeight ? Math.max(y, placed(n).y + n.offsetHeight) : y), 0);
     // Bars that hide leave it where it is: it hops for nobody, and a page under a large one stays put (#reader-still).
@@ -474,15 +474,16 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       else tools = Math.max(tools, r.y + r.h);
     }
     if (turned) { reader.dataset.bars = 'off'; void reader.offsetHeight; for (const b of bars) if (b) b.style.transition = ''; }
-    const side = head ?? where, left = side?.clientLeft ?? 0, right = side ? side.offsetWidth - side.clientWidth - left : 0;
+    // The camera's side of a phone held sideways (#reader-notch), from the reader itself: marking, there is no bar to ask.
+    const look = getComputedStyle(reader), left = parseFloat(look.getPropertyValue('--rd-l')) || 0, right = parseFloat(look.getPropertyValue('--rd-r')) || 0;
     const cropping = !!own('crop-mode');
     const most = mostWide(wide - 24 - left - right, page, start), want = heldTo(size, most);
     // Above the video: the strip, what went wrong, and a line at the top and the foot. What went wrong takes more lines in a narrower
     // window, so it is measured at the width that is asked about: at today's, a width could fit until it was drawn, without end.
     const trouble = el.querySelector<HTMLElement>('.dir-reader-tube-wrong'), more = (w: number) => {
-      if (!trouble?.offsetHeight) return STRIP + 2;
+      if (!trouble?.offsetHeight) return stripOf(w) + 2;
       trouble.style.cssText = `width: ${w - 2}px; transition: none`; // with less motion asked for, a width too takes a moment to be true
-      const h = STRIP + 2 + trouble.offsetHeight;
+      const h = stripOf(w) + 2 + trouble.offsetHeight;
       trouble.style.cssText = '';
       return h;
     };
@@ -519,7 +520,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const known = new WeakSet<Element>();
     const size = new ResizeObserver(() => layNow.current());
     const watch = () => {
-      for (const el of [reader, box.current, ...reader.querySelectorAll(':scope > :is(.dir-part-reader-head, .dir-part-reader-where, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip, .dir-part-reader-note), .dir-part-reader-changes-at > *, .dir-reader-piano-card')]) if (el && !known.has(el)) { known.add(el); size.observe(el); }
+      for (const el of [reader, box.current, ...reader.querySelectorAll(':scope > :is(.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-tip, .dir-part-reader-note), .dir-part-reader-changes-at > *, .dir-reader-piano-card')]) if (el && !known.has(el)) { known.add(el); size.observe(el); }
     };
     const soon = () => { due ||= requestAnimationFrame(() => { due = 0; watch(); layNow.current(); }); };
     // What opens, goes, or is dragged: the piano and the marking tools move by their style alone.
@@ -628,7 +629,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
 
   // ── Sized (#reader-tube-size) ──
   /** Drawn this wide while a hand is on it. */
-  const draw = (el: HTMLElement, wide: number) => { el.style.setProperty('--tube-wide', `${wide}px`); el.style.setProperty('--tube-high', `${highOf(wide)}px`); };
+  const draw = (el: HTMLElement, wide: number) => { el.style.setProperty('--tube-wide', `${wide}px`); el.style.setProperty('--tube-high', `${highOf(wide)}px`); el.style.setProperty('--tube-strip', `${stripOf(wide)}px`); };
   /** Asked for larger while a menu holds it small, it is never left smaller than it was asked to be before. */
   const asks = (wide: number) => { const now = heldTo(wide, room.most); return wide >= room.wide ? Math.max(now, size) : now; };
   /** And the large one's height, from how tall it was as they began. Asked for no other than it was, what was kept stays, never set too. */
@@ -684,7 +685,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     stopGlide(el);
     el.style.transform = '';
     const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, video = frame.current!.offsetHeight;
-    pinch.current = { ids, gap: apart(p, q), fx: (mx - r.left) / r.width, fy: (my - r.top) / r.height, wide: large ? wideOf(video) : r.width, big: large, more: STRIP + 2 + el.querySelector<HTMLElement>('.dir-reader-tube-wrong')!.offsetHeight, by: 1, sized: false };
+    pinch.current = { ids, gap: apart(p, q), fx: (mx - r.left) / r.width, fy: (my - r.top) / r.height, wide: large ? wideOf(video) : r.width, big: large, more: 2 + el.querySelector<HTMLElement>('.dir-reader-tube-wrong')!.offsetHeight, by: 1, sized: false };
     pinchDraw(); // at once: a slide was caught, or a drag had moved it
   };
   const pinchDraw = () => {
@@ -700,7 +701,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       el.style.setProperty('--tube-tall', `${Math.max(SHORTEST, began + keepTall(tall * d.by) - top)}px`);
       return;
     }
-    const wide = heldTo(d.wide * d.by, room.most), high = d.more + highOf(wide);
+    const wide = heldTo(d.wide * d.by, room.most), high = d.more + stripOf(wide) + highOf(wide);
     draw(el, wide);
     el.setAttribute('data-pinch', '');
     el.style.left = `${Math.max(0, Math.min(mx - page.left - d.fx * wide, page.width - wide))}px`;
@@ -827,7 +828,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       onClickCapture={e => { if (e.detail && (e.timeStamp - pinched.current < 400 || writes({ pointerType: tapped.current, timeStamp: e.timeStamp }))) { e.stopPropagation(); e.preventDefault(); } tapped.current = ''; }}
       onClick={e => { if (sheet && e.target === e.currentTarget) shutSheet(); }}
       // Keys pressed in a sheet are the sheet's: the reader under it turns pages on arrows, and shuts its own cards on Escape.
-      onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px` } as React.CSSProperties}>
+      onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px`, '--tube-strip': `${stripOf(room.wide)}px` } as React.CSSProperties}>
       {framed && (
         <div className="dir-reader-tube-box" ref={box} role="group" aria-label="YouTube video" data-at={at} data-away={away || undefined} data-big={large || undefined} data-out={out || undefined}
           inert={out || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget && !held.current) stopGlide(e.currentTarget); }}>

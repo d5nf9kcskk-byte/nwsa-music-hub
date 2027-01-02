@@ -191,14 +191,14 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
-          <span className="dir-drawer-title">{ensemble ? 'Edit Group' : 'New Group'}</span>
+          <span className="dir-drawer-title">{__ORG_PERSONNEL__ ? (ensemble ? 'Edit Ensemble' : 'New Ensemble') : ensemble ? 'Edit Group' : 'New Group'}</span>
           {ensemble && <ShareButton className="dir-link-btn" url={publicLink(`/ensemble/${ensemble.id}`)} title={ensemble.name} />}
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field">
             <label className="dir-label">Name *</label>
-            <LineBox className="dir-input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jazz Ensemble" />
+            <LineBox className="dir-input" value={name} onChange={e => setName(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'e.g. Chamber Orchestra' : 'e.g. Jazz Ensemble'} />
           </div>
 
           {/* Personnel builds list performing groups only: a class or college
@@ -286,7 +286,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
 
           <div className="dir-field">
             <label className="dir-label">Default Location</label>
-            <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Band Room" />
+            <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'e.g. Rehearsal hall' : 'e.g. Band Room'} />
           </div>
 
           <div className="dir-field-row">
@@ -440,7 +440,7 @@ function GenerateRehearsalsForm({ ensemble, onGenerate, onBack, onClose }: {
 
           <div className="dir-field">
             <label className="dir-label">Location</label>
-            <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Band Room" />
+            <LineBox className="dir-input" value={location} onChange={e => setLocation(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'e.g. Rehearsal hall' : 'e.g. Band Room'} />
           </div>
 
           {preview.length > 0 && (

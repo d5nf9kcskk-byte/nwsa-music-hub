@@ -18,6 +18,8 @@ import { resolveRoster } from '../rosterResolver';
 import { isSharedBlock, sharedBlockLabel } from '../../shared/sharedBlock';
 import { todayStr, parseDate, formatTimeRange, ensembleColor, addDays, assignmentEmoji, rollTarget, CONCERT_COLOR, ASSIGN_COLOR } from '../utils';
 import { eventIcon } from '../groupIcon';
+import { EventTypeIcon } from '../schedule/EventTypeIcon';
+import { noteAfterWord, noteAlone } from '../../shared/changeNoteEs';
 import type { Announcement, CalendarEvent, Ensemble } from '../types';
 import type { DirNavigate } from '../types-nav';
 import { Linkify } from '../components/Linkify';
@@ -41,21 +43,29 @@ declare const __ORG_PERSONNEL__: boolean;
 const TodayWaiting = __ORG_PERSONNEL__ ? lazy(() => import('./TodayWaiting')) : null;
 
 const ENS_PREF_KEY = 'dir.today.ensemble';
+/** AISO's stand-in for a list it does not have. One array, so nothing below is worked out again. */
+const NO_ROWS: never[] = [];
 
 /** Director landing page: same shape as the public home, plus editing jumps.
  *  `requestCount` is the nav badge's number (#requests), handed down so the
  *  two can never disagree; on a phone the badge is behind the ☰. */
 export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNavigate; requestCount?: number }) {
   const { ensembles } = useEnsembles();
-  const { events } = useEvents();
-  const { students } = useStudents();
+  // Kept whole: AISO reads `loading` from it, and one more name in the braces would change the school's build.
+  const calendar = useEvents();
+  const { events } = calendar;
+  // No screen of AISO's writes the five NO_ROWS lists, so it opens no live query for them. The condition is a build-time
+  // literal: the hook order is fixed for any one build, and a school build folds it away.
+  /* eslint-disable react-hooks/rules-of-hooks */
+  const { students } = __ORG_PERSONNEL__ ? { students: NO_ROWS } : useStudents();
   const { pieces } = useRepertoire();
-  const { overrides } = useRosterOverrides();
+  const { overrides } = __ORG_PERSONNEL__ ? { overrides: NO_ROWS } : useRosterOverrides();
   const { announcements } = useAnnouncements();
-  const { notices, dismissNotice } = useStaffNotices();
+  const { notices, dismissNotice } = __ORG_PERSONNEL__ ? { notices: NO_ROWS, dismissNotice: () => {} } : useStaffNotices();
   const now = useMinuteTick(); // scheduled posts appear the minute they go live
-  const { assignments } = useAssignments();
-  const { records: allAttendance } = useAllAttendance();
+  const { assignments } = __ORG_PERSONNEL__ ? { assignments: NO_ROWS } : useAssignments();
+  const { records: allAttendance } = __ORG_PERSONNEL__ ? { records: NO_ROWS } : useAllAttendance();
+  /* eslint-enable react-hooks/rules-of-hooks */
   const [showChecklist, setShowChecklist] = useState(false);
   const [showQrKit, setShowQrKit] = useState(false);
   const [previewingAnn, setPreviewingAnn] = useState<Announcement | null>(null);
@@ -168,7 +178,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
       <span className="dir-up-dot" style={{ background: e.type === 'Concert' ? CONCERT_COLOR : ensembleColor(ensembleMap[e.ensembleIds[0]]) }} />
       <span className="dir-up-label">
         {eventLabel(e)}
-        {e.startTime ? <span className="dir-up-time">{formatTimeRange(e.startTime, e.endTime)}</span> : null}
+        {e.startTime ? <span className="dir-up-time">{formatTimeRange(e.startTime, e.endTime)}</span> : __ORG_PERSONNEL__ && (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="dir-up-time">Time TBA</span> : null}
       </span>
       <ChevronRight size={15} className="dir-up-chev" />
     </button>
@@ -289,9 +299,9 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
             sectionClassName="dir-alert-group"
             moreClassName="dir-alert-group-more"
             renderItem={e => (
-              <button key={e.id} className="dir-today-alert" onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}>
+              <button key={e.id} className={__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'} onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}>
                 ⚠ {e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: {eventLabel(e)}
-                {e.changeNote ? ` — ${e.changeNote}` : ''}
+                {__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : e.changeNote ? ` — ${e.changeNote}` : ''}
               </button>
             )}
           />
@@ -299,7 +309,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
 
         {/* Today's rehearsals */}
         <div className="dir-section-head"><span>Today's schedule</span></div>
-        {todays.length === 0 ? (
+        {__ORG_PERSONNEL__ && calendar.loading ? <p className="dir-loading" role="status">Loading…</p> : todays.length === 0 ? (
           <div className="dir-empty-inline">
             Nothing scheduled today{ensembleId ? ' for this ensemble' : ''}.
             <button className="dir-btn dir-btn-ghost dir-sc-small" style={{ marginLeft: 8 }} onClick={() => onNavigate('schedule', { date: today })}>
@@ -355,8 +365,8 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
 
         {/* Quick actions */}
         <div className="dir-today-quick">
-          <button className="dir-quick-btn" onClick={() => onNavigate('schedule', { date: today })}><CalendarPlus size={18} /> New event</button>
-          <button className="dir-quick-btn" onClick={() => onNavigate('announcements')}><Megaphone size={18} /> Post announcement</button>
+          <button className="dir-quick-btn" onClick={() => onNavigate('schedule', __ORG_PERSONNEL__ ? { date: today, create: true } : { date: today })}><CalendarPlus size={18} /> New event</button>
+          <button className="dir-quick-btn" onClick={__ORG_PERSONNEL__ ? () => onNavigate('announcements', { create: true }) : () => onNavigate('announcements')}><Megaphone size={18} /> Post announcement</button>
           {!__ORG_PERSONNEL__ && <button className="dir-quick-btn" onClick={() => onNavigate('scheduleSwap', { date: today })}><Clock size={18} /> Change today’s schedule</button>}
           {/* #close-a-day: Change a Day asks which school is closed, takes the
               high school's private lessons with it, and Back to normal undoes
@@ -369,10 +379,10 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
         </div>
 
         {/* Coming up */}
-        {upRehearsals.length > 0 && (<><div className="dir-section-head"><span>Coming up — rehearsals</span></div>{upRehearsals.map(upRow)}</>)}
-        {upClasses.length > 0 && (<><div className="dir-section-head"><span>Coming up — classes</span></div>{upClasses.map(upRow)}</>)}
-        {upConcerts.length > 0 && (<><div className="dir-section-head"><span>Coming up — concerts</span></div>{upConcerts.map(upRow)}</>)}
-        {upEvents.length > 0 && (<><div className="dir-section-head"><span>Coming up — events</span></div>{upEvents.map(upRow)}</>)}
+        {upRehearsals.length > 0 && (<><div className="dir-section-head"><span>{__ORG_PERSONNEL__ ? 'Coming up: rehearsals' : 'Coming up — rehearsals'}</span></div>{upRehearsals.map(upRow)}</>)}
+        {upClasses.length > 0 && (<><div className="dir-section-head"><span>{__ORG_PERSONNEL__ ? 'Coming up: classes' : 'Coming up — classes'}</span></div>{upClasses.map(upRow)}</>)}
+        {upConcerts.length > 0 && (<><div className="dir-section-head"><span>{__ORG_PERSONNEL__ ? 'Coming up: concerts' : 'Coming up — concerts'}</span></div>{upConcerts.map(upRow)}</>)}
+        {upEvents.length > 0 && (<><div className="dir-section-head"><span>{__ORG_PERSONNEL__ ? 'Coming up: events' : 'Coming up — events'}</span></div>{upEvents.map(upRow)}</>)}
         {!__ORG_PERSONNEL__ && upAssignments.length > 0 && (
           <>
             <div className="dir-section-head"><span>Coming up — assignments</span><button className="dir-link-btn" onClick={() => onNavigate('assignments')}>Manage</button></div>
@@ -387,8 +397,8 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
           </>
         )}
 
-        {/* Ensembles grid */}
-        {orderedEns.length > 0 && (
+        {/* Ensembles grid. AISO draws it from the second ensemble on, as the chips on the cards. */}
+        {orderedEns.length > (__ORG_PERSONNEL__ ? 1 : 0) && (
           <>
             <div className="dir-section-head"><span>Ensembles</span></div>
             <div className="dir-ens-grid">
@@ -457,19 +467,19 @@ function TodayCard({
             still do their own jobs. */}
         <button type="button" className="dir-today-open" onClick={openEvent}>
           <span className="dir-today-name">
-            <span className="dir-today-icon">{eventIcon(event.type, event.ensembleIds.map(id => ensembleMap[id]))}</span> {name}
+            <span className="dir-today-icon">{__ORG_PERSONNEL__ ? <EventTypeIcon type={event.type} size={16} /> : eventIcon(event.type, event.ensembleIds.map(id => ensembleMap[id]))}</span> {name}
             {cancelled && <span className="dir-today-tag cancelled">Cancelled</span>}
             {!cancelled && event.changeNote && <span className="dir-today-tag changed">Changed</span>}
             <ChevronRight size={15} className="dir-today-open-chev" />
           </span>
         </button>
         <div className="dir-today-meta">
-          {event.startTime && <span className="dir-today-time"><Clock size={13} /> {formatTimeRange(event.startTime, event.endTime)}</span>}
+          {(__ORG_PERSONNEL__ ? event.startTime || event.type === 'Concert' || event.type === 'Rehearsal' : event.startTime) && <span className="dir-today-time"><Clock size={13} /> {__ORG_PERSONNEL__ ? formatTimeRange(event.startTime, event.endTime) || 'Time TBA' : formatTimeRange(event.startTime, event.endTime)}</span>}
           {event.location && <span><MapPin size={13} /> {event.location}</span>}
           {!__ORG_PERSONNEL__ && expected != null && <span><Users size={13} /> {expected} expected</span>}
         </div>
         {/* Each ensemble on this event opens its own hub. */}
-        {event.ensembleIds.length > 0 && (
+        {event.ensembleIds.length > 0 && (!__ORG_PERSONNEL__ || Object.keys(ensembleMap).length > 1) && (
           <div className="dir-today-ens-row">
             {event.ensembleIds.map(id => ensembleMap[id]).filter(e => !!e).map(e => (
               <button
@@ -484,11 +494,11 @@ function TodayCard({
             ))}
           </div>
         )}
-        {event.changeNote && <div className="dir-today-change">⚠ {event.changeNote}</div>}
+        {(__ORG_PERSONNEL__ ? noteAlone(event.changeNote) : event.changeNote) && <div className="dir-today-change">⚠ {__ORG_PERSONNEL__ ? noteAlone(event.changeNote) : event.changeNote}</div>}
         <div className="dir-today-rep">
           <Music size={13} />
           {linkedPieces.length > 0
-            ? linkedPieces.join(' · ')
+            ? linkedPieces.join(__ORG_PERSONNEL__ ? '\u00a0· ' : ' · ')
             : event.repertoire
               ? <Linkify text={event.repertoire} />
               : <em>No repertoire chosen yet</em>}
@@ -512,9 +522,8 @@ function TodayCard({
         )}
         <div className="dir-today-actions">
           {rolls && !cancelled && (__ORG_PERSONNEL__ ? (
-            // Adult roll is per service, on the paid roster: this opens
-            // Personnel → Attendance already on this service.
-            <button className="dir-btn dir-btn-primary dir-today-action" onClick={() => onNavigate('personnel', { eventId: event.id })}>
+            // Adult roll is per call, on the paid roster: Take Roll opens on this call.
+            <button className="dir-btn dir-btn-primary dir-today-action" onClick={() => onNavigate('roll', { eventId: event.id, date: event.date })}>
               <ClipboardList size={15} /> Take Roll
             </button>
           ) : (

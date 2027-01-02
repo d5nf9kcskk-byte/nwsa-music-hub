@@ -189,8 +189,23 @@ assert(!eligibleForSignupPicker(sym('College Junior'), { ensembleIds: ['symphony
   'a personnel build starts every new form as anyone-with-the-link');
   assert(view.includes('{__ORG_PERSONNEL__ ? null : <div className="dir-checkbox-group" style={{ marginBottom: 10 }}>'),
     'a personnel build offers no pick-your-name audience');
-  assert((view.match(/\(__ORG_PERSONNEL__ \? FORM_KINDS\.filter\(k => k !== 'permission'\) : FORM_KINDS\)\.map/g) ?? []).length === 2,
-    'a personnel build offers no permission slip, in the picker or the kind select');
+  assert((view.match(/FORM_KINDS\.map/g) ?? []).length === 1 && view.includes('{!__ORG_PERSONNEL__ && picking && (')
+    && view.includes("{(__ORG_PERSONNEL__ ? FORM_KINDS.filter(k => k !== 'permission') : FORM_KINDS).map("),
+    'a personnel build offers no permission slip: it has no first question, and the kind select leaves it out');
+  // There the kind select is the one place a kind is chosen, so it gives a new
+  // registration its words to sign, and never touches typed ones. Run as written.
+  const body = view.match(/function pickKind\(kind: FormKind\) \{\n([\s\S]*?)\n {2}\}\n/)?.[1];
+  assert(body && view.includes("onClick={() => newForm('signup')}"), 'a personnel build\'s New form opens the editor at once');
+  const pick = (draft, kind, isNew = true) => {
+    new Function('kind', 'isNew', 'setDraft', 'registrationDraft', 'todayStr', body)(kind, isNew, f => { draft = f(draft); }, () => ({ signatureStatement: 'start' }), () => '');
+    return draft.signatureStatement;
+  };
+  assert(pick({}, 'registration') === 'start' && pick({ signatureStatement: 'start' }, 'open') === undefined,
+    'a new registration starts with words to sign, and another kind takes them out again');
+  assert(pick({ signatureStatement: 'mine' }, 'registration') === 'mine' && pick({ signatureStatement: 'mine' }, 'open') === 'mine',
+    'choosing a kind never touches typed words');
+  assert(pick({}, 'registration', false) === undefined && pick({ signatureStatement: 'start' }, 'open', false) === 'start',
+    'on a form already made, the kind is a label and nothing else');
   assert(view.includes("onClick={() => setAudienceMode('open')}") && view.includes('No player can fill this form in'),
     'an older pick-your-name form says no player can fill it in, and offers the switch');
   assert(view.includes("__ORG_PERSONNEL__ ? 'Players see this name on the form.' : <>")
