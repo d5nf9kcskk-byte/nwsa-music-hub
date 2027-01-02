@@ -16,7 +16,7 @@ Turn together is another thing (`turns.ts`, `aiso-player-2.md`). After a change 
 `node scripts/reader-turns-reader.browser-check.mjs` (the reader itself, about two minutes) and `node scripts/reader-turns.browser-check.mjs`
 (the parts alone on a small page, `scripts/reader-turns-page`, in no build; `--serve 6789` gives it to the iPad Simulator).
 
-- **The half turn's line** (#reader-half-split) is a list in the part's settings, `hs: { p, y }[]`: `p` the part file's page, 0 for every
+- **The half turn's line** (#reader-half-split) is a list in the part's settings, `hs: { p, y, q? }[]` (`q`: how the page was turned then, #reader-rearrange): `p` the part file's page, 0 for every
   page; `y` a share of the PAPER's height, so a crop moves nothing; 1 is off for that page; no entry is the middle. `SplitLine` knows only
   shares of what shows; `splitOn` and `splitAt` turn one into the other.
 - **The line is still drawn into the half view, in blue**, so concert mode, marking, and a page of no part look as they did. `SplitLine`

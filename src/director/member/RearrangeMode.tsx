@@ -41,25 +41,25 @@ function Thumb({ p, q, picture }: { p: number; q?: number; picture: (p: number) 
   return <span ref={at} className="rearr-pic">{url ? <img src={url} alt="" draggable={false} style={q ? { rotate: `${q}deg` } : undefined} /> : <i />}</span>;
 }
 
-export default function RearrangeMode({ name, count, page, ord, picture, onDone, onCancel }: {
+export default function RearrangeMode({ name, count, copy, page, ord, picture, onDone, onCancel }: {
   /** The part, in words, where more than one is open. */
   name?: string;
-  /** How many pages the posted file has, and the one to open on. */
-  count: number; page: number;
+  /** How many pages the posted file has, which copy it is (its sha256), and the page to open on. */
+  count: number; copy: string; page: number;
   ord: Ord;
   /** A small picture of the posted file's page `p`, as posted. */
   picture: (p: number) => Promise<string | null>;
   onDone: (list: OrderPage[]) => void;
   onCancel: () => void;
 }) {
-  const [steps, setSteps] = useState<{ all: readonly Item[][]; at: number }>(() => ({ all: [keyed(orderFor(ord, count) ?? asPosted(count))], at: 0 }));
+  const [steps, setSteps] = useState<{ all: readonly Item[][]; at: number }>(() => ({ all: [keyed(orderFor(ord, count, copy) ?? asPosted(count))], at: 0 }));
   const list = steps.all[steps.at];
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   /** Move was pressed: the next page tapped is the one they go before. */
   const [moving, setMoving] = useState(false);
   const [note, setNote] = useState('');
   const [size, setSize] = useState(1);
-  const fitted = fittedOrder(ord, count);
+  const fitted = fittedOrder(ord, count, copy);
   const grid = useRef<HTMLDivElement>(null);
   // Opened on the page the reader was at.
   const first = useEffectEvent(() => { const i = list.findIndex(e => e.p === page); if (i > 0) grid.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.scrollIntoView({ block: 'center' }); });
@@ -209,7 +209,7 @@ export default function RearrangeMode({ name, count, page, ord, picture, onDone,
         <button type="button" className="rearr-text" disabled={posted} onClick={() => { put(keyed(asPosted(count)), 'Every page is back as posted.'); setPicked(new Set()); }}>Put back as posted</button>
         <button type="button" className="rearr-round" aria-label={`Page size: ${['small', 'middle', 'large'][size]}`} title="Page size" onClick={() => setSize((size + 1) % SIZES.length)}><Grid2x2 size={22} aria-hidden /></button>
       </div>
-      {fitted && steps.at === 0 && <div className="rearr-note"><p>This part was replaced by a copy with {pagesSaid(count)}, so it shows as posted. Look at it first: its pages may not be the ones you knew.</p>
+      {fitted && steps.at === 0 && <div className="rearr-note"><p>You put the pages in order on another copy of this part, so it shows as posted. Look at it first: its pages may not be the ones you knew.</p>
         <button type="button" className="rearr-text" onClick={() => put(keyed(fitted), 'Your order, on the new copy. Look through it before Done.')}>Use my old order</button></div>}
       <div ref={grid} className="rearr-grid" data-moving={moving || undefined} style={{ '--least': `${SIZES[size]}px` } as React.CSSProperties} onKeyDown={keys}>
         <div className="rearr-pages" role="group" aria-label="Pages, in your order">

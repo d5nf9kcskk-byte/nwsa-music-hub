@@ -1064,7 +1064,7 @@ check(/onPointerDown=\{e => e\.preventDefault\(\)\} \/\/ the reader keeps/.test(
   && /g\.line = g\.line === false && !!splitGrip\.current && Math\.abs\(dy\) > Math\.abs\(dx\);/.test(reader) && /if \(vk !== k && v\.n === d\.n && v\.h === d\.h\) \{ v\.c\.width = v\.c\.height = 0; views\.delete\(vk\); \}/.test(reader),
   'the half turn\'s dot takes no touch from the page but a drag up or down, and a page has one half view kept, wherever its line has been');
 // The half turn's line (#reader-half-split): each page its part's own, kept only over a list in hand, and drawn again when it is let go.
-check(/`\$\{n\}\|\$\{h && \(keptLine\(n\) \?\? 'middle'\)\}`/.test(reader) && /splitOn\(\(ref && linesOf\.get\(ref\.path\)\) \?\? \[\], ref\?\.page \?\? 0, rows\.cut, rows\.tall\) \?\? 0\.5/.test(reader)
+check(/`\$\{n\}\|\$\{h && \(keptLine\(n\) \?\? 'middle'\)\}`/.test(reader) && /splitOn\(\(ref && linesOf\.get\(ref\.path\)\) \?\? \[\], ref\?\.page \?\? 0, rows\.cut, rows\.tall, quarterAt\(n\)\) \?\? 0\.5/.test(reader)
   && /whenKnown\(marks\.ownerId, key, 'hs', /.test(reader) && /const mayLine = !!here && !__ORG_STANDALONE__ && linesKnown\.has\(here\.path\);/.test(reader)
   && /\{halfOn && line && mayLine && !draw && !concert && !placing && !arranging && \(\s*<SplitLine key=\{page\}/.test(reader) && /const lineSet = [^\n]*\n\s*setLineDrops\(n => n \+ 1\);/.test(reader) && /onDrop=\{lineBack\}/.test(reader)
   && /\{mayLine && halfTurns && here && page < pages && <Row word="Half turn on this page" sw=\{halves\}/.test(reader),
@@ -1171,7 +1171,7 @@ check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\
 check(/if \(!p\.on\.ink\) change\(p, s => \(onPaper\(s\) \? null : \{ color: keptColor\(s\.tool, s\.tool === 'hi' \? hi : ink\) \}\)\);/.test(reader)
   && /change\(p, s => \(s\.tool === 'wo' \? null : \{ a: keptAlpha\(s\.tool, a\) \?\? null \}\)\)/.test(reader),
   'a colour for marks held: the highlighter\'s own shade on a highlight, never on white-out, a picture or a shared layer; an opacity never on white-out');
-check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number; r: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
+check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number; r: number; q: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
   && /if \(draw && \(tool === 'sel' \|\| tool === 'sh' \|\| tool === 'tx'\) && WRITES && marks && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select'\)\)\) \{/.test(reader),
   'what is copied stays in memory, never on the device; Select\'s keys work only with Select in hand (or a shape or words just put down) and never in a box to type in');
 check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => scaled\(s, r\.k, r\.cx, r\.cy\)\);/.test(reader)
@@ -1673,7 +1673,7 @@ check(/if \(onSheet\.current\) h\+\+;/.test(reader) && /onSheet\.current = on; i
   'the browser\'s own Print gets full colour, and the gray is back once it is done');
 check(/store\.current\.set\(ref\.path, new Map\(pages\)\.set\(doc, \{ \.\.\.was, sha256: ref\.sha256, strokes: applyPatch\(/.test(reader),
   'a new mark is among the kept ones at once, so no redraw takes it off the screen while the Hub\'s listener has yet to answer');
-check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length && !mine\) return plain;/.test(reader)
+check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length && !mine\) \{ if \(off\) setInkNote\(ORDER_LEFT_OUT\); return plain; \}/.test(reader)
   && /catch \{ copy\.current = \{ at, file: plain, short: MARKS_LEFT_OUT \}; setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
   'a part with no marks, or set to go without them, and with no crop or order of its own, is handed over as posted; one that cannot take them says so; pdf-lib loads only then');
 check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\) return 'again';/.test(reader) && /if \(\(await go\(await markedCopy\(\)\)\) === 'again'\) \{ setInkNote\(n => \(n\.endsWith\(TAP_AGAIN\) \? n : COPY_LACKS\.includes\(n\) \? `\$\{n\} \$\{TAP_AGAIN\}` : TAP_AGAIN\)\); return; \}\s*if \(copy\.current\?\.short\) copy\.current = null;/.test(reader)
@@ -1692,7 +1692,8 @@ check(/if \(same\) return on;\s*other \?\?= u;/.test(reader) && /if \(!dead\) bo
 // The copy is as the player has the pages (#reader-rearrange, arrangedPdf.ts): by the POSTED page, the marks laid on first, and never half done without a word.
 check(/const own = \(path\?: string\) => \{ const p = path && prefs\.get\(path\); return p && !p\.asis \? p : undefined; \};/.test(reader)
   && /const laid = __ORG_STANDALONE__ \? null : layOrder\(postedMarks\.parts, posted\.numPages, path => own\(path\)\?\.ord\);/.test(reader) && /const mine = !__ORG_STANDALONE__ && \(!!laid \|\| seen\.some\(s => s\.crop\)\);/.test(reader)
-  && /catch \{ whole = false; \}/.test(reader) && /const short = \[missing && PICTURE_LEFT_OUT, !whole && PAGES_LEFT_OUT\]\.filter\(Boolean\)\.join\(' '\);[^]{0,120}if \(short\) setInkNote\(short\);/.test(reader) && /word="Save and Print with my crop and page order" sw=\{!view\.asis\}/.test(reader),
+  && /const off = !__ORG_STANDALONE__ && postedMarks\.parts\.some\(p => isOff\(p\.path, own\(p\.path\)\?\.ord\)\);/.test(reader) && /const orderOff = posted && onPart && isOff\(/.test(reader)
+  && /catch \{ whole = false; \}/.test(reader) && /const short = \[missing && PICTURE_LEFT_OUT, !whole \? PAGES_LEFT_OUT : off && ORDER_LEFT_OUT\]\.filter\(Boolean\)\.join\(' '\);[^]{0,120}if \(short\) setInkNote\(short\);/.test(reader) && /word="Save and Print with my crop and page order" sw=\{!view\.asis\}/.test(reader),
   'Save and Print hand over the pages cropped, straightened and in the player\'s own order, unless the part is set to go as posted; a copy that could not be made so says so and is kept for the next tap only');
 // "Save all my parts" (#save-all): the concert's own book, through the reader's own Save, so the marks are drawn by the one code that draws them.
 check(/const \[saves\] = useState\(\(\) => READS && canSave\(\)\);/.test(app) && /openBook\(\{ \.\.\.concert, front: frontOf\(concert\), saveAll: true \}, book\.parts, 'list', e\.currentTarget\)/.test(app)
