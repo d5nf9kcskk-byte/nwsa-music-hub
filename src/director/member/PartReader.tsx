@@ -800,11 +800,13 @@ const NO_PIECES: readonly BookPiece[] = [];
 export type SetlistRow = { /** Its number in My parts; 0 for none. */ no?: number; title: string; by?: string; /** Its composer, where `by` may be something else (a score's label). */ composer?: string; mark?: string; here?: boolean; open?: (still: () => boolean) => Promise<string | undefined> | void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 /** A long list opens with the lit row in sight: the first one, where a panel holds two lists. */
+/** As the search compares: an iPhone types a curly apostrophe where a title has a straight one. */
+const plain = (s: string) => normalizeText(s.replace(/[\u2018\u2019]/g, "'"));
 const toSight = (li: HTMLLIElement | null) => {
   const box = li?.closest<HTMLElement>('.dir-part-reader-sheet'), list = li?.parentElement;
   if (!li || !box || !list || box.querySelector('[aria-current]') !== li.firstElementChild) return;
   box.scrollTop = li.offsetTop - box.clientHeight / 2;
-  list.scrollTop = li.offsetTop - list.offsetTop - list.clientHeight / 2;
+  list.scrollTop = li.offsetTop - list.offsetTop - (list.clientHeight - li.offsetHeight) / 2;
 };
 
 export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, sounds, scoreFor, principal, assign, pageImages }: {
@@ -4656,7 +4658,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       </div>}
       <label className="dir-part-reader-find"><Search size={16} aria-hidden /><input type="search" placeholder="Search" aria-label="Search the setlist" value={find} onChange={e => setFind(e.target.value)} /></label>
       {/* The number stays the program's own, however few are shown. */}
-      {rowList(setRows.map((r, i) => ({ ...r, n: i, no: r.no ?? i + 1 })).filter(r => normalizeText(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(normalizeText(find.trim()))))}
+      {rowList(setRows.map((r, i) => ({ ...r, n: i, no: r.no ?? i + 1 })).filter(r => plain(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(plain(find.trim()))))}
     </>
   );
   /** One switch a shared layer, with its shape, only where that layer has marks on this part or this person writes it. */

@@ -1362,6 +1362,10 @@ html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part
 @media (max-height: 500px) {
   html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { top: var(--vv-top, 0px); max-height: var(--vv-h, 100%); padding-block: 0; }
   html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-opts { display: none; }
+  /* An iPhone on its side leaves some fifty points over its keyboard: the box and what it finds stand side by side. */
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet { flex-direction: row; width: 600px; max-width: calc(100vw - 16px); }
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-find { flex: 0 0 40%; align-self: center; margin: 0; }
+  html[data-keyboard="up"] .dir-part-reader-changes-at[data-at="foot"] > .dir-part-reader-sheet > .dir-part-reader-setlist { flex: 1 1 0; min-width: 0; min-height: 0; max-height: none; }
 }
 /* Only the Setlist's rows scroll, so its search box stays at the top of the panel; one row is never less than seen. */
 .dir-part-reader-sheet[data-at="start"] > .dir-part-reader-setlist { flex: 1 1 auto; min-height: 52px; }

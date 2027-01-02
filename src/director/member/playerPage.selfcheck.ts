@@ -1828,7 +1828,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   const marksPanel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'bookmarks' && ("), reader.indexOf('{/* The pen, said until it has been found'));
   // The Setlist (#reader-setlist; Grant 2026-12-19: "a setlist view that will show the entire setlist in the order of the program
   // and be able to switch between pieces very quickly"): a book's pieces, or a single part's concert program, numbered, in order.
-  check(reader.includes("composer: p.composer, mark:") && reader.includes("normalizeText(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(normalizeText(find.trim()))"), 'the Setlist search finds a composer, and an accented title typed without its accents');
+  check(reader.includes("composer: p.composer, mark:") && reader.includes("plain(`${r.title} ${r.by ?? ''} ${r.composer ?? ''}`).includes(plain(find.trim()))") && reader.includes("normalizeText(s.replace(/[\\u2018\\u2019]/g, \"'\"))"), 'the Setlist search finds a composer, and an accented title typed without its accents');
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
     && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => \{ setFind\(''\); openSheet\('pieces', e\.currentTarget\); \}\}/.test(reader)
     && /<ListMusic size=\{22\} aria-hidden \/><\/button>\}/.test(reader)
