@@ -23,7 +23,9 @@ import { Hub2PreviewToggle } from './components/Hub2PreviewToggle';
 import { WriteTray } from './components/WriteTray';
 import { useWriteBusy } from './writeStatus';
 import { useModalA11y } from '../shared/useModalA11y';
+import { leaveOverlays } from '../shared/overlayBack';
 import { backdropClose } from '../shared/backdropClose';
+import { useKeepPlace } from '../shared/keepPlace';
 import { useSystemDark, type PubThemeChoice } from '../public/theme';
 import { StatusStrips } from '../shared/StatusStrips';
 import { ConcertDayBanner } from '../shared/ConcertDayBanner';
@@ -119,6 +121,10 @@ const MemberRequestsBadge = __ORG_PERSONNEL__ ? lazy(() => import('./requests/Me
 const OfficeAlertsButton = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeAlerts').then(m => ({ default: m.OfficeAlertsButton }))) : null;
 const HistoryView = __ORG_PERSONNEL__ ? lazy(() => import('./history/HistoryView')) : null;
 const MenuDot = __ORG_PERSONNEL__ ? lazy(() => import('./member/MenuDot')) : null;
+// A page whose file is still on its way. The page melt holds for this class (hub2Dissolve.ts).
+const LOADING = __ORG_PERSONNEL__ ? <p className="dir-loading" role="status">Loading…</p> : null;
+// The office's big pages, fetched once the first screen is up, so that line is rarely seen.
+const AHEAD = __ORG_PERSONNEL__ ? () => Promise.allSettled([import('./personnel/PersonnelManager'), import('./personnel/RollScreens'), import('./office/OfficeView')]) : null;
 
 /**
  * Navigation groups shared by the desktop rail and the phone menu (redesign
@@ -326,15 +332,15 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     // The screens an adult orchestra keeps, in its own words (#adult-cleanup):
     // the lines above talk about students, families and a district.
     today:         'Today\u2019s rehearsals and concerts, and what comes next.',
-    schedule:      'Every rehearsal, concert and event. Choose a day to see or add its events.',
+    schedule:      'Every rehearsal, concert and event. Tap one to open it. The round button adds one.',
     concerts:      'Every concert, soonest first. Open one to change its date, time, place or program.',
     repertoire:    'The pieces the orchestra is playing, by concert. The concert program is built from this.',
     scheduleSwap:  'Whole-ensemble changes for a day: swap blocks, combine into one room, change time or room, or cancel. Players see a red banner automatically.',
     ensembles:     'Create ensembles and open any ensemble\u2019s hub: schedule, repertoire and documents.',
     documents:     'Handbooks, forms and files for players.',
-    requests:      'What players have told or asked the office: that they are sick (the office is always emailed about that), sheet music, help with an issue in the app (with the page, what they saw and any screenshot), or something else. An issue that is stopping a player comes first. Every answer is sent to the player in their Hub messages.',
+    requests:      'What players have told or asked the Office. An issue that is stopping a player comes first. Every answer goes to the player\u2019s Hub messages.',
     announcements: 'Post news for players. A new post alerts the phones of players who turned alerts on. An urgent post shows as a red banner. Nobody is emailed unless you tick Also email everyone on that post.',
-    messages:      'Write to players and answer their messages. A message goes on the player\u2019s page in the Hub. Nobody is emailed unless you tick the box for that message. Section chat links and the Contact Us form are here too.',
+    messages:      'Write to players and answer their messages. A message goes on the player\u2019s page in the Hub. Nobody is emailed unless you tick the box for that message. Each section\u2019s chat links and the website form are here too.',
     signups:       'Forms players fill out and sign. You get a spreadsheet and the signed forms.',
     directors:     'Who can sign in to the Office, and what each person can do.',
     history:       'Everything done in the Hub, newest first: who did it, when, and what it said before. Only you see this, and nobody can change it.',
@@ -430,6 +436,20 @@ function pickShell(me: CurrentDirector | null): 'staff' | 'teacher' | 'classroom
   return 'staff';
 }
 
+/** What only AISO's office does (a school build has none of it): fetches its big pages ahead, forgets DirNavOpts.create
+ *  once the page it was for is up, and on Back or Forward returns to the place on the page that was left. */
+function useOfficeShell(tab: DirTab, office: boolean, setStarting: (tab: null) => void) {
+  const { key } = useLocation();
+  // Said once: the address has moved on, so the form is open.
+  useEffect(() => setStarting(null), [key, setStarting]);
+  useEffect(() => {
+    if (!office) return;
+    const t = setTimeout(AHEAD!, 2000);
+    return () => clearTimeout(t);
+  }, [office]);
+  useKeepPlace(tab);
+}
+
 export default function DirectorApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -464,7 +484,8 @@ export default function DirectorApp() {
   const { messages: parentMsgs } = useParentMessages(__ORG_PERSONNEL__ ? ORG.features.contactForm && runsTheOffice({ roles: currentDirectorRoles() }) : ORG.features.contactForm);
   const newMsgCount = parentMsgs.filter(m => m.status === 'new').length;
   // Student Assistant requests waiting on a director (#approvals).
-  const { actions: pendingActions } = usePendingActions();
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render (AISO has no Student Assistants)
+  const { actions: pendingActions } = __ORG_PERSONNEL__ ? { actions: [] as never[] } : usePendingActions();
   const approvalCount = pendingCount(pendingActions);
   const writeBusy = useWriteBusy();
   const menuRef = useModalA11y<HTMLElement>(() => setMenuOpen(false), menuOpen);
@@ -518,6 +539,9 @@ export default function DirectorApp() {
   // Owner only (#chaperone-view): see the Chaperone app as a chaperone would.
   // Same data, same rules; an Arrived tick here is a real tick.
   const [asChaperone, setAsChaperone] = useState(false);
+  // AISO: the screen about to open on its new form (DirNavOpts.create). Kept here, never in the address or the history.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const starting = __ORG_PERSONNEL__ ? useState<DirTab | null>(null) : undefined;
 
   // Tab + intent live in the URL (/director/<tab>?ensemble=…&date=…), so the
   // browser Back button steps through tabs and a reload keeps your place.
@@ -554,8 +578,18 @@ export default function DirectorApp() {
     if (opts?.assignmentId) p.set('assignment', opts.assignmentId);
     if (opts?.selectAll) p.set('selectall', '1');
     if (opts?.closing) p.set('closing', '1');
+    if (__ORG_PERSONNEL__) starting![1](opts?.create ? t : null);
     const qs = p.toString();
-    navigate(`/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`);
+    const over = __ORG_PERSONNEL__ && !!window.history.state?.__nwsaOverlay; // something is open on this page, with Back's entry (overlayBack.ts)
+    // The page it is on already: close what is open on it, as Back does.
+    if (__ORG_PERSONNEL__ && over && t === tab && (!qs || `?${qs}` === location.search)) window.history.back();
+    // A page form with typed words asks first, as its own Back does.
+    else if (__ORG_PERSONNEL__ && document.querySelector('.dir-content [data-typed]') && !window.confirm('Discard changes?')) { /* stays */ }
+    else {
+      // The new page takes the open one's entry, so nothing pops it and Back has no dead step (leaveOverlays).
+      if (__ORG_PERSONNEL__) leaveOverlays();
+      navigate(`/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`, ...(__ORG_PERSONNEL__ ? [{ replace: over }] : []));
+    }
     setMenuOpen(false);
   }
 
@@ -647,6 +681,9 @@ export default function DirectorApp() {
   // down. Found by querySelector: only one staff shell is ever mounted, so
   // there is only ever one `.dir-content` in the document.
   useLayoutEffect(() => { document.querySelector('.dir-content')?.scrollTo({ top: 0 }); }, [tab]);
+  // After that reset, on purpose: effects run in order, so Back's place wins over the top.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useOfficeShell(tab, !!me && shell === 'staff', starting![1]);
 
   const hubEnsemble = ensembles.find(e => e.id === intent.ensembleId);
   const title = tab === 'ensembleHub' && hubEnsemble ? hubEnsemble.name : TAB_TITLES[tab];
@@ -657,18 +694,26 @@ export default function DirectorApp() {
 
   return (
     <AuthGate>
-      {(user, signOut) => shell === 'teacher' ? (
+      {/* The school's four levels: nobody can be given one on AISO (DirectorsManager.tsx offers none there), so its
+          build leaves their shells out, and an entry written by hand gets one plain sentence instead. */}
+      {(user, signOut) => !__ORG_PERSONNEL__ && shell === 'teacher' ? (
         <TeacherApp user={user} signOut={signOut} alsoAssistant={!!me && hasDirectorRole(me, 'assistant')} />
-      ) : shell === 'classroom' ? (
+      ) : !__ORG_PERSONNEL__ && shell === 'classroom' ? (
         <ClassroomTeacherApp user={user} signOut={signOut} />
-      ) : shell === 'assistant' ? (
+      ) : !__ORG_PERSONNEL__ && shell === 'assistant' ? (
         <AssistantApp user={user} signOut={signOut} />
-      ) : shell === 'chaperone' ? (
+      ) : !__ORG_PERSONNEL__ && shell === 'chaperone' ? (
         <ChaperoneApp user={user} signOut={signOut} />
-      ) : isOwner && asChaperone ? (
+      ) : !__ORG_PERSONNEL__ && isOwner && asChaperone ? (
         <ChaperoneApp user={user} signOut={signOut} onExit={() => setAsChaperone(false)} />
       ) : __ORG_PERSONNEL__ && MemberApp && shell === 'member' ? (
         <Suspense fallback={<div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}><MemberApp user={user} signOut={signOut} /></Suspense>
+      ) : __ORG_PERSONNEL__ && shell !== 'staff' ? (
+        <div className="dir-auth">
+          <h1>Nothing to open here</h1>
+          <p>Your sign-in has a level that {ORG.appName} does not use. Ask the Owner to change it on the Admins screen.</p>
+          <button type="button" className="dir-google-btn" onClick={signOut}>Sign out</button>
+        </div>
       ) : (
         // Only DARK is stamped. Four rules read `:not([data-dir-theme="dark"])`
         // (hub2.css, hub2Staff.css), and an explicit "light" would still match
@@ -680,9 +725,9 @@ export default function DirectorApp() {
           {__ORG_PERSONNEL__ ? <div className="dir-panel-banner no-print" role="note" onClick={onPanelTap} style={{ cursor: 'pointer' }}>
             <ScreenOpened name={title} />
             <span className="dir-panel-banner-dot" />
-            <span>{panelName(me)}</span>
+            <span>{looksOnly(me) ? 'Office · View only' : panelName(me)}</span>
             <span className="dir-panel-banner-sub">
-              {looksOnly(me) ? '· view only. Nothing here can be changed.' : '· editing area. Players see what you set here.'}
+              {looksOnly(me) ? '· Executive Director. Nothing here can be changed.' : '· editing area. Players see what you set here.'}
             </span>
           </div> : null}
           {/* The first Tab stop, so a keyboard user can pass the menu. Focus
@@ -762,7 +807,7 @@ export default function DirectorApp() {
               <div>
                 <div className="dir-header-title">{title}</div>
                 <div className="dir-header-sub">
-                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag" onClick={onPanelTap}>Director Panel</span>} {ORG.appName}
+                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag" onClick={onPanelTap}>Director Panel</span>} <span style={{ display: 'inline-block' }}>{ORG.appName}</span>
                 </div>
               </div>
             </div>
@@ -799,19 +844,20 @@ export default function DirectorApp() {
             <StatusStrips />
             <ConcertDayBanner checkinNav={{ onClick: () => go('concertCheckin') }} />
             {TAB_HINTS[tab] && tab !== 'today' && tab !== 'myLessons' && <Tip>{TAB_HINTS[tab]}</Tip>}
-            {tab === 'gradebook'       && <GradebookView />}
+            {tab === 'gradebook'       && !__ORG_PERSONNEL__ && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
-            {tab === 'roll' && TakeRollPage && <Suspense fallback={null}><TakeRollPage key={intentKey} initialEventId={intent.eventId} /></Suspense>}
-            {tab === 'whosOut' && ServiceWhosOut && <Suspense fallback={null}><ServiceWhosOut key={intentKey} initialDate={intent.date} onNavigate={go} /></Suspense>}
+            {tab === 'roll' && TakeRollPage && <Suspense fallback={LOADING}><TakeRollPage key={intentKey} initialEventId={intent.eventId} initialDate={intent.date} /></Suspense>}
+            {tab === 'whosOut' && ServiceWhosOut && <Suspense fallback={LOADING}><ServiceWhosOut key={intentKey} initialDate={intent.date} onNavigate={go} /></Suspense>}
             {tab === 'roll'            && !__ORG_PERSONNEL__ && <AttendanceTab key={intentKey} initialEnsembleId={intent.ensembleId ?? null} initialDate={intent.date} initialEventId={intent.eventId} onNavigate={go} />}
-            {tab === 'roster'          && <RosterView key={intentKey} initialEnsembleId={intent.ensembleId ?? ''} initialStudentId={intent.studentId} initialSelectAll={intent.selectAll} onNavigate={go} />}
-            {tab === 'lessons'         && <LessonsView onNavigate={go} />}
-            {tab === 'myLessons'       && <MyLessonsView />}
+            {tab === 'roster'          && !__ORG_PERSONNEL__ && <RosterView key={intentKey} initialEnsembleId={intent.ensembleId ?? ''} initialStudentId={intent.studentId} initialSelectAll={intent.selectAll} onNavigate={go} />}
+            {tab === 'lessons'         && !__ORG_PERSONNEL__ && <LessonsView onNavigate={go} />}
+            {tab === 'myLessons'       && !__ORG_PERSONNEL__ && <MyLessonsView />}
             {tab === 'whosOut'         && !__ORG_PERSONNEL__ && <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />}
             {tab === 'setup'           && !__ORG_PERSONNEL__ && <SetupView />}
             {tab === 'schedule'        && (
               <ScheduleView
                 key={intentKey}
+                {...(__ORG_PERSONNEL__ ? { create: starting![0] === 'schedule' } : {})}
                 initialDate={intent.date}
                 initialEventId={intent.eventId}
                 initialEnsembleId={intent.ensembleId ?? ''}
@@ -830,7 +876,7 @@ export default function DirectorApp() {
                 onNavigate={go}
               />
             )}
-            {tab === 'scheduleChanges' && (
+            {tab === 'scheduleChanges' && !__ORG_PERSONNEL__ && (
               <ScheduleChangeView
                 key={intentKey}
                 initialEnsembleId={intent.ensembleId ?? ''}
@@ -843,37 +889,37 @@ export default function DirectorApp() {
                 onNavigate={go}
               />
             )}
-            {tab === 'scheduleSwap'    && <ScheduleSwapView key={intentKey} initialDate={intent.date} closing={intent.closing} onNavigate={go} />}
-            {tab === 'rotations'       && <RotationsView />}
+            {tab === 'scheduleSwap'    && !__ORG_PERSONNEL__ && <ScheduleSwapView key={intentKey} initialDate={intent.date} closing={intent.closing} onNavigate={go} />}
+            {tab === 'rotations'       && !__ORG_PERSONNEL__ && <RotationsView />}
             {tab === 'repertoire'      && <RepertoireManager key={intentKey} asTab ensembleId={intent.ensembleId} onNavigate={__ORG_PERSONNEL__ && scopedTab(me, 'concerts') !== 'concerts' ? undefined : go} onClose={() => {}} />}
             {tab === 'documents'       && <DocumentsView key={intentKey} initialEnsembleId={intent.ensembleId ?? ''} />}
-            {tab === 'notes'           && <NotesView />}
-            {tab === 'assignments'     && <AssignmentsView key={intentKey} initialAssignmentId={intent.assignmentId} initialEnsembleId={intent.ensembleId} />}
-            {tab === 'announcements'   && <AnnouncementManager key={intentKey} asTab initialId={intent.announcementId} initialEnsembleId={intent.ensembleId} onClose={() => {}} />}
+            {tab === 'notes'           && !__ORG_PERSONNEL__ && <NotesView />}
+            {tab === 'assignments'     && !__ORG_PERSONNEL__ && <AssignmentsView key={intentKey} initialAssignmentId={intent.assignmentId} initialEnsembleId={intent.ensembleId} />}
+            {tab === 'announcements'   && <AnnouncementManager key={intentKey} {...(__ORG_PERSONNEL__ ? { create: starting![0] === 'announcements' } : {})} asTab initialId={intent.announcementId} initialEnsembleId={intent.ensembleId} onClose={() => {}} />}
             {tab === 'messages'        && (__ORG_PERSONNEL__ && OfficeView
-              ? <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: '#6b7686' }}>Loading messages…</div>}><OfficeView key={intentKey} eventId={intent.eventId} form={<MessagesView />} /></Suspense>
+              ? <Suspense fallback={LOADING}><OfficeView key={intentKey} eventId={intent.eventId} form={<MessagesView />} /></Suspense>
               : <MessagesView />)}
-            {tab === 'approvals'       && <ApprovalsView />}
-            {tab === 'readAloud'       && <ReadAloudView />}
+            {tab === 'approvals'       && !__ORG_PERSONNEL__ && <ApprovalsView />}
+            {tab === 'readAloud'       && !__ORG_PERSONNEL__ && <ReadAloudView />}
             {tab === 'requests'        && (__ORG_PERSONNEL__ && MemberRequestsView
-              ? <Suspense fallback={null}><MemberRequestsView onNavigate={go} /></Suspense>
-              : <RequestsView />)}
+              ? <Suspense fallback={LOADING}><MemberRequestsView onNavigate={go} /></Suspense>
+              : !__ORG_PERSONNEL__ && <RequestsView />)}
             {tab === 'signups'         && <SignupsView />}
-            {tab === 'concertCheckin'  && <CheckinView onNavigate={go} />}
-            {tab === 'juries'          && <JuriesView />}
+            {tab === 'concertCheckin'  && !__ORG_PERSONNEL__ && <CheckinView onNavigate={go} />}
+            {tab === 'juries'          && !__ORG_PERSONNEL__ && <JuriesView />}
             {tab === 'personnel' && PersonnelManager && (
-              <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: '#6b7686' }}>Loading personnel…</div>}>
+              <Suspense fallback={LOADING}>
                 {/* Search opens a person here; an event on Today opens its roll. */}
                 <PersonnelManager key={intentKey} initialPersonId={intent.studentId} initialEventId={intent.eventId} />
               </Suspense>
             )}
             {tab === 'ensembles'       && <EnsemblesView onNavigate={go} />}
-            {tab === 'classes'         && <ClassesView onNavigate={go} />}
-            {tab === 'college'         && <CollegeView onNavigate={go} />}
+            {tab === 'classes'         && !__ORG_PERSONNEL__ && <ClassesView onNavigate={go} />}
+            {tab === 'college'         && !__ORG_PERSONNEL__ && <CollegeView onNavigate={go} />}
             {tab === 'ensembleHub' && intent.ensembleId && (
               <EnsembleHubView key={intentKey} ensembleId={intent.ensembleId} onNavigate={go} />
             )}
-            {__ORG_PERSONNEL__ && HistoryView && tab === 'history' ? <Suspense fallback={null}><HistoryView /></Suspense> : tab === 'directors' && (
+            {__ORG_PERSONNEL__ && HistoryView && tab === 'history' ? <Suspense fallback={LOADING}><HistoryView /></Suspense> : tab === 'directors' && (
               <DirectorsManager currentEmail={user.email} currentRole={me?.role ?? 'director'} currentRoles={me?.roles} />
             )}
           </main>

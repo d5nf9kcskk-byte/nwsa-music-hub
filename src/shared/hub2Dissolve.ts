@@ -67,8 +67,11 @@ const PLACEHOLDER = '.pub-skeleton-card, .dir-loading';
  *  search are left out on purpose: they are how you GET to a page, and that
  *  page change is the melt. `.dir-part-reader` is the AISO player's parts
  *  reader (Grant, 2026-12-11: a part melts in and out); only a personnel
- *  build renders it, so for the school this list matches what it did. */
-const OVERLAY = '.dir-drawer-overlay, .dir-subw-overlay, .pub-subw-overlay, .pub-confirm-overlay, .pub-welcome-overlay, .dir-checkin-modal, .dir-part-reader';
+ *  build renders it, so for the school this list matches what it did. So are
+ *  its office's two full-screen views, Player view and the Music Library. */
+declare const __ORG_PERSONNEL__: boolean;
+const OVERLAY = '.dir-drawer-overlay, .dir-subw-overlay, .pub-subw-overlay, .pub-confirm-overlay, .pub-welcome-overlay, .dir-checkin-modal, .dir-part-reader'
+  + (typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ ? ', .dir-musician-view, .dir-library-sheet' : '');
 /** <html> carries the phase, so CSS can hide the live page while a copy shows. */
 export const PHASE_ATTR = 'data-hub2-dissolve';
 

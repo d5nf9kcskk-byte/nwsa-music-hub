@@ -26,12 +26,12 @@ interface ContactImportRow {
 
 export async function importContactsFile(raw: unknown, validIds: Set<string>): Promise<number> {
   if (!db) throw new Error('Firebase is not configured.');
-  if (!Array.isArray(raw)) throw new Error('Expected a JSON array of contacts.');
+  if (!Array.isArray(raw)) throw new Error('it is not a contacts file. Choose the .json file the contacts were saved in.');
   const entries = raw.filter((c): c is ContactImportRow =>
     !!c && typeof c === 'object' && typeof (c as { id?: unknown }).id === 'string');
   const unknown = entries.filter(c => !validIds.has(c.id));
   if (unknown.length > 0) {
-    throw new Error(`${unknown.length} contact id(s) don't match any current student — is this the right file?`);
+    throw new Error(`${unknown.length} of its ${entries.length} entries match no current student. Check that it is the right file.`);
   }
   for (let i = 0; i < entries.length; i += BATCH_LIMIT) {
     const batch = writeBatch(db);

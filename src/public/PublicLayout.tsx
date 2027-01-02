@@ -19,6 +19,7 @@ import { useLogoEgg } from '../shared/useLogoEgg';
 import { primaryStudent, onIdentityChange } from '../shared/identity';
 import { useModalA11y } from '../shared/useModalA11y';
 import { backdropClose } from '../shared/backdropClose';
+import { useKeepPlace } from '../shared/keepPlace';
 import { WhatsNewBanner } from '../shared/WhatsNewBanner';
 import '../shared/whatsNew.css';
 import '../shared/concertDayBanner.css';
@@ -38,11 +39,10 @@ declare const __ORG_PERSONNEL__: boolean;
  *  by the directors/{email} doc, not by whether the link is shown. An adult
  *  orchestra has one staff panel, so one door: no assistant or teacher shells. */
 const STAFF_LOGINS: readonly { to: string; label: string }[] = __ORG_PERSONNEL__ ? [
-  // Players and staff share one sign-in screen; the query only keeps the two
-  // links' React keys apart (#musician-signin).
-  { to: '/director?musician', label: 'nav.musicianLogin' },
-  { to: '/director', label: 'nav.staffLogin' },
-  // Everyone reading these pages is signed in (MembersGate), so a way out
+  // One line: everyone reading these pages is signed in (MembersGate), and
+  // /director opens a player's own page or the office, whichever is theirs.
+  { to: '/director', label: 'nav.musicianLogin' },
+  // And a way out
   // (PersonnelEntry.tsx asks first, then AuthGate's own sign-out).
   { to: '/director?signout', label: 'nav.signOut' },
 ] : [
@@ -226,6 +226,9 @@ export function PublicLayout() {
   useLang(); // re-render on EN/ES switch (#42)
   const location = useLocation();
   const pathname = location.pathname;
+  // On a phone the page opened part-way down, where the last one was left, and Back lost the place.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useKeepPlace(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);

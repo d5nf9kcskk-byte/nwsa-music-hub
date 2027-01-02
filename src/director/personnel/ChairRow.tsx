@@ -85,7 +85,7 @@ export function ChairRow({ chair, book, who, changed, more, people, picked, usua
       <div className="chair-line">
         <span>
           <span className="chair-name">{chair}{book && <small>{book}</small>}</span>
-          <span className="chair-who">{who}{changed && ' · Changed for this concert'}{more}</span>
+          <span className="chair-who">{who}{changed && '\u00a0· Changed for this concert'}{more}</span>
         </span>
         {!ticked && onSave && <button ref={change} type="button" className="dir-btn dir-btn-ghost" aria-label={`Change who plays ${chair}`} onClick={() => { setTicked(picked); setQ(''); setMsg(''); }}>Change</button>}
       </div>

@@ -1,6 +1,8 @@
 ---
 paths:
   - "src/director/member/ReaderTools.tsx"
+  - "src/director/member/HomeTools.tsx"
+  - "src/director/member/useAwake.ts"
   - "src/director/member/practice*.ts"
   - "src/director/member/readerTools.css"
   - "src/director/member/tunerKeys*.ts"
@@ -13,7 +15,7 @@ must not regress.
 
 - **One lazy chunk.** All of it stays in `ReaderTools.tsx`, with `practice.ts`
   as its pure code (imports nothing, runs nothing at import, so another lazy
-  file may use `keptA4` or `countIn`).
+  file may use `keptA4` or `beat`).
 - **One saved A** (`A4_KEY`, read with `keptA4()`). Anything new in the reader
   that sounds or names a note reads it; do not add a second.
 - **The beat frame** is one element BESIDE the tools' hidden box, so it shows
@@ -25,6 +27,18 @@ must not regress.
 - **A cue is acted on once** (`spent`). The reader keeps its last one and the
   metronome mounts afresh after concert mode, which once started the click
   again by itself.
+- **The count before a recording is the metronome's** (#reader-count-in), never a second clock. `beat.now` in `practice.ts`
+  is the one door between the two lazy files: `ReaderSounds` asks, `Metronome` answers, and with no metronome mounted the
+  recording plays at once. `warm()` goes in the tap, before the sound is fetched, or an iPhone keeps the clicks silent.
+  Every way a count ends calls `then` or `off` once, and a stopped audio clock plays the recording after a second.
+  A call (`interrupted`) calls it off instead, and out of sight there is none.
+  Its sheet lies over the reader and under a video's window, and takes no focus: a pedal still turns. The reader is not
+  told of a count (`quiet`). None during a take, and none before a video.
+- **Metronome during playback follows the sound, not the button** (#reader-metro-along): `beat.now.music()` is told from the
+  player's own answers (`tell` in `ReaderSounds`), so headphones, a call, the end and a video's own buttons stop it too. What
+  the music started it ends (`mine`); what was started by hand it leaves. After a count it is never started again (`flows`).
+  A pause rests the audio clock and keeps it (`rest`): one made outside a tap is silent on an iPad, and one that stays silent
+  turns the switch off. A video asked to play and not heard yet says `waits`; its Repeat never tells of a stop.
 - **Pedals keep turning after a finger used the card.** A pointer press gives
   focus back to the card, never leaves it on a button, slider or radio (Space
   and arrows would press it). A select keeps it until chosen, and a pedal's
@@ -81,3 +95,9 @@ must not regress.
   through a Fourier transform (`detectPitch`: adding every pair took 4 ms a reading on a fast Mac, eleven times a
   second). The tempo is told to the reader once the slider rests (`FOOT_MS`), since telling it draws the whole reader.
   A beat or a reading sets state in its own card or an attribute, never in the reader. Stop closes the click's audio.
+- **From the home page** (#reader-home-tools, `HomeTools.tsx`): the same cards over the player's page, in a holder that
+  takes no touch. It keeps the account's settings as the reader does (`keepSetup`), and it is unmounted when the card
+  shuts or a part opens, so nothing clicks or listens unseen.
+  Escape and Back shut the card alone (`useModalA11y`), the screen stays awake (`useAwake`), and what the reader's own
+  class brings that covers a page (Player view's bar put away, Print showing the part alone) must leave `.dir-home-tools` out.
+  The card shuts when MemberApp's own reader opens; My library's reader (`LIBRARY_SHOWN` is false) would not shut it.

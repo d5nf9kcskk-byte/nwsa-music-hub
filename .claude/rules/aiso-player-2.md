@@ -144,8 +144,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   turns only on a CLEAN TAP, decided on the lift (`handTurns`, `TAP_MS`,
   `MOVED_PX`, `PALM_MS`, `SWIPE_MS`: a web page gets no palm rejection; the
   values are for the iPad test). Finger writing is the framed mode
-  (`fingerMode`: a framed page and a large Done; Done, a pedal press, a
-  page arrow or closing ends it). Pinned in `markings.selfcheck.ts`. THE
+  (`fingerMode`: a framed page and a large Done; Done or
+  closing ends it, a turn does not, #reader-turn-marking). Pinned in `markings.selfcheck.ts`. THE
   TOOLS FLOAT, always (#reader-toolbar, #reader-throw, #reader-taps):
   `.claude/rules/aiso-reader-touch.md`. STAMPS
   (#reader-stamps, #reader-stamp-tray: 155 in `STAMPS`, `member/stamps.ts`,
@@ -183,8 +183,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   recipient's own. The after-concert cleanup deletes a player's folder before
   their marks. Proved in `scripts/mark-images.emulator-check.mjs`. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
-  0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, and RUNS
-  NOTHING at import, because the shared `RepertoireManager.tsx` imports it
+  0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, hands on
+  `partPages.ts`, the helpers the player's page takes from there so that it
+  shows without waiting for this file (#reader-first-page), and RUNS NOTHING at import, because the shared `RepertoireManager.tsx` imports it
   and a top-level statement lands in the school's dist). Firestore:
   `markings/{ownerId}/parts/{partKey}/pages/{page}` = `{ sha256, strokes: {
   [id]: {tool, color, w, pts, t, a?, x?} } }` (`color`: `k`, `r`, `b` or
@@ -220,7 +221,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   and `docs/reader-layers.md`): breath mark and fingering stamps, typed
   text (`tx`, one point and `s`), and white-out (`wo`), which is drawn as
   paper white on ITS OWN canvas under every other mark, shared layers
-  included: do not draw it on the ink canvas (that one is multiplied). Per
+  included: do not draw it on the ink canvas (that one is multiplied). On
+  screen it is the page's own colour (`paperNow`: cream with Sepia on), white
+  in every copy and print; never tint its canvas, pictures lie on it too. Per
   player per part, on the settings doc's `prefs`: trim margins, fit width,
   more contrast, zoom, bookmarks (`bm`, by the part file's own page),
   `bare`, and `two` (score view, #reader-score-view: on a wide area this page
@@ -280,7 +283,7 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   `getUserMedia`, no recognition, no new dependency. The office's library is
   a header button
   (`LibraryButton`, a ternary on an existing child), not a tab: a tab would
-  change the school's bundle. The office's library also lists every posted
+  change the school's bundle. Back closes it, and a part open inside it closes first. The office's library also lists every posted
   part by piece (#library-shelf, `shelf` on `Library`, passed only by
   `LibrarySheet`): a list of Repertoire's parts, never copies, opened with
   the office's own marks keyed by the part's path. Do not pass `shelf` from
@@ -387,9 +390,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   copy is offered wherever a writer opens a part, alone or in a book
   (Repertoire, the office "My library" via `LibrarySheet` `layerFor`, a
   player's "My library", the concert's part book, setlists, score books). A score book opens ONE score at a time (#reader-phone-memory; Grant, 2026-12-20: a whole concert in one book closed iPhone Safari); the reader's Setlist and foot arrows open the concert's others (`setlist` on the `Book`). Never build every score into one book again.
-  With Mark on, a row at the top of the page holds both choices side by side,
-  "Only me" and "Everyone with this part", and a standing line in the
-  layer's colour; never go back to one button that flips. The seat is the
+  The marking bar names the layer the pen is on, and its card is where it is
+  chosen (#reader-layer-name, `aiso-reader-layers.md`); never a button that
+  flips, and no row at the top of the page. The seat is the
   seat of the part ON THE PAGE (`ReaderMarks.layerFor(path)`; `layer` is the
   one-seat form Repertoire still passes, and `RepertoireManager.tsx` is in
   the school bundle, so leave it): turning to a part with no such seat puts

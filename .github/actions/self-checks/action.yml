@@ -932,6 +932,12 @@ runs:
       run: node --experimental-strip-types src/director/member/selectPlace.selfcheck.ts
       shell: bash
 
+    # Typed words (#reader-page-text): a long line breaks at a space, a word
+    # longer than the line is cut, and what is broken stays as it is.
+    - name: Check how typed words break into lines
+      run: node --experimental-strip-types src/director/member/words.selfcheck.ts
+      shell: bash
+
     - name: Check the reader's shapes
       run: node --experimental-strip-types src/director/member/shapes.selfcheck.ts
       shell: bash
@@ -974,6 +980,18 @@ runs:
     # the copies, the delete and the offline copy know every layer.
     - name: Check the reader's own layers
       run: node --experimental-strip-types src/director/member/ownLayers.selfcheck.ts
+      shell: bash
+
+    # The second page of colours (#reader-more-colours): 37 in all with the
+    # first eleven, no two alike, every one a colour a mark may have.
+    - name: Check the reader's second page of colours
+      run: node --experimental-strip-types src/director/member/colours.selfcheck.ts
+      shell: bash
+
+    # A layer copied (#reader-layer-copy): every mark that shows, page for
+    # page, none that was erased, and for the person who copied it alone.
+    - name: Check copying a layer
+      run: node --experimental-strip-types src/director/member/layerCopy.selfcheck.ts
       shell: bash
 
     # Where a touch lands on a page and where a mark shows (#reader-crop):
@@ -1316,4 +1334,9 @@ runs:
     # print says so, and no row keeps a secret or the words of a message.
     - name: History self-check
       run: npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/history.selfcheck.ts
+      shell: bash
+
+    # A failed save says so in the Hub's words, never a service's own.
+    - name: Plain error self-check
+      run: npx tsx src/shared/plainError.selfcheck.ts
       shell: bash

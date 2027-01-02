@@ -22,6 +22,7 @@ import { Fold } from '../quiet/Fold';
 import type { DirNavigate } from '../types-nav';
 import type { Student, Ensemble, RosterOverride, CalendarEvent } from '../types';
 import { studentMatchesQuery } from '../studentSearch';
+import { plainError } from '../../shared/plainError';
 
 /** Roster context carried into the sentence page from the by-date flow. */
 interface Prefill { ensembleId?: string; date?: string }
@@ -456,7 +457,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
       setDestId('');
       setEndDate('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     } finally { setBusy(false); }
   }
 

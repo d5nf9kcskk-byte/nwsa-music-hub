@@ -1,14 +1,16 @@
 import { Pick } from '../../shared/Pick';
 import { Fragment, useMemo, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
+import { Fold } from '../quiet/Fold';
 import { useEvents } from '../hooks/useEvents';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
+import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { lastFirst } from '../../shared/personName';
 import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { todayStr, addDays, formatDate, formatTime, formatTimeRange } from '../utils';
-import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp, stillToCome } from './personnelOrder';
+import { todayStr, addDays, formatDate, formatTime, formatTimeRange, keepTimes } from '../utils';
+import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp, stillToCome, seatedAt } from './personnelOrder';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import type { Contract, Ensemble, Personnel, ServiceAttendanceStatus } from '../types';
@@ -42,8 +44,12 @@ interface Props {
   personnel: Personnel[];
   contracts: Contract[];
   ensembles: Ensemble[];
+  /** The players or their contracts are still on their way. */
+  rosterLoading: boolean;
   /** Start on this service instead of the nearest one (opened from Today). */
   initialEventId?: string;
+  /** Its day, so the range reaches it: without it a call further off than the range opened the nearest call's roll. */
+  initialDate?: string;
   onClose: () => void;
 }
 
@@ -65,16 +71,16 @@ export function ServiceAttendanceSheet({ onClose, ...rest }: Props) {
   );
 }
 
-export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }: Omit<Props, 'onClose'>) {
+export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, initialEventId, initialDate = todayStr() }: Omit<Props, 'onClose'>) {
   const today = todayStr();
-  const [from, setFrom] = useState(() => addDays(today, -WINDOW_BACK_DAYS));
-  const [to, setTo] = useState(() => addDays(today, WINDOW_AHEAD_DAYS));
+  const [from, setFrom] = useState(() => [addDays(today, -WINDOW_BACK_DAYS), initialDate].sort()[0]);
+  const [to, setTo] = useState(() => [addDays(today, WINDOW_AHEAD_DAYS), initialDate].sort()[1]);
   const [everyone, setEveryone] = useState(false);
   const { events, loading: eventsLoading, updateEvent } = useEvents({ from, to });
   // Every concert, not just this window's: a concert-only contract calls its
   // player to the rehearsals before that concert (calledIds), which may be
   // weeks past the window's end.
-  const { events: concerts } = useEvents({ types: ['Concert'] });
+  const { events: concerts, loading: concertsLoading } = useEvents({ types: ['Concert'] });
 
   // Services = anything called with an orchestra on it, in the order they
   // happen. Cancelled services take no roll.
@@ -90,6 +96,8 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   const [openedAt] = useState(() => new Date().toTimeString().slice(0, 5));
   const service = (picked != null ? services.find(e => e.id === picked) : undefined)
     ?? defaultService(services, today, openedAt);
+  /** A day still to come: nobody is "here" yet, and there is no roll to finish. */
+  const ahead = !!service && service.date > today;
   /** A tap that waits for a yes: one that would take away an Excused mark, or
    *  one that marks a call still to come (#roll-ahead). `clears` is which of
    *  the two was asked, so a mark changed meanwhile cannot change the question. */
@@ -118,14 +126,15 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   // member of its ensembles, sub list included, and says so.
   const called = useMemo(() => (service ? calledIds(contracts, service, concerts) : new Set<string>()), [contracts, service, concerts]);
   const byContract = !everyone && called.size > 0;
+  const { concertDocs: seating } = useConcertPersonnel();
   const roster = useMemo(() => {
     if (!service) return [];
-    return personnel
+    return seatedAt(personnel, service, concerts, seating)
       .filter(p => p.status !== 'Inactive' && (byContract
         ? called.has(p.id)
         : p.ensembleIds?.some(id => service.ensembleIds.includes(id))))
       .sort(byScoreSectionSeat);
-  }, [personnel, service, called, byContract]);
+  }, [personnel, service, concerts, seating, called, byContract]);
 
   const n = (st: ServiceAttendanceStatus) => roster.filter(p => recordMap[p.id]?.status === st).length;
   const here = roster.filter(p => !recordMap[p.id] || recordMap[p.id].status === 'Late').length;
@@ -143,35 +152,45 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
 
   return (
         <>
-          <div className="dir-field-row">
-            <div className="dir-field">
-              <label className="dir-label" htmlFor="svc-from">From</label>
-              <input id="svc-from" className="dir-input" type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} />
-            </div>
-            <div className="dir-field">
-              <label className="dir-label" htmlFor="svc-to">To</label>
-              <input id="svc-to" className="dir-input" type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} />
-            </div>
-          </div>
           {services.length === 0 ? (
             <div className="dir-empty-inline">
-              {eventsLoading ? 'Loading calls…' : 'No calls on the calendar in these dates. Widen the range above.'}
+              {eventsLoading ? 'Loading calls…' : 'No calls on the calendar in these dates. Choose other dates below.'}
             </div>
           ) : (
-            <>
-              <div className="dir-field">
-                <label className="dir-label">Call</label>
-                <Pick
-                  className="dir-select"
-                  value={service?.id ?? ''}
-                  onChange={e => { setPicked(e.target.value); setWaiting(null); }}
-                >
-                  {services.map(e => (
-                    <option key={e.id} value={e.id}>{serviceLabel(e, true)}</option>
-                  ))}
-                </Pick>
+            <div className="dir-field">
+              <label className="dir-label" htmlFor="svc-call">Call</label>
+              <Pick
+                id="svc-call"
+                className="dir-select"
+                value={service?.id ?? ''}
+                onChange={e => { setPicked(e.target.value); setWaiting(null); }}
+              >
+                {services.map(e => (
+                  <option key={e.id} value={e.id}>{serviceLabel(e, true)}</option>
+                ))}
+              </Pick>
+            </div>
+          )}
+          {/* Drawn with calls or without, so a date box keeps its place while the calls change. Fold never closes itself under a hand. */}
+          <div className="dir-tmpl-tokens pers-dates">
+            <Fold title="Other dates" open={!eventsLoading && services.length === 0}>
+              <div className="dir-field-row">
+                <div className="dir-field">
+                  <label className="dir-label" htmlFor="svc-from">From</label>
+                  <input id="svc-from" className="dir-input" type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} />
+                </div>
+                <div className="dir-field">
+                  <label className="dir-label" htmlFor="svc-to">To</label>
+                  <input id="svc-to" className="dir-input" type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} />
+                </div>
               </div>
-
+            </Fold>
+          </div>
+          {services.length > 0 && (rosterLoading || concertsLoading ? (
+            // Before they arrive the roll would say that no contract covers the call.
+            <p className="dir-loading" role="status">Loading the players…</p>
+          ) : (
+            <>
               <label className="pers-service">
                 <input type="checkbox" className="tick" checked={byContract} disabled={called.size === 0} onChange={e => setEveryone(!e.target.checked)} />
                 <span>Only people contracted for this call{called.size === 0 ? ' (no contract covers it, so everyone in the ensemble is listed)' : ''}</span>
@@ -181,12 +200,16 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                 <div className="dir-empty-inline">No active personnel in this call’s ensemble.</div>
               ) : (
                 <>
-                  {service && <h3 style={{ margin: '4px 0 10px', fontSize: 16, fontWeight: 700 }}>{serviceLabel(service)}</h3>}
                   <p className="dir-att-summary dir-svc-att-summary">
-                    <ClipboardList size={13} /> <strong>{here}</strong> of {roster.length} here
-                    {ROLL_MARKS.map(({ status }) => n(status) > 0 && <span key={status}> · <strong>{n(status)}</strong> {status.toLowerCase()}</span>)}
-                    {loading && ' · loading…'}
+                    {/* One run of words: the row is a flex box, which would put a gap round every number. */}
+                    <ClipboardList size={13} /> <span>
+                      <strong>{here}</strong> of {roster.length} {ahead ? 'expected' : 'here'}
+                      {ROLL_MARKS.map(({ status }) => n(status) > 0 && <span key={status}>&nbsp;· <strong>{n(status)}</strong> {status.toLowerCase()}</span>)}
+                      {loading && '\u00a0· loading…'}
+                    </span>
                   </p>
+                  {/* The picker above says which call this is. A screen reader hears it from the list, end time and orchestra too. */}
+                  <div className="pers-roll" role="group" aria-label={service && serviceLabel(service)}>
                   {roster.map((p, i) => {
                     const rec = recordMap[p.id];
                     const current = rec?.status;
@@ -194,6 +217,8 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                     const section = p.section || p.instrument || 'Other';
                     const prev = roster[i - 1];
                     const ask = waiting?.id === p.id ? waiting : null;
+                    /** What the heading over the row leaves out. */
+                    const words = [p.section && !sectionIsInstrument(p) ? p.instrument : null, p.seat != null ? `Chair ${p.seat}` : null].filter(Boolean).join(' · ');
                     return (
                       <Fragment key={p.id}>
                         {(!prev || (prev.section || prev.instrument || 'Other') !== section) && (
@@ -202,10 +227,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                         <div className="dir-svc-att-row">
                           <div className="dir-roster-info">
                             <div className="dir-roster-name">{name}</div>
-                            <div className="dir-roster-detail">
-                              {[p.section, sectionIsInstrument(p) ? null : p.instrument, p.seat != null ? `Seat ${p.seat}` : null]
-                                .filter(Boolean).join(' · ')}
-                            </div>
+                            {words && <div className="dir-roster-detail">{words}</div>}
                             {rec?.updatedBy && rec.updatedAt && (
                               <div className="dir-roster-detail">{rec.status} marked by {rec.updatedBy}, {markedAt(rec.updatedAt)}</div>
                             )}
@@ -249,12 +271,13 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                       </Fragment>
                     );
                   })}
+                  </div>
                   {service && (
                     <div className="dir-signup-qedit-row pers-roll-stamp">
                       <span className="dir-field-hint">
-                        {stamp ? `Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${n('Absent')} absent` : canFinish ? 'Roll not finished yet.' : 'Roll not finished yet. An Owner or Admin finishes it.'}
+                        {stamp ? keepTimes(`Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${n('Absent')} absent`) : ahead ? 'This call has not started yet.' : canFinish ? 'Roll not finished yet.' : 'Roll not finished yet. An Owner or Admin finishes it.'}
                       </span>
-                      {canFinish && (
+                      {canFinish && !ahead && (
                         <button className="dir-btn dir-btn-primary" onClick={() => void finishRoll()}>
                           {stamp ? 'Finish roll again' : 'Finish roll'}
                         </button>
@@ -264,7 +287,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                 </>
               )}
             </>
-          )}
+          ))}
         </>
   );
 }

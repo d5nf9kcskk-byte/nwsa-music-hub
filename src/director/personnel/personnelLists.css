@@ -12,7 +12,7 @@
 .pl h2:focus { outline: none; }
 .pl-picks { display: flex; flex-wrap: wrap; gap: 12px; }
 .pl-picks label { display: grid; gap: 4px; flex: 1 1 200px; min-width: 0; max-width: 360px; font-size: 13px; font-weight: 700; }
-.pl-picks .dir-select { width: 100%; min-height: 44px; }
+.pl-picks .dir-select { width: 100%; min-height: 44px; font-weight: 400; }
 .pl-about { display: grid; gap: 4px; font-size: 13px; color: var(--dir-text-muted); }
 .pl-about p { margin: 0; }
 .pl-about b { color: var(--dir-text); }
@@ -48,9 +48,9 @@
   .pl-table tbody th { overflow-wrap: break-word; min-width: 72px; }
   .pl-under { display: grid; gap: 1px; font-weight: 400; color: var(--dir-text-muted); overflow-wrap: anywhere; }
 }
-/* A small phone: the name has the line to itself and the amounts stand under it, so a long surname and the last amount
+/* A phone: the name has the line to itself and the amounts stand under it, so a long surname and the last amount
    are both whole (#no-cut-words). The cells of every row share the line evenly, so the columns still line up. */
-@container (max-width: 23em) {
+@container (max-width: 25em) {
   .pl-table, .pl-table :is(thead, tbody, tfoot) { display: block; }
   .pl-table tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--dir-border); }
   .pl-table tr > :is(th, td) { flex: 1 1 0; min-width: 0; border-bottom: 0; }

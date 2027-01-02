@@ -3,6 +3,7 @@ import type {
   Announcement, CalendarEvent, ConcertPersonnel, Contract, ContractLineItem, ContractStatus, ContractTemplate, Ensemble,
   LibraryDocument, Payment, Personnel, PersonnelContact, RepertoirePiece, ServiceAttendance, SignupForm,
 } from '../types';
+import type { Director } from './useDirectors';
 
 /**
  * Local development fixtures for an ADULT orchestra (#personnel): one paid
@@ -35,6 +36,13 @@ const day = (offset: number) => addDays(todayStr(), offset);
 const ago = (days: number) => Date.now() - days * 86_400_000;
 /** "Okwuosa, Amara" → "Amara Okwuosa": a typed signature, and half an address. */
 const firstLast = (name: string) => name.split(', ').reverse().join(' ');
+
+/** The Admins list: the Owner who is looking at it, an admin who has signed in, and someone with two levels who has not. */
+export const FIXTURE_ADMINS = (__ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
+  { email: 'fixtures@local', name: 'Fixture Director', roles: ['owner'], boundUid: 'fx-1', googleSub: 'fx-1', assignedEnsembleIds: ['orchestra'] },
+  { email: 'renata.villalobos.office@example.org', name: 'Renata Villalobos', roles: ['director'], boundUid: 'fx-2', googleSub: 'fx-2' },
+  { email: 'theodora.castellanos@example.org', roles: ['personnel', 'librarian'] },
+] : []) as Director[];
 
 export const ADULT_ENSEMBLES: Ensemble[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   { id: 'orchestra', name: 'Orchestra', order: 1, defaultLocation: 'Rehearsal Hall', conductorName: 'Camille Desrosiers' },
@@ -101,6 +109,8 @@ export const ADULT_PIECES: RepertoirePiece[] = __ORG_PERSONNEL__ && import.meta.
     memberParts: ['Score', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses']
       .map(label => ({ label, role: label === 'Score' ? 'score' as const : 'part' as const, path: `members/parts/fx-radetzky/${label}.pdf`, sha256: '' })),
   },
+  // No composer and on no program: its line in Repertoire is its length alone.
+  { id: 'fx-fanfare', ensembleIds: ['orchestra'], order: 7, title: 'Opening fanfare', duration: 1 },
 ] : [];
 
 // Tonight is the first of four services: two evening rehearsals, the dress,
@@ -152,13 +162,14 @@ export const ADULT_EVENTS: CalendarEvent[] = __ORG_PERSONNEL__ && import.meta.en
 export const ADULT_ANNOUNCEMENTS: Announcement[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   {
     id: 'fx-ann-schedule', ensembleId: null, title: "New Year's Concert: the schedule is posted",
-    body: 'Two evening rehearsals, the dress and the concert are on the calendar, with the order for each night in its notes. Your calls are on your page in the Hub, and Alerts on this phone tells you of a new announcement or a same-day change.',
+    body: 'Two evening rehearsals, the dress and the concert are on the calendar, with the order for each night in its notes. Your calls are on your page in the Hub, and Alerts on this device tells you of a new announcement or a same-day change.',
     priority: 'important', pinned: true, createdAt: ago(3),
     links: [{ label: "New Year's Concert", url: '/event/fx-new-years-concert' }],
   },
   {
     id: 'fx-ann-load-in', ensembleId: null, title: 'Parking and load-in at the hall',
-    body: 'Park in the garage behind the hall and bring your ticket to the stage door. Basses, harp and percussion: the loading dock is open from 5:30 PM for the dress and the concert.',
+    // Typed blank lines and a long named link, as a real post has: it is cut between two lines, and the link between two words.
+    body: 'Park in the garage behind the hall and bring your ticket to the stage door.\n\nBasses, harp and percussion: the loading dock is open from 5:30 PM for the dress and the concert. [Loading dock, stage door and rehearsal room directions](/documents)\n\nPlease be in your chair ten minutes before the tuning note.',
     priority: 'info', createdAt: ago(1),
   },
   {
@@ -453,10 +464,13 @@ export const FIXTURE_MEMBER_PERSONNEL_ID = 'fx-p02';
  */
 const fxThread = (personnelId: string, name: string, lastFrom: 'member' | 'staff', lastText: string, lastAt: number, read: { staffReadAt?: number; memberReadAt?: number }) =>
   ({ personnelId, name, lastFrom, lastText, lastAt, ...read });
+/** A horn player who has only been sent a message to the section (#sent-shows). */
+const FX_HORNS_AT = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? Date.now() - 20 * 60_000 : 0;
 export const FIXTURE_THREADS = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   fxThread('fx-p17', 'Okwuosa, Amara', 'member', 'Is the dress rehearsal call 6:00 or 6:30? My bus gets in at 6:10.', Date.now() - 40 * 60_000, { staffReadAt: ago(2) }),
   fxThread('fx-p02', 'Kowalczyk, Dominik', 'staff', 'Yes, the piccolo part is in your Hub now. Open it from My parts.', Date.now() - 3 * 3_600_000, { staffReadAt: Date.now(), memberReadAt: ago(1) }),
   fxThread('fx-p26', 'Villanueva, Rafael', 'staff', 'Got it, thank you. Your check goes out Friday.', ago(1), { staffReadAt: Date.now(), memberReadAt: Date.now() }),
+  { ...fxThread('fx-p09', 'Raman, Kavya', 'staff', 'One horn in the waltz Hi Kavya, just first horn from 15 to 18, please.', FX_HORNS_AT, {}), broadcastAt: FX_HORNS_AT },
 ] : [];
 export const FIXTURE_THREAD_MESSAGES: Record<string, { id: string; from: 'member' | 'staff'; text: string; at: number; byName?: string }[]> = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? {
   'fx-p17': [
@@ -471,14 +485,19 @@ export const FIXTURE_THREAD_MESSAGES: Record<string, { id: string; from: 'member
     { id: 'm1', from: 'member', text: 'Has my fee for the Saturday service been sent?', at: ago(2) },
     { id: 'm2', from: 'staff', text: 'Got it, thank you. Your check goes out Friday.', at: ago(1), byName: 'Camille' },
   ],
+  'fx-p09': [
+    { id: 'fx-b0', from: 'staff', text: 'One horn in the waltz\n\nHi Kavya, just first horn from 15 to 18, please.\n\nSent to the Horn section.', at: FX_HORNS_AT, byName: 'Camille' },
+  ],
 } : {};
 const fxTo = (rows: [string, string, string, string?][]) => rows.map(([personnelId, name, state, error]) => ({ personnelId, name, state, updatedAt: Date.now() - 3_600_000, ...(error ? (state === 'shared' ? { with: error } : { error }) : {}) }));
 export const FIXTURE_BROADCASTS = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
+  { id: 'fx-b0', byEmail: 'camille@example.org', subject: 'One horn in the waltz', body: 'Hi {name}, just first horn from 15 to 18, please.', audience: 'section', section: 'Horn', email: false, queuedAt: FX_HORNS_AT, status: 'queued', counts: { hub: 1, send: 0, noAddress: 0, sent: 0, failed: 0 } },
   { id: 'fx-b1', byEmail: 'camille@example.org', subject: 'Dress rehearsal call is 6:30', body: 'Hi {name},\n\nThe call for Saturday’s dress is 6:30, not 6:00. Black and bring your stand light.', audience: 'all', queuedAt: Date.now() - 2 * 3_600_000, status: 'queued', counts: { send: 10, noAddress: 2, sent: 7, failed: 1 } },
   { id: 'fx-b2', byEmail: 'camille@example.org', subject: 'Strings: bowings are final', body: 'The bowings in your folder are final. Please mark them tonight.', audience: 'section', section: 'Violin I', queuedAt: ago(1), status: 'queued', counts: { send: 3, noAddress: 0, shared: 1, sent: 3 } },
   { id: 'fx-b3', byEmail: 'camille@example.org', subject: 'Parking for Sunday', body: 'Use the north lot.', audience: 'all', queuedAt: ago(2), status: 'refused', reason: 'The Hub has reached its daily limit for email. Nothing was sent. The limit resets today at 7:00 PM EST. Send it then, or from your own email.' },
 ] : [];
 export const FIXTURE_BROADCAST_TO: Record<string, ReturnType<typeof fxTo>> = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? {
+  'fx-b0': fxTo([['fx-p09', 'Raman, Kavya', 'hub']]),
   'fx-b1': fxTo([
     ['fx-p01', 'Khoury, Rania', 'sent'], ['fx-p02', 'Kowalczyk, Dominik', 'sent'], ['fx-p03', 'Teixeira, Ines', 'sent'], ['fx-p04', 'Oyelaran, Tobi', 'sent'],
     ['fx-p05', 'Seo, Minjun', 'sent'], ['fx-p06', 'Abernathy, Quentin', 'failed', 'The address was rejected. Check the email on the player’s card in Personnel.'],

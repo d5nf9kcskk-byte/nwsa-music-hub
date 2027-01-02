@@ -50,6 +50,9 @@ export function formatTime(t?: string): string {
   return `${h}:${m} ${ampm}`;
 }
 
+/** "7:30 PM" stays whole: a line never breaks before AM or PM, nor starts with the dot between two facts. For words on a screen only. */
+export const keepTimes = (s: string) => s.replace(/ (AM|PM)\b/g, '\u00a0$1').replace(/\b(Call|Starts) (?=\d)/g, '$1\u00a0').replace(/ · /g, '\u00a0· ');
+
 export function formatTimeRange(start?: string, end?: string): string {
   if (!start && !end) return '';
   if (start && end) return `${formatTime(start)} – ${formatTime(end)}`;

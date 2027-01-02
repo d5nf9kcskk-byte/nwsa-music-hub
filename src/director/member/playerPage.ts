@@ -39,13 +39,13 @@ export function callPlan(all: CalendarEvent[], today = '', now = ''): {
   const live = calls.filter(e => !isCancelled(e));
   const rehearsal = live.find(e => e.type !== 'Concert');
   const ahead = rehearsal ? calls.slice(0, calls.indexOf(rehearsal)).filter(isCancelled) : [];
-  return { live, rehearsal, ahead, after: calls.filter(e => !ahead.includes(e)).slice(0, 5) };
+  return { live, rehearsal, ahead, after: calls.filter(e => !ahead.includes(e)) };
 }
 
 /** "Call 6:30 PM · Starts 7:30 PM" when there is a call time, so a player never
- *  has to guess which time a bare "6:30 PM" is; a plain range otherwise. */
-export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'endTime'>): string {
-  if (!e.callTime) return formatTimeRange(e.startTime, e.endTime);
+ *  has to guess which time a bare "6:30 PM" is; a plain range otherwise. A rehearsal or a concert with no time set says so. */
+export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'endTime'> & { type?: CalendarEvent['type'] }): string {
+  if (!e.callTime) return formatTimeRange(e.startTime, e.endTime) || (e.type === 'Concert' || e.type === 'Rehearsal' ? 'Time TBA' : '');
   return [`Call ${formatTime(e.callTime)}`, e.startTime ? `Starts ${formatTime(e.startTime)}` : ''].filter(Boolean).join(' · ');
 }
 
@@ -114,7 +114,7 @@ export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'
   if (c.status !== 'Signed' && c.status !== 'Countersigned') {
     const pay = payments.length ? { note: payWords(c, payments) } : {};
     return c.termsText?.trim()
-      ? { pill: 'Sent to you', line: 'Read the agreement below, then tap “I accept” to sign it.', ...pay }
+      ? { pill: 'Sent to you', line: 'Read the agreement below, then tap “I\u00a0accept” to sign it.', ...pay }
       : { pill: 'Sent to you', line: 'The office has not attached the agreement yet. They will let you know when it is ready to sign.', ...pay };
   }
   const pill = c.status === 'Countersigned' ? 'Signed by both' : 'Signed';
@@ -413,10 +413,6 @@ export function bookCount(rows: readonly BookRow[], order: string): string {
 
 /** A TACET page's line in the contents: the page the book shows there. */
 export const TACET_ROW = 'Tacet: the orchestra does not play it';
-
-/** A note that only repeats the Cancelled tag beside it adds nothing. */
-export const noteRepeatsTag = (note: string | undefined, tag: string): boolean =>
-  (note ?? '').trim().replace(/[.!]+$/, '').toLowerCase() === tag.toLowerCase();
 
 /** Sign out asks first, and Cancel keeps everything: the parts are deleted
  *  only once the session has really ended (AuthGate's auth listener), never

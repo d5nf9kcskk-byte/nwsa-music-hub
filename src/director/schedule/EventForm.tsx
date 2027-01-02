@@ -51,6 +51,7 @@ import { schoolTally } from '../../shared/equipmentRoster';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { richTextToPlain } from '../../shared/richTextParse';
 import { Fold, SchoolFold } from '../quiet/Fold';
+import { plainError } from '../../shared/plainError';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
 // must sit in the audience, whether a concert counts for the semester, and
@@ -589,7 +590,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       onClose();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 
@@ -717,7 +718,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               value={form.ensembleIds}
               onChange={setEnsembleIds}
               label={__ORG_PERSONNEL__ ? "Ensembles this is for" : "Ensembles and classes this is for"}
-              emptyLabel={__ORG_PERSONNEL__ ? 'None, for everyone' : 'None — a school-wide item'}
+              emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None — a school-wide item'}
               tools={musicIds.length > 0 ? (
                 <button
                   type="button"

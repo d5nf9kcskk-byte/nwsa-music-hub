@@ -4,6 +4,8 @@ import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebas
 import { storage } from '../firebaseAuth';
 import type { Attachment } from '../types';
 import { isImageAttachment } from '../../shared/announcementMedia';
+import { MB } from '../../shared/duration';
+import { plainError } from '../../shared/plainError';
 
 interface Props {
   attachments: Attachment[];
@@ -27,7 +29,9 @@ export function FileUpload({ attachments, onChange, folder, assignmentId, single
   const base = folder ?? `assignments/${assignmentId ?? 'misc'}`;
 
   async function handleFile(file: File) {
-    if (!storage) { setError('Storage not configured.'); return; }
+    if (!storage) { setError('Files cannot be uploaded on this copy of the Hub.'); return; }
+    // storage.rules refuses a bigger one, and only after the whole upload.
+    if (file.size >= 50 * MB) { setError('That file is over 50 MB. Choose a smaller one.'); return; }
     setError('');
     setProgress(0);
     try {
@@ -53,16 +57,7 @@ export function FileUpload({ attachments, onChange, folder, assignmentId, single
       const next = { name: file.name, url, size: file.size };
       onChange(single ? [next] : [...attachments, next]);
     } catch (e) {
-      // Firebase Storage requires the paid Blaze plan; on the free plan there's
-      // no bucket, so every upload fails with a storage/* code (the cryptic
-      // "storage/unknown"). Translate that into a plain-English nudge toward the
-      // link field every upload surface already offers, instead of the raw code.
-      const code = (e as { code?: string }).code ?? '';
-      setError(
-        code.startsWith('storage/')
-          ? 'File uploads aren’t available on this plan. Add a link instead (upload the file to Google Drive, then paste its share link below).'
-          : e instanceof Error ? e.message : 'Upload failed.',
-      );
+      setError(plainError(e, 'That file did not upload. Check your connection, then try again, or add a link instead.'));
     } finally {
       setProgress(null);
       if (inputRef.current) inputRef.current.value = '';

@@ -150,7 +150,7 @@ for (const id of ['staff', 'rect', 'rectf', 'oval', 'ovalf', 'cresc', 'dim'] as 
 {
   const s = make('arrow', 100, 200, 200, 200, 1), big = { ...s, ...resized(s, 6) }, f = ends(findShape(big));
   check(big.w === 6 && f?.id === 'arrow' && near(f.ends, [100, 200, 200, 200]) && markBox(big).y1 - markBox(big).y0 > 2 * (markBox(s).y1 - markBox(s).y0), 'an arrow\'s head grows with its line');
-  check(Object.keys(resized(make('staff'), 3)).join() === 'w' && resized(make('line'), 99).w === 8, 'anything else only gets thicker, inside the range');
+  check(Object.keys(resized(make('staff'), 3)).join() === 'w' && resized(make('line'), 99).w === 10, 'anything else only gets thicker, inside the range');
 }
 
 // ── Handles on screen ──

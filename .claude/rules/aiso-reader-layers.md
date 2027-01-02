@@ -3,9 +3,9 @@ paths:
   - "src/director/member/ownLayers.ts"
   - "src/director/member/ownLayers.selfcheck.ts"
   - "src/director/member/LayersCard.tsx"
+  - "src/director/member/layerCopy.ts"
   - "src/director/member/layersCard.css"
   - "src/director/member/SwipeDelete.tsx"
-  - "src/director/member/typingUndo.ts"
   - "src/director/member/layers.ts"
   - "src/director/member/markStore.ts"
   - "scripts/reader-layers.browser-check.mjs"
@@ -17,6 +17,16 @@ Grant, 2026-12-31: "what happened to layers and the way that the layers show und
 for the player's own marks. The shared Section and Orchestra layers are `aiso-player-2.md` and
 `docs/reader-layers.md`. How it works in full: that file, "Layers of your own".
 
+- **The marking bar alone says which layer the pen is on** (#reader-layer-name; Grant, 2027-01-01: "Only have it show in the
+  marking bar ... not in that top bar at the top"). No row and no standing line over the page, for anyone. What keeps people
+  from writing on everyone's copy by mistake, so none of it may go: marking always opens on their own marks; the name is on
+  the bar at every width, never cut (it wraps between words; only a word wider than the button breaks), and is `sticky`, so it never scrolls away; a shared layer has its shape, fills the button and
+  frames the page in its colour; each row of the card says who sees it (`sees`); and a screen reader hears each change.
+- **What is said about it lies over the page** until the next touch, in a place of its own (`otherPart`, `nowhere`), never in
+  `inkNote`, where it would wipe a warning that marks were not saved or sent; and only when it matters: the pen put back on
+  their own (`OWN_AGAIN`), a mark made, changed or taken on another part than the bar names, where the pen is on another layer
+  (`sayElsewhere`, every time, from `remember`, which every change to a mark but Undo and Redo goes through),
+  a page that takes no marks once they try (`nowhere`). Pages not sent are the number on Send.
 - **The first layer is the marks a player always had**, on the part's own path (`ownPath(path, 'my')` is `path`). It is
   never moved, rewritten or deleted. Every other layer is one more private marks space at
   `markKey(ownPath(path, id))`, as a draft is, so the rules needed no change. Never give a layer the id `o` or `s`.
@@ -40,12 +50,17 @@ for the player's own marks. The shared Section and Orchestra layers are `aiso-pl
 - **Gray is for the screen while marking only** (`grayed`, `GRAY_INK`): never in reading, concert mode, Save or Print, the
   browser's own Print included (`onSheet`: painted again in full colour as the print begins, one row of pixels taller, for Chrome prints a hole where a canvas is cleared at its own size). Only `paintInk` names the bright layer to `drawMarks`. Run
   `node scripts/reader-layers.browser-check.mjs` after a change to the card or the gray.
+- **A copied layer is in memory only** (`layerCopy.ts`, #reader-layer-copy), for the person who copied it: never on the
+  device, never sent. `fillOwn` gives the new layer its key BEFORE it writes, since `send` keeps nothing without one, and
+  the card offers a copy only once that layer's marks have loaded, or half a layer would be kept as the whole. Its marks get
+  new ids (`anew`): the screen lifts a mark by its id on every layer, so one dragged on the copy hid the first. A part
+  opened by itself has an endless `count`, so the file's pages say what is past its end.
 - **`MAX_OWN` (8) limits adding, never showing.** One too many from a second device is still drawn.
 - **No browser box in the card** (#reader-swipe): a new layer's name has a page of its own, Edit renames in the row, and
   a delete is done at once with Undo (it only sets `x`). The pen goes back to a layer put back only once the list in hand
   says it is there: moved sooner, the reader takes it for one deleted on another device and moves the pen off it again.
-  Undo leaves a hidden layer hidden (`putBackOwn(…, true)`); Edit's Put back shows it. A name box keeps its own
-  Cmd/Ctrl+Z (`typingUndo.ts`), or the reader takes a pen stroke off the page for it.
+  Undo leaves a hidden layer hidden (`putBackOwn(…, true)`); Edit's Put back shows it. A box to type in keeps
+  its own Cmd/Ctrl+Z: the reader's key handler leaves it alone.
 - **The card saves nothing itself** and its motion is in `layersCard.css`, with none for reduced motion.
 
 Pinned in `ownLayers.selfcheck.ts`; the data is proved in `scripts/layers.emulator-check.mjs` and

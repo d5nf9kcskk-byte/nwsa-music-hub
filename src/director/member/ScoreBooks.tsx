@@ -37,7 +37,7 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
     .map(c => ({
       concert: c,
       scores: concertPieces(pieces, c).flatMap(p => (p.memberParts ?? []).filter(m => m.role === 'score')
-        .map((m): HubPart => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 }))),
+        .map((m): HubPart => ({ path: m.path, label: m.label, piece: p.title, composer: p.composer, sha256: m.sha256 }))),
     }))
     .filter(b => b.scores.length > 0), [events, pieces, today]);
 
@@ -59,7 +59,7 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
         items: [{ k: 'part' as const, path: s.path, label: s.label, piece: s.piece }],
       });
       if (book && still && !still()) return undefined;
-      if (book) onRead({ ...book, setlist: b.scores.map((x, j) => ({ title: x.piece, by: x.label, here: j === at, open: j === at ? undefined : ok => open(b, opener, j, ok) })) });
+      if (book) onRead({ ...book, setlist: b.scores.map((x, j) => ({ title: x.piece, by: x.label, composer: x.composer, here: j === at, open: j === at ? undefined : ok => open(b, opener, j, ok) })) });
       else fail(`${name}: there is nothing in it to open.`);
     } catch (err) {
       if (err instanceof PartRefused) { fail(`${name}: ${err.message}`); return bad; }

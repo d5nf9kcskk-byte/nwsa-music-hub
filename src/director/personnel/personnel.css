@@ -11,13 +11,14 @@
 /* Status pairs: done, waiting, refused. Solid, so each clears AA (4.5:1) on
    its own background in light and dark, glass or not: the player page's
    pairs (member.css). The attendance tokens painted amber and green text
-   at about 2:1 and 2.8:1 on these. */
-.dir-app {
+   at about 2:1 and 2.8:1 on these. On the page itself too, as the --dir-*
+   colours are: the reader opens its Assign panel from <body>, outside .dir-app. */
+:root, .dir-app {
   --pm-ok: #166534; --pm-ok-bg: #dcfce7;
   --pm-wait: #92400e; --pm-wait-bg: #fef3c7;
   --pm-bad: #991b1b; --pm-bad-bg: #fee2e2;
 }
-.dir-app[data-dir-theme="dark"] {
+html:has(.dir-app[data-dir-theme="dark"]), .dir-app[data-dir-theme="dark"] {
   --pm-ok: #86efac; --pm-ok-bg: #14532d;
   --pm-wait: #fcd34d; --pm-wait-bg: #422006;
   --pm-bad: #fca5a5; --pm-bad-bg: #450a0a;
@@ -50,6 +51,8 @@
 }
 .dir-w9-chip.on-file   { background: var(--pm-ok-bg);   color: var(--pm-ok); }
 .dir-w9-chip.requested { background: var(--pm-wait-bg); color: var(--pm-wait); }
+/* The tag beside a heading ("the office only"). director.css has it for a light page only, at 10px. */
+.dir-app .dir-detail-private { background: var(--pm-wait-bg); color: var(--pm-wait); font-size: 13px; border-radius: 999px; padding: 1px 10px 2px; }
 
 /* Read-only contract rows in the detail sheet. */
 .dir-pers-contract {
@@ -103,7 +106,7 @@
 }
 .dir-pers-contract-open:hover { background: var(--dir-surface-2); }
 
-/* Template list rows + starter buttons in the Templates drawer. */
+/* Template list rows in the Templates drawer. */
 .dir-tmpl-row {
   display: flex;
   align-items: center;
@@ -122,10 +125,11 @@
 .dir-tmpl-row:hover { background: var(--dir-surface-2); }
 .dir-tmpl-name { font-weight: 600; flex: 1; min-width: min-content; }
 .dir-tmpl-meta { font-size: 13px; color: var(--dir-text-muted); }
-.dir-tmpl-starters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .dir-tmpl-body { font-size: 13px; line-height: 1.5; }
-.dir-tmpl-tokens { margin: 4px 0 12px; font-size: 13px; }
+/* What can be put away under one line: the placeholders, the columns an import reads, Take Roll's dates. */
+.dir-tmpl-tokens { margin: 0; font-size: 13px; }
 .dir-tmpl-tokens summary { cursor: pointer; color: var(--dir-text-muted); font-weight: 600; }
+.dir-tmpl-tokens .dir-field-row { padding-top: 8px; }
 .dir-tmpl-tokens dl { margin: 6px 0 0; }
 .dir-tmpl-tokens dl > div { display: flex; gap: 10px; padding: 2px 0; }
 .dir-tmpl-tokens dt { min-width: 140px; flex-shrink: 0; }
@@ -211,6 +215,9 @@
   top: 0;
   z-index: 2;
 }
+/* The icon stays beside the count: on a phone it stood alone on a line above it. */
+.dir-att-summary.dir-svc-att-summary { flex-wrap: nowrap; }
+.dir-svc-att-summary > svg { flex-shrink: 0; }
 /* In a drawer it sticks past the drawer's own 16px, or names show above it. */
 .dir-drawer-body .dir-svc-att-summary { top: -16px; }
 .dir-svc-att-row {
@@ -226,13 +233,18 @@
 .dir-svc-att-btns .dir-att-btn { height: 34px; font-size: 13px; padding: 0 10px; }
 @media (min-width: 481px) {
   .dir-svc-att-btns { flex-wrap: nowrap; }
-  .dir-svc-att-btns .dir-att-btn { min-width: 0; flex: 0 0 auto; }
+  .dir-svc-att-btns .dir-att-btn { min-width: 84px; flex: 0 0 auto; } /* room for "Excused", so all three are one width */
 }
 @media (max-width: 480px) {
   .dir-svc-att-row { flex-wrap: wrap; padding: 6px 0; gap: 6px; }
   .dir-svc-att-btns { width: 100%; flex-wrap: wrap; }
-  .dir-svc-att-btns .dir-att-btn { min-width: min-content; flex: 1 1 auto; }
+  .dir-svc-att-btns .dir-att-btn { min-width: min-content; flex: 1 1 0; }
 }
+/* The names keep the page's own spacing inside their group, and a heading has the room a page's own headings have
+   (personnelStaffLook.css: 24px over it, 10px under). */
+.pers-roll { display: flex; flex-direction: column; gap: 14px; }
+.pers-roll > .dir-section-head { margin: 10px 0 -4px; }
+.pers-roll > :first-child { margin-top: 0; }
 /* Dark ink: white on the amber is about 2:1. */
 .dir-att-btn.svc-late.active {
   background: var(--dir-late);
@@ -264,7 +276,7 @@
 .dir-pay-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; }
 .dir-pay-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 /* Wide enough for "$ 260.00 (balance)" and "Check # (optional)", whole (#no-cut-words). */
-.dir-pay-form .dir-signup-qedit-row > :is(.dir-input, .dir-select) { min-width: min(100%, 190px); }
+.dir-pay-form .dir-signup-qedit-row > :is(.dir-input, .dir-select) { min-width: min(100%, 235px); }
 
 /* Importer preview. */
 .pers-import-refused { color: var(--dir-danger); font-size: 13px; }
@@ -297,7 +309,7 @@
 .pers-ask-words p { margin: 0 0 6px; }
 .pers-note { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .pers-note > p { margin: 0; }
-.dir-app .pers-bar .dir-input { width: 100%; box-sizing: border-box; min-height: 44px; background: #fff; color: #10151b; }
+.dir-app .pers-bar .dir-input { width: 100%; box-sizing: border-box; min-height: 44px; background: #fff; color: #10151b; --dir-text-muted: color-mix(in srgb, #10151b 70%, #fff); }
 
 /* The services picker on a contract. */
 .pers-services { max-height: 190px; overflow-y: auto; border: 1px solid var(--dir-border); border-radius: 12px; padding: 4px 10px; }
@@ -354,6 +366,7 @@
 /* "One of these": the tick box's own colours, round. */
 .pm-round { flex: none; width: 20px; height: 20px; border: 2px solid var(--dir-text-muted); border-radius: 999px; }
 .pm-round.on { background: radial-gradient(circle, var(--dir-text) 0 5px, transparent 5.5px); border-color: var(--dir-text); }
+.dir-app[data-dir-theme="dark"] .pm-round.on { --dir-text: var(--hub2-plum-text, var(--dir-blue-text)); }
 /* The numbers, in one line, and the emails to confirm beside them where there is room. */
 .pm-lines { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 24px; }
 .pm-sum { margin: 0; font-size: 15px; color: var(--dir-text-muted); }
@@ -400,7 +413,7 @@
 }
 span.pm-fill { cursor: default; }
 .pm-fill.full { background: var(--pm-ok-bg); color: var(--pm-ok); }
-.pm-fill.short { background: var(--dir-late-bg); color: var(--dir-text); }
+.pm-fill.short { background: var(--pm-wait-bg); color: var(--pm-wait); }
 .pm-need { display: inline-flex; align-items: center; gap: 10px; }
 .pm-needed { width: 72px; padding: 4px 8px; }
 .pm-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
@@ -446,7 +459,6 @@ span.pm-fill { cursor: default; }
 .pm-addrow .pm-addfee { grid-column: 1; }
 .pm-addname { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 6px; }
 .pm-addrow .pm-addname .dir-input { grid-column: auto; padding-inline: 12px 6px; }
-.pm-addrow .dir-btn { flex: 0 0 auto; }
 .pm-addnote { grid-column: 1 / -1; margin: 0; }
 
 /* The player card: a side panel on wide screens, a sheet on a phone. */
@@ -454,6 +466,11 @@ span.pm-fill { cursor: default; }
 .pc-head { display: flex; gap: 12px; align-items: flex-start; padding: 6px 72px 4px 16px; }
 /* The × stays at the card's corner however far the card scrolls. */
 .pc-drawer > .dir-drawer-close { position: sticky; top: 8px; z-index: 3; align-self: flex-end; flex-shrink: 0; margin: 8px 16px -52px 0; }
+/* -52px is for a 44px ×. On a laptop it is 36px, and there is no grab bar above the head to take up the rest. */
+@media (min-width: 1024px) {
+  .pc-drawer > .dir-drawer-close { margin-bottom: -44px; }
+  .pc-head { padding-top: 16px; }
+}
 .pc-avatar {
   width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
   background: var(--dir-blue); color: #fff; font-weight: 700;
@@ -468,7 +485,7 @@ span.pm-fill { cursor: default; }
 .pc-where { display: grid; grid-template-columns: 1fr 88px; gap: 8px; }
 .pc-seats { display: grid; gap: 8px; margin-top: 8px; }
 .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 72px 40px; align-items: end; }
-.pc-seats .pc-where .dir-tool-btn { justify-content: center; padding: 0; min-height: 40px; font-size: 18px; }
+.pc-seats .pc-where .dir-tool-btn { justify-content: center; padding: 0 0 7px; min-height: 40px; font-size: 18px; } /* the font draws its × 3.5px low */
 /* At 280px the card's top block was 146px wide and "Also plays in" got an 18px
    column, its picker over the Chair box. The initials step aside and the chair narrows. */
 @media (max-width: 359.98px) {
@@ -483,10 +500,10 @@ span.pm-fill { cursor: default; }
 .pc-pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pc-pill.ok { background: var(--pm-ok-bg); color: var(--pm-ok); }
 .pc-pill.warn { background: var(--pm-bad-bg); color: var(--pm-bad); }
-.pc-tabs { flex-shrink: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 8px 72px 8px 12px; }
+.pc-tabs { flex-shrink: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding: 8px 72px 8px 16px; }
 .pc-tabs > * { flex-shrink: 0; }
-@media (max-width: 359.98px) { .pc-tabs { flex-wrap: wrap; padding-right: 12px; } }
-.pc-staff { font-size: 11px; font-weight: 600; color: var(--dir-text-muted); }
+/* On the smallest phones all four fit beside the ×, which lies over this row once the card scrolls. */
+@media (max-width: 359.98px) { .pc-tabs { flex-wrap: wrap; padding-right: 60px; } .pc-drawer .pc-tabs > * { padding-inline: 10px; } }
 .pc-body { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 12px; align-content: start; }
 .pc-field { display: grid; gap: 4px; position: relative; }
 .pc-field-label { font-size: 13px; font-weight: 600; color: var(--dir-text-muted); }
@@ -496,6 +513,7 @@ span.pm-fill { cursor: default; }
 .pc-block > .dir-tool-btn { justify-self: start; }
 .pc-block-title { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 700; }
 .pc-note { margin: 0; font-size: 13px; color: var(--dir-text-muted); }
+.pc-row > .pc-note { flex: 1 1 100%; }
 /* A player's phone, one tap to dial (#tech-averse). */
 .pc-call { display: inline-flex; gap: 6px; align-items: center; justify-self: start; font-size: 15px; font-weight: 600; color: var(--dir-blue-text); }
 .pc-confirm { border-color: var(--dir-late); background: var(--dir-late-bg); }
@@ -516,16 +534,18 @@ span.pm-fill { cursor: default; }
 .pc-history span { font-size: 13px; color: var(--dir-text-muted); }
 .pc-saved { margin: 0; padding: 8px 16px 12px; font-size: 13px; color: var(--dir-text-muted); }
 .pc-field .dir-input, .pc-field .dir-select { width: 100%; min-width: 0; box-sizing: border-box; }
-.pc-block .dir-btn, .pm-addrow .dir-btn { flex: 0 0 auto; }
+.pc-block .dir-btn, .pm-addrow .dir-btn, .pm-sheet-form .dir-btn { flex: 0 0 auto; }
+/* As wide as their words, so the room at the sides is theirs to bring. Outranks the look's own 10px (hub2Staff.css, 0,5,0). */
+:root[data-hub2="on"] .dir-app :is(.pc-block, .pm-addrow, .pm-sheet-form) .dir-btn.dir-btn { padding-inline: 20px; }
 .pm-sheet { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 .pm-sheet-bad { color: var(--pm-bad); }
 .pm-sheet a.dir-tool-btn { text-decoration: none; } /* Open sheet looks like Change tab and Unlink beside it */
 .pm-sheet-form .dir-input { flex: 1 1 260px; min-width: 0; }
-.pm-sheet-form .dir-btn { flex: 0 0 auto; }
 .pm-sheet-form .pc-note, .pm-sheet-err { flex-basis: 100%; margin: 0; }
 .pm-sheet-steps { padding-left: 20px; display: grid; gap: 6px; }
 /* The address to share with: one tap selects all of it, and it may wrap anywhere on a phone. */
-.pm-sheet-addr { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; font-size: 13px; }
+.pm-sheet-addr { display: inline-block; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; margin-right: 4px; font: inherit; color: var(--dir-text); }
+.pm-sheet-addr + .dir-tool-btn { margin-top: 4px; } /* under the address on a phone, and it touched it */
 .pm-sheet-steps .dir-tool-btn { vertical-align: middle; }
 .pm-sheet-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 .pm-sheet-problems { flex-basis: 100%; margin: 0; padding-left: 18px; font-size: 13px; color: var(--pm-bad); }
@@ -536,7 +556,7 @@ span.pm-fill { cursor: default; }
 
 /* Parts view (#part-assignment) */
 .pm-parts-composer { font-weight: 400; color: var(--dir-text-muted); font-size: 13px; }
-.pm-parts-warn { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 8px 10px; border-radius: var(--dir-radius-sm); background: var(--dir-late-bg); }
+.pm-parts-warn { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 8px 10px; border-radius: var(--dir-radius-sm); background: var(--pm-wait-bg); color: var(--pm-wait); }
 /* Pieces first, each opens downward (#parts-accordion). A <details> is not a
    reliable grid container in every engine, so it is a block with spacing. */
 .pm-parts-list { display: grid; gap: 10px; max-width: 760px; }
@@ -556,7 +576,7 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .pm-parts-sum:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: -2px; border-radius: var(--dir-radius); }
 .pm-parts-sum h3 { flex: 1 1 auto; min-width: 0; }
 .pm-parts-hint { font-size: 13px; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
-.pm-parts-hint-warn { color: var(--dir-text); font-weight: 700; background: var(--dir-late-bg); border-radius: 999px; padding: 0 6px; }
+.pm-parts-hint-warn { color: var(--pm-wait); font-weight: 700; background: var(--pm-wait-bg); border-radius: 999px; padding: 0 6px; }
 
 /* The card sheet keeps one height on a phone, so the tab row does not jump between tabs. */
 @media (max-width: 1023px) {
@@ -569,8 +589,6 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
   /* Solid, with a clear ring: the tabs slide under it. Outranks the look's see-through × (hub2Staff.css, 0,4,0). */
   :root .dir-app .pc-drawer.dir-drawer > .dir-drawer-close { background: var(--hub2-bg, var(--dir-bg)); box-shadow: 0 0 0 8px var(--hub2-surface, var(--dir-surface)); }
 }
-/* "staff" on the selected (filled) Pay tab. */
-.pc-tabs .active .pc-staff { color: rgba(255, 255, 255, 0.85); }
 /* A typed signature on a contract, in its self-hosted script face
    (ContractSheet.tsx imports it). Two classes, so it wins over the
    sign-up sheet's own script stack whatever order the chunks load in. */
@@ -583,12 +601,8 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .dir-field-hint + .dir-contract-actions { margin-top: 8px; }
 
 /* Phone layout (Dec 2026). The More details button wraps rather than widening
-   the card; on the narrowest phones the contract's money columns wrap rather
-   than sliding the drawer sideways. */
+   the card. */
 .pc-more { white-space: normal; text-align: left; justify-content: flex-start; }
-@media (max-width: 359px) {
-  .contract-comp td:nth-child(2) { white-space: normal; }
-}
 /* Below 600px the concert and the search take a line each, and a menu spans the line its button is on. */
 @media (max-width: 599px) {
   .pm-top > .pm-concert, .pm-top > .pm-search { flex: 1 1 100%; max-width: none; }
@@ -604,12 +618,19 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .pm-tick { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
 @media screen and (pointer: coarse) {
   .pm-tick { min-width: 44px; min-height: 44px; }
-  .pm-row:has(.pm-status) > :is(.pm-tick, .pm-row-btn) { padding-top: 10px; padding-bottom: 0; } /* the name comes down to its words */
+  .pm-row:has(.pm-status) > :is(.pm-tick, .pm-row-btn) { padding-top: 10px; padding-bottom: 2px; } /* the name comes down to its words */
   .pm-status { padding: 0 0 0 88px; }
   .pm-sec.flat .pm-status { padding-left: 56px; }
   .pm-all { padding: 0 24px; }
   .pm-status button { min-height: 44px; }
   .pm-notice button { min-height: 44px; }
+  /* The count keeps its 44px to tap, and only the middle of it is painted. After .full and .short, whose background would fill it again.
+     Its line reaches as far to the right, so the paint ends where the card's lines do. */
+  .dir-app .pm-fill { border: 10px solid transparent; background-clip: padding-box; padding: 2px 10px; }
+  .pm-sec-head:has(> .pm-fill) { margin-right: -10px; }
+  /* A fold's one line stands in the middle of its 44px. */
+  .dir-tmpl-tokens summary { padding: 12px 0; line-height: 20px; }
+  .dir-tmpl-tokens { margin-top: -8px; }
 }
 @media (max-width: 359.98px) {
   .pm-row > .pm-status { padding: 0 0 0 44px; }
@@ -622,3 +643,12 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 
 /* A contract's calls on its sheet (#contract-calls), one line each. */
 .dir-contract-call { padding: 2px 0; font-size: 13px; }
+
+/* On a phone a line of the pay has its name above and its numbers below, as the player's own card does (member.css). */
+@media screen and (max-width: 599px) {
+  .dir-drawer .contract-comp tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .dir-drawer .contract-comp td:first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
+  .dir-drawer .contract-comp td:nth-child(2) { white-space: normal; }
+  .dir-drawer .contract-comp tfoot tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .dir-drawer .contract-comp tfoot td:first-child { grid-column: auto; }
+}

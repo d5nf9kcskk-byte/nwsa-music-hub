@@ -15,6 +15,9 @@
    a box dragged wider than its form pushes the form off a phone. */
 textarea { resize: vertical; }
 
+/* An empty date or time box on an iPhone has nothing in it to hold it open, and was drawn half as tall as the rest. */
+input::-webkit-date-and-time-value { min-height: 1lh; }
+
 html { font-size: 16px; scroll-behavior: smooth; }
 
 body {
@@ -149,5 +152,5 @@ a.skip-main:focus { transform: none; }
     overflow-wrap: break-word;
   }
   /* As tall as its words too. */
-  :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn { height: auto; min-height: 48px; padding-block: 6px; }
+  :is(.dir-app:not(.dir-member), .dir-auth) .dir-btn { height: auto; min-height: 48px; padding-block: 8px; }
 }

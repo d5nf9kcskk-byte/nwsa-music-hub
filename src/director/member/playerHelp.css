@@ -16,12 +16,17 @@
   font-family: inherit; font-size: var(--m-15); font-weight: 600; cursor: pointer;
 }
 .dir-member-textsize button[aria-pressed="true"] { background: var(--dir-text); border-color: var(--dir-text); color: var(--dir-bg); }
+:root[data-hub2="on"] .dir-member-textsize button[aria-pressed="true"] { background: var(--hub2-plum); border-color: var(--hub2-plum); color: #fff; } /* as every chosen thing under the look */
 .dir-member-textsize-a { font-weight: 800; line-height: 1; }
 .dir-member-textsize-normal { font-size: var(--m-15); }
 .dir-member-textsize-larger { font-size: var(--m-18); }
 .dir-member-textsize-largest { font-size: var(--m-22); }
 .dir-member-textsize-stack { flex-direction: column; align-items: stretch; }
 .dir-member-textsize-stack .dir-member-textsize-label { flex: none; }
+/* On the sign-in screens: three equal boxes across the form's own column, so Largest does not drop to a second line. */
+.dir-member-auth .dir-member-textsize { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; width: 100%; max-width: 340px; }
+.dir-member-auth .dir-member-textsize-label { grid-column: 1 / -1; }
+.dir-member-auth .dir-member-textsize button { flex-direction: column; justify-content: flex-end; gap: 2px; padding: 6px 2px; border-radius: var(--m-box); }
 
 /* Aa in the header, and the three choices under it. */
 /* The choices open under the header's right end (.dir-member-header-acts), so they fit at 320px. */
@@ -70,6 +75,8 @@
 .dir-member-tour-dock p { margin: 0 0 12px; font-size: var(--m-16); line-height: 1.45; }
 /* With bigger words only the words scroll: the card's × went under the header. */
 .dir-member-tour-dock > p { max-height: 30vh; overflow-y: auto; }
+/* A phone shows no scroll bar: the last line fades while there is more, and the real last one stands clear of the fade. */
+.dir-member-tour-dock > p { --m-fade: linear-gradient(#000 calc(100% - 1.4em), transparent); margin-bottom: 0; padding-bottom: 1.4em; -webkit-mask-image: var(--m-fade); mask-image: var(--m-fade); }
 .dir-member-tour-count { display: block; font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
 .dir-member-tour-close {
   position: absolute; top: 4px; right: 4px; min-width: 44px; min-height: 44px;
@@ -80,7 +87,8 @@
 
 /* ── Help ── */
 .dir-member-help p { font-size: var(--m-15); line-height: 1.5; margin: 12px 0 0; }
-.dir-member-help p > svg { vertical-align: -2px; }
+.dir-member-help p > svg { width: 1em; height: 1em; margin-right: 4px; vertical-align: -.14em; }
+.dir-member-help p a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .dir-member-help-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 @media print { .dir-member-tour-intro, .dir-member-tour-dock, .dir-member-textsize-wrap { display: none; } }

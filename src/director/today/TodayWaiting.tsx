@@ -1,10 +1,13 @@
-import { Inbox, Mail } from 'lucide-react';
+import { ChevronRight, Inbox, Mail } from 'lucide-react';
 import { useMemberRequests } from '../hooks/useMemberRequests';
 import { useThreads } from '../office/useOffice';
 import { staffUnread } from '../office/officeCore';
 import { useParentMessages } from '../hooks/useParentMessages';
 import { ORG } from '../../org';
 import type { DirNavigate } from '../types-nav';
+
+/** The icon, the words (they wrap beside it) and the arrow of the Coming up rows. 20px is 44 with the strip's own padding. */
+const LINE = { display: 'flex', alignItems: 'center', gap: 10, minHeight: 20 } as const;
 
 /**
  * Today's "waiting for you" lines on a personnel org: players' requests not
@@ -22,12 +25,20 @@ export default function TodayWaiting({ onNavigate }: { onNavigate: DirNavigate }
     <>
       {requests > 0 && (
         <button className="dir-roll-nudge" onClick={() => onNavigate('requests')}>
-          <Inbox size={15} style={{ verticalAlign: '-3px' }} /> {requests} {requests === 1 ? 'request' : 'requests'} waiting for your answer
+          <span style={LINE}>
+            <Inbox size={15} style={{ flexShrink: 0 }} />
+            <span>{requests} {requests === 1 ? 'request' : 'requests'} waiting for your answer</span>
+            <ChevronRight size={15} className="dir-up-chev" />
+          </span>
         </button>
       )}
       {unread > 0 && (
         <button className="dir-roll-nudge" onClick={() => onNavigate('messages')}>
-          <Mail size={15} style={{ verticalAlign: '-3px' }} /> {unread} unread {unread === 1 ? 'message' : 'messages'}
+          <span style={LINE}>
+            <Mail size={15} style={{ flexShrink: 0 }} />
+            <span>{unread} unread {unread === 1 ? 'message' : 'messages'}</span>
+            <ChevronRight size={15} className="dir-up-chev" />
+          </span>
         </button>
       )}
     </>

@@ -4,7 +4,7 @@ Stage 1, 2026-12-30: the store, the recorder, speed and pitch, the two cards. St
 day: naming, sharing, deleting, sign-out, the takes in the reader's one list of recordings, and its
 Record button. The rules to keep are in `.claude/rules/aiso-reader-takes.md`.
 
-Record is the microphone in the player bar, as in Newzik, and at the top of the list.
+Record is the red ring in the player bar, there from the start as in Newzik, and at the top of the list.
 
 ## The parts
 
@@ -81,9 +81,16 @@ video took the tap and never finished loading, so the iPad has to answer.
 
 To take the page away again: delete `sound-test.html` and `src/director/member/soundTest.ts`.
 
+## The recording screen (#reader-rec-screen)
+
+After Newzik's. 3, 2, 1 stands large over the music. While a take goes on the top bar and the pills are
+away (but the metronome's, while it clicks: it hides with the bars, and a tap on the middle of the page brings it back), the strip of pages stays, and the foot is a red clock, REC and Stop. Ended, the page is dimmed and
+the take is in the middle: its player, Delete, Redo and Save. It is all in `readerTakes.css`, by the
+card's `data-phase`. Two taps still begin a take, where Newzik has one: an iPad records silence unless the
+microphone was open before the tap. While they mark, the card stays the small card it was.
+
 ## Not done
 
-- The red clock in the reader's own bar. The card keeps it, and stays while they mark.
 - No level meter. A microphone that sends nothing at all is noticed and said, during the take
   and after it. Where a device cannot read the take's beginning, a take of three minutes or less is read whole; where
   it can read neither, the card says so, and to listen before keeping it.

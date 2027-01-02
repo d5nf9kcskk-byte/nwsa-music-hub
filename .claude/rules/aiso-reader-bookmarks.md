@@ -2,7 +2,6 @@
 paths:
   - "src/director/member/BookmarksPanel.tsx"
   - "src/director/member/SwipeDelete.tsx"
-  - "src/director/member/typingUndo.ts"
   - "src/director/member/swipeDelete.css"
   - "src/director/member/bookmarks.ts"
   - "src/director/member/bookmarks.css"
@@ -43,8 +42,8 @@ is saved, `PartReader.tsx` holds the marks and writes them.
   sideways scroll with a snap, no pointer code. Its button is out of the tab order (`tabIndex -1`): the keyboard's way is
   Edit. Delete never asks a box first, so every delete it does must be one Undo can put back whole (page, name, colour), the last
   one first, for as long as the panel is open. Never onto a page that has a bookmark again. The line is `sticky` at the foot
-  of what shows (so `.rd-bm` clips with `clip`, never `hidden`). A name box keeps its own Cmd/Ctrl+Z (`typingUndo`):
-  the reader would take a pen stroke off the page for it.
+  of what shows (so `.rd-bm` clips with `clip`, never `hidden`). A box to type in keeps its own Cmd/Ctrl+Z:
+  the reader's key handler leaves it alone.
   So the panel stays when the last bookmark goes, on a front or TACET page too.
 - **A tap on a bookmark** goes there, shuts the panel, hides the bars (unless Settings keeps them) and gives the reader
   the keys, so a pedal turns the page.

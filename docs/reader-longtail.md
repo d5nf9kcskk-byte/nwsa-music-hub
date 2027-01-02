@@ -6,7 +6,8 @@ and `docs/reader-addon.md`. This page says what each Phase 5 item does, what
 data it adds, and which items are left out and why. AISO only. The school's
 build and rules do not change.
 
-Everything here is one chunk, loaded only when a player first uses it. The
+The tools here are one chunk, loaded only when a player first uses it. The
+recordings and their bar are another, loaded with every open part. The
 metronome and the tuner have their own buttons over the page, at the lower right, and
 the metronome a switch beside its button (#reader-foot-tools). It follows the
 reader add-on's state (`features.reader`): `off` has no reader and none of
@@ -32,7 +33,7 @@ mode stops the metronome, the tuner and automatic turns.
 A card that grows from its button and closes back into it. 5 to 360 beats a
 minute (typed, stepped by 1 or 10, slid or tapped), 1 to 16 beats in a bar
 with the first one marked and accented, up to four clicks inside a beat,
-volume, and seven sounds made in code. A switch starts and stops it, and it
+volume, and eight sounds made in code. A switch starts and stops it, and it
 keeps going with the card shut (a tap outside shuts it). Clicks are scheduled
 on the Web Audio clock, a little ahead, so they do not drift when the page is
 busy. Every tempo can be tapped, down to 5 (12 seconds a tap). Taps more than
@@ -48,11 +49,27 @@ shut. Nothing of it shows in concert mode or in print, and it goes with the
 click when the reader closes or the Hub goes to the background.
 
 The tempo, beats, sound, volume and the choice above are remembered on the
-device (`localStorage`); the Hub's servers are told nothing.
+device (`localStorage`) and follow the player's sign-in with the rest of the
+reader's setup (#reader-tool-settings).
 
-**Count-in** (1 to 4 bars, off by default) is the clock part only:
-`countIn()` in `member/practice.ts`, for playback and recording to call.
-Nothing calls it yet, so there is no control.
+**Count-in** (#reader-count-in; 1 to 4 bars, off by default, on the same
+card, remembered with the rest). With it on, each Play of a recording or a
+take starts the metronome first: a dot a beat and a row a bar stand over the
+music and fill as it clicks, and the recording starts on the next beat. It is
+the metronome's own click, so its tempo, beats, sound, accent, volume and
+Visible count too. A tap anywhere stops it, and so do Pause, another sound,
+the microphone, a phone call, concert mode and the background. Repeat going round does not count
+again. No count before a YouTube video (an iPad lets one start only in the
+tap itself), nor during a take (it would be recorded). The recorder keeps its own 3, 2, 1.
+
+**Metronome during playback** (#reader-metro-along; off by default, same
+card). The click starts with a recording, a take or a video, once it is heard, on the first beat
+of the bar, and stops when it does. After a count-in it runs straight on. Where
+the music goes back to its start (Repeat, the timeline), the bar begins again
+too. It clicks at the metronome's tempo and knows nothing of the recording's. The
+switch in the reader's corner stops it for the rest of that playing. A
+metronome started by hand goes on after the recording, as before. Brought back
+from the background, it clicks again at the next Play.
 
 **What the reader can ask of it** (`Cue`): start or stop (`go`), a tempo
 (`bpm`), or both. A tempo with no `go` leaves the click as it is.
@@ -345,8 +362,10 @@ recordingShares/{id}                 { owner, piece, at }   server only; finds t
 
 - The list shows this piece's recordings, YouTube videos and the player's own
   takes on this device, newest first. A tap on a row plays it and a second tap
-  pauses. The three dots open Rename, Delete (which asks first) and, for a take,
-  Share. + adds MP3, M4A or WAV files, several at once, one after another. A file
+  pauses. The three dots open Rename and Delete (which asks first); Edit at the top
+  opens them under every row at once, and Done shuts them (#reader-list-details). A
+  take has Share on its row, a small picture says what each one is (a file, a take, a
+  video), and the one that is loaded has a green tick. + adds MP3, M4A or WAV files, several at once, one after another. A file
   that is refused is named, and the others go on.
 - "On your other pieces" holds the rest, so a person whose space is full can
   find and delete all of them from any page. A TACET page has only that.
@@ -354,6 +373,13 @@ recordingShares/{id}                 { owner, piece, at }   server only; finds t
   to drag (on a phone a row of its own), the whole length, play, repeat. The timeline moves the sound once,
   when it is let go. It drives anything with the `Player` shape in
   `takePlayer.ts`, so a YouTube window can use it too.
+- **A passage to repeat** (#reader-passage): the button before the time opens
+  "Speed, pitch and passage" ("Repeat a passage" for a video, whose speed is in
+  its own window). Start here and End here take the place the music is at, and
+  minus and plus move each by a second. Repeat goes on by itself, and while it is on
+  only that passage plays; a gold bar under the timeline shows where it is. Switched off, the
+  recording plays through. Clear, or another recording, ends it. It is not kept:
+  the next time the recording is opened it has none.
 - One sound at a time. It plays on with the list shut, while marking and over
   page turns, and stops when the reader closes or concert mode begins.
 - Rows wait for the Hub and the device both (1.5 seconds at most), so no row
@@ -371,21 +397,31 @@ A player finds a video of the piece and plays it in a small window beside the
 music. It opens from "Find on YouTube" in the piece's recordings. Rules:
 `.claude/rules/aiso-reader-youtube.md`.
 
-- **The window** (`ReaderYouTube.tsx`, `youtubePlayer.ts`): up to 400 points
-  wide, in a corner, with a strip above it that holds the grip, YouTube's
-  mark, Larger and Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
+- **The window** (`ReaderYouTube.tsx`, `youtubePlayer.ts`): 400 points
+  wide until someone sizes it, in a corner, with a strip above it that holds the grip, YouTube's
+  mark, Minimize, Larger and Close. Thrown, it slides to a corner; a tap on the grip takes it to the next.
   Pushed off a side it pauses and leaves a tab that brings it back. Larger, it
   spans the top of the page and a handle sets its height; the reader is told
   how much room it takes (`onRoom`). It begins at the lower right, on a phone at
   the upper right, since the recordings open over the foot there. It stays put
   when the bars hide.
+- **Its size** (#reader-tube-size) is anything from 202 by 230 points, a video of 200 by 200, which is the least YouTube
+  allows, with a thin strip, to the width of the page, and past that the large one. Two fingers do it: one on the strip or on the
+  gold edge (the smallest has no edge), the other anywhere, the picture too. An iPad hands a pinch that begins on the picture to
+  YouTube, and nothing can be done about that from outside: the finger on the strip or the edge goes down first. One finger drags the gold edge, arrow keys move it,
+  and the button goes small, middle, large. The size is kept on the device. Where it has no place, it is
+  drawn smaller for as long as that lasts. On an 11-inch iPad (834 by 1194) the smallest covers about 4.7 percent of
+  the screen; 400 points wide covers about 10.
+- **A line** (#reader-tube-line): Play, the video's name and Close, 46 points tall and at most 360 wide. Two fingers
+  closing once more on the smallest make it, or Minimize, or an arrow key at the smallest. The video pauses, because YouTube
+  allows no sound without its picture. Play, or two fingers apart, brings the window back at its size and corner.
 - **What opens beside it** is never under it (`lay()`, `standsAt()`). It moves to
   the nearest free corner for a menu or a card, and a tool's card is made shorter
   under a window at the top. With no free place it steps aside and pauses, and
   goes on when that closes. It keeps off the marking tools and the piano wherever
   they are dragged. Beside a score it is the small one only.
 - **The reader opens it through a ref** (`YouTubeDoor`): `search()` opens the
-  sheet, `open(video, tell)` puts a kept video in the window and gives back the
+  sheet, `open(video, tell, name)` puts a kept video in the window and gives back the
   same `Player` a take has, so one bar drives both. It answers `null` when the
   person has not agreed to YouTube, never plays by itself, and says `closed`
   when its own Close was pressed. It plays eight speeds and has no pitch.

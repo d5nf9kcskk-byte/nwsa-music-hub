@@ -1,5 +1,7 @@
-import { Link } from 'react-router';
+import { useLayoutEffect } from 'react';
 import { ORG } from '../org';
+import { BackLink } from './components/BackLink';
+import { EmailText } from '../shared/EmailText';
 
 /** Only a build with YouTube in the reader says so (#reader-youtube). */
 declare const __ORG_YOUTUBE__: boolean;
@@ -24,10 +26,15 @@ declare const __ORG_YOUTUBE__: boolean;
  * with it. The office's own address comes from the org config.
  */
 export default function PlayerPrivacy() {
+  // Opened from half way down the sign-in page, it starts at its own top.
+  useLayoutEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, []);
+  // History-aware: a person choosing their first password goes back to that page, its one-time link still in it.
+  const back = <BackLink fallback="/director" label="Back to the Hub" />;
   return (
     <div className="pub-app">
       <main className="pub-content">
         <div className="pub-page">
+          {back}
           <h1 className="pub-h1">What the Hub keeps about you</h1>
           <div className="pub-card" style={{ lineHeight: 1.55 }}>
             <p style={{ marginTop: 0 }}>
@@ -108,10 +115,10 @@ export default function PlayerPrivacy() {
             <h2 className="pub-section-title">Questions</h2>
             <p style={{ marginBottom: 0 }}>
               To ask what we hold about you, or to have something corrected or removed, write to the office
-              at <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+              at <a href={`mailto:${ORG.contactEmail}`}><EmailText>{ORG.contactEmail}</EmailText></a>.
             </p>
           </div>
-          <p style={{ textAlign: 'center', marginTop: 16 }}><Link to="/director">Back to the Hub</Link></p>
+          <div style={{ display: 'grid', justifyContent: 'center', marginTop: 16 }}>{back}</div>
         </div>
       </main>
     </div>

@@ -5,6 +5,7 @@ import { ORG } from '../../org';
 import { OFFICE_TOPIC_LABELS } from '../../shared/labels';
 import type { ParentMessage, ParentMessageTopic } from '../types';
 import './messages.css';
+import { EmailText } from '../../shared/EmailText';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
@@ -87,7 +88,7 @@ export function MessagesView() {
           {filter === 'archived'
             ? 'Nothing archived yet.'
             : __ORG_PERSONNEL__
-              ? 'No messages yet. Members reach this inbox from the public site’s Contact Us page.'
+              ? 'No messages yet. People write here from the public site’s Contact Us page.'
               : 'No messages yet. Families reach this inbox from the public site’s Contact Us page.'}
         </div>
       )}
@@ -104,7 +105,7 @@ export function MessagesView() {
           {openId === m.id && (
             <div className="dir-msg-body">
               <div className="dir-msg-meta">
-                <span>{m.email}</span>
+                <span><EmailText>{m.email}</EmailText></span>
                 {!__ORG_PERSONNEL__ && m.studentName && <span>Student: <strong>{m.studentName}</strong></span>}
               </div>
               <p className="dir-msg-text">{m.message}</p>

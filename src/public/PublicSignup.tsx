@@ -41,6 +41,7 @@ import type { PdfMark } from '../shared/pdfStamp';
 import './signup.css';
 import { linkAttrs } from '../shared/richTextParse';
 import { GrowTextarea } from '../shared/GrowTextarea';
+import { EmailText } from '../shared/EmailText';
 
 /**
  * The student side of a sign-up (#signups): "I want to do this — here's my
@@ -231,7 +232,7 @@ export function PublicSignup() {
 
   const closedReason = signupClosedReason(form, today, now);
   const docUrl = form.formUrl ?? '';
-  const who = form.audienceMode === 'students'
+  const who = __ORG_PERSONNEL__ && form.audienceMode === 'open' ? '' : form.audienceMode === 'students'
     ? t('su.byInvitation')
     : audienceLabel(
       { mode: form.audienceMode, ensembleIds: form.ensembleIds ?? [], families: form.families ?? [], highSchoolOnly: form.highSchoolOnly },
@@ -256,14 +257,22 @@ export function PublicSignup() {
     kind: 'text', id: `field-${i}`, page: f.page, x: f.x, y: f.y, size: f.size ?? 9, maxWidth: f.maxWidth,
     text: f.source === 'question' ? answerOf(f.questionId ?? '') : fieldValue[f.source],
   }));
-  // Required ones answered, and at least one of every "oneOf" group (the
-  // home / business / cell phone line asks for "at least one").
-  const oneOfGroups = [...new Set(pdfQuestions.map(q => q.oneOf).filter(Boolean))] as string[];
-  const pdfQuestionsMissing = pdfQuestions.some(q => q.required && !answerOf(q.id))
-    || oneOfGroups.some(g => !pdfQuestions.some(q => q.oneOf === g && answerOf(q.id)));
-  const fieldsMissing = (asksFor('studentName') && formName.length < 2)
-    || (asksFor('studentId') && fieldValue.studentId.length < 3)
-    || pdfQuestionsMissing;
+  // The first box, top to bottom, that still needs something: its id and what
+  // to say. Required ones answered, at least one of every "oneOf" group (the
+  // home / business / cell phone line asks for "at least one"), and a phone
+  // number somebody could ring in an emergency.
+  const fieldWhy = ((): Why | null => {
+    if (asksFor('studentName') && formName.length < 2) return ['su-pdf-name', t('su.why.pdfField', { label: t('su.pdfName') })];
+    if (asksFor('studentId') && fieldValue.studentId.length < 3) return ['su-pdf-id', t('su.why.pdfField', { label: t('su.pdfId') })];
+    for (const q of pdfQuestions) {
+      const v = answerOf(q.id), box = `su-pdfq-${q.id}`;
+      if (v && q.type === 'tel' && v.replace(/\D/g, '').length < 7) return [box, t('su.why.pdfPhone', { label: q.label })];
+      if (v) continue;
+      if (q.required) return [box, t('su.why.pdfField', { label: q.label })];
+      if (q.oneOf && !pdfQuestions.some(o => o.oneOf === q.oneOf && answerOf(o.id))) return [box, t('su.why.pdfOnePhone')];
+    }
+    return null;
+  })();
   const needsGuardian = !ADULT && !!form.guardianStatement;
   const missingRequired = questions.some(q => q.required && !(answers[q.id] ?? '').trim());
   const valid = identified
@@ -271,11 +280,17 @@ export function PublicSignup() {
     && !missingRequired
     && (!needsSignature || signature.trim().length >= 3)
     && (!needsGuardian || (guardianName.trim().length >= 2 && guardianSignature.trim().length >= 3))
-    && (!signsPdf || (!!pdfBytes && pdfSigned && !fieldsMissing))
+    && (!signsPdf || (!!pdfBytes && pdfSigned && !fieldWhy))
     && (!form.collectEmail || /.+@.+\..+/.test(email.trim()))
     // Optional, but if they typed one it has to parse — the rules reject a
     // malformed address and the student would never see why.
     && (guardianEmail.trim() === '' || /.+@.+\..+/.test(guardianEmail.trim()));
+
+  const why = whyNotYet({
+    effectiveGrade, gradeRequired: !openMode && !ADULT, missing: questions.find(q => q.required && !(answers[q.id] ?? '').trim()),
+    pdfWhy: fieldWhy ?? (signsPdf && pdfBytes && !pdfSigned ? ['su-pdf', t('su.why.pdfSign')] : null),
+    needsSignature, signature, needsGuardian, guardianName, guardianSignature, collectEmail: !!form.collectEmail, email, guardianEmail,
+  });
 
   async function submit() {
     if (!db || !identified || !valid || state === 'saving') return;
@@ -286,6 +301,9 @@ export function PublicSignup() {
     }
     setState('saving'); setError('');
     try {
+      // With no internet the uploads and saves below would keep trying for
+      // minutes behind "Sending…". Say so now; everything typed stays put.
+      if (!navigator.onLine) throw new Error('offline');
       const slotClaims = form ? slotClaimsForAnswers(form, answers) : [];
       if (form) assertClaimsMatchGrade(form, slotClaims, effectiveGrade.trim());
       // The signed PDF goes up FIRST, so a response that says "submitted"
@@ -299,9 +317,11 @@ export function PublicSignup() {
         const [{ stampPdf, signedPdfPathFor }, { getStorage, ref: storageRef, uploadBytes }] =
           await Promise.all([import('../shared/pdfStamp'), import('firebase/storage')]);
         const signed = await stampPdf(pdfBytes, [...fieldMarks, ...marks],
-          `Filled in and signed on the ${ORG.brandName} for ${student.name} · ${new Date().toLocaleString()}`);
+          `Filled in and signed on the ${ORG.appName} for ${student.name} · ${new Date().toLocaleString()}`);
         signedPdfPath = signedPdfPathFor(id, student.id);
-        await uploadBytes(storageRef(getStorage(app), signedPdfPath), signed, { contentType: 'application/pdf' });
+        const storage = getStorage(app);
+        storage.maxUploadRetryTime = 30_000; // the SDK's own is ten minutes; an upload under way is never cut
+        await uploadBytes(storageRef(storage, signedPdfPath), signed, { contentType: 'application/pdf' });
         setMyCopy(URL.createObjectURL(new Blob([signed as BlobPart], { type: 'application/pdf' })));
       }
       await submitSignupResponse({
@@ -336,7 +356,7 @@ export function PublicSignup() {
         setError(t('su.err.slotTaken', { slot: err.slotLabel }));
       } else if (err instanceof SignupSlotGradeError) {
         setError(t('su.err.slotGrade', { slot: err.slotLabel, reason: err.reason }));
-      } else if (form?.audienceMode === 'students') {
+      } else if (form?.audienceMode === 'students' && (err as { code?: string })?.code === 'permission-denied') {
         setError(t('su.err.invite', { email: ORG.contactEmail }));
       } else if ((err as { code?: string })?.code === 'permission-denied') {
         // The write reached Firestore and the rules turned it down, so
@@ -357,7 +377,7 @@ export function PublicSignup() {
           <div className="pub-signup-done-mark"><Check size={30} /></div>
           <h1>{formKindOf(form ?? {}) === 'signup' ? t('su.done.signedUp') : t('su.done.sent')}</h1>
           <p>
-            <strong>{identityName}</strong>{effectiveGrade ? ` · ${effectiveGrade}` : ''} — {t('su.done.sentTo')}
+            <strong>{identityName}</strong>{effectiveGrade ? ` · ${effectiveGrade}` : ''}{__ORG_PERSONNEL__ ? ': ' : ' — '}{t('su.done.sentTo')}
             {needsSignature && ` ${t('su.done.sigWent')}`}
             {signsPdf && ` ${t('su.done.pdfWent')}`}
           </p>
@@ -402,7 +422,7 @@ export function PublicSignup() {
         <div className="pub-signup-kicker"><ClipboardSignature size={14} /> {formKindLabel(formKindOf(form))}</div>
         <h1>{form.title}</h1>
         <div className="pub-signup-meta">
-          <span>{who}</span>
+          {__ORG_PERSONNEL__ && !who ? null : <span>{who}</span>}
           {/* Whose sign-up this is (#signup-appointments). The NAME only —
               staff names are already public here (a conductor's prints on
               every concert program); their sign-in email is not, and lives in
@@ -458,7 +478,7 @@ export function PublicSignup() {
               ? t('su.closed.after', { date: fmtLongDateInline(form.deadline) })
               : t('su.closed.byDirector')}
             {' '}{t('su.closed.emailPre')}{' '}
-            <a href={`mailto:${ORG.contactEmail}?subject=${encodeURIComponent(form.title)}`}>{ORG.contactEmail}</a>.
+            <a href={`mailto:${ORG.contactEmail}?subject=${encodeURIComponent(form.title)}`}><EmailText>{ORG.contactEmail}</EmailText></a>.
           </p>
         </div>
       ) : !openMode && !PUBLIC_STUDENT_INFO ? (
@@ -616,7 +636,7 @@ export function PublicSignup() {
               {signsPdf && (
                 <>
                   <div className="pub-signup-step">
-                    <div className="pub-signup-step-num">3</div>
+                    <div className="pub-signup-step-num">{questions.length > 0 ? 4 : 3}</div>
                     <div className="pub-signup-step-title">{t('su.step.pdf')}</div>
                   </div>
                   <div className="pub-card">
@@ -659,7 +679,7 @@ export function PublicSignup() {
                       </div>
                     ) : pdfBytes ? (
                       <Suspense fallback={<div className="pub-signup-loading">{t('su.opening')}</div>}>
-                        <PdfSigner bytes={pdfBytes} marks={marks} onMarks={setMarks} fixed={fieldMarks} />
+                        <div id="su-pdf" tabIndex={-1} style={{ scrollMarginTop: 80 }}><PdfSigner bytes={pdfBytes} marks={marks} onMarks={setMarks} fixed={fieldMarks} /></div>
                       </Suspense>
                     ) : (
                       <div className="pub-signup-loading">{t('su.opening')}</div>
@@ -672,7 +692,7 @@ export function PublicSignup() {
               {needsSignature && (
                 <>
                   <div className="pub-signup-step">
-                    <div className="pub-signup-step-num">{questions.length > 0 ? 4 : 3}</div>
+                    <div className="pub-signup-step-num">{3 + (questions.length > 0 ? 1 : 0) + (signsPdf ? 1 : 0)}</div>
                     <div className="pub-signup-step-title">{t('su.step.sign')}</div>
                   </div>
                   <div className="pub-card">
@@ -712,15 +732,10 @@ export function PublicSignup() {
               <button className="pub-signup-send" disabled={!valid || state === 'saving'} onClick={submit}>
                 {state === 'saving' ? t('vid.sending') : signsPdf ? t('su.sendSigned') : needsSignature ? t('su.signSend') : t('abs.send')}
               </button>
-              {!valid && (
+              {/* A tap goes to the box it names: on a phone that is screens away. */}
+              {!valid && why && (
                 <div className="pub-signup-note pub-signup-why">
-                  {signsPdf && fieldsMissing && effectiveGrade.trim()
-                    ? (pdfQuestionsMissing
-                      ? t('su.why.pdfQuestions')
-                      : t('su.why.pdfId'))
-                    : signsPdf && !pdfSigned && effectiveGrade.trim()
-                    ? t('su.why.pdfSign')
-                    : whyNotYet({ effectiveGrade, gradeRequired: !openMode && !ADULT, missingRequired, needsSignature, signature, needsGuardian, guardianName, guardianSignature, collectEmail: !!form.collectEmail, email, guardianEmail })}
+                  <button type="button" className="pub-signup-switch" onClick={() => goTo(why[0])}>{why[1]}</button>
                 </div>
               )}
               <p className="pub-signup-privacy">
@@ -735,6 +750,17 @@ export function PublicSignup() {
 }
 
 // ── helpers ──────────────────────────────────────────────────────────
+
+/** The box that still needs something, and the words that say so. */
+type Why = [boxId: string, words: string];
+
+function goTo(boxId: string) {
+  const box = document.getElementById(boxId);
+  const fold = box?.closest('details');
+  if (fold) fold.open = true;
+  box?.scrollIntoView({ block: boxId === 'su-pdf' ? 'start' : 'center' });
+  box?.focus({ preventScroll: true });
+}
 
 /** Questions whose answers print onto the signed PDF (#sign-pdf). */
 function PdfQuestions({ questions, answers, onAnswer }: {
@@ -753,10 +779,17 @@ function PdfQuestions({ questions, answers, onAnswer }: {
             {q.oneOf ? <span className="pub-signup-optional"> {t('su.atLeastOnePhone')}</span>
               : !q.required && <span className="pub-signup-optional"> {t('misc.optional')}</span>}
           </label>
-          <input id={`su-pdfq-${q.id}`} className="pub-absence-input"
-            type={q.type === 'tel' ? 'tel' : 'text'} inputMode={q.type === 'tel' ? 'tel' : undefined}
-            autoComplete="off" maxLength={q.maxLength ?? 80}
-            value={answers[q.id] ?? ''} onChange={e => onAnswer(q.id, e.target.value)} />
+          {q.type === 'tel' ? (
+            <input id={`su-pdfq-${q.id}`} className="pub-absence-input" type="tel" inputMode="tel"
+              autoComplete="off" maxLength={q.maxLength ?? 80}
+              value={answers[q.id] ?? ''} onChange={e => onAnswer(q.id, e.target.value)} />
+          ) : (
+            <LineBox id={`su-pdfq-${q.id}`} className="pub-absence-input"
+              autoComplete="off" maxLength={q.maxLength ?? 80}
+              value={answers[q.id] ?? ''} onChange={e => onAnswer(q.id, e.target.value)} />
+          )}
+          {/* A full box drops the rest in silence, and this may be a child's medicine. */}
+          {(answers[q.id] ?? '').length >= (q.maxLength ?? 80) && <div className="pub-signup-note" role="status">{t('su.pdfFull')}</div>}
         </div>
       ))}
     </>
@@ -792,7 +825,7 @@ function QuestionField({ question, value, onChange, takenSlots, studentId, stude
           {(question.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
         </Pick>
       ) : question.type === 'timeslot' ? (
-        <div className="pub-signup-slots" id={`su-q-${question.id}`} role="radiogroup" aria-label={question.label}>
+        <div className="pub-signup-slots" id={`su-q-${question.id}`} tabIndex={-1} role="radiogroup" aria-label={question.label}>
           {(question.options ?? []).map((slot, i) => {
             const taken = takenSlots?.has(i) && !(studentId && slotBookings && slotHeldByStudent(slotBookings, question.id, i, studentId));
             const allowed = question.optionGrades?.[i];
@@ -826,7 +859,7 @@ function QuestionField({ question, value, onChange, takenSlots, studentId, stude
           )}
         </div>
       ) : question.type === 'yesno' ? (
-        <div className="pub-signup-yesno">
+        <div className="pub-signup-yesno" id={`su-q-${question.id}`} tabIndex={-1}>
           {['Yes', 'No'].map(o => (
             <button
               key={o}
@@ -891,20 +924,22 @@ function deadlineLine(deadline: string, today: string): string {
 /** One plain sentence naming what's still missing — better than a dead
  *  button with no explanation, which is what students actually report. */
 function whyNotYet(s: {
-  effectiveGrade: string; gradeRequired: boolean; missingRequired: boolean;
+  effectiveGrade: string; gradeRequired: boolean; missing?: SignupQuestion;
+  pdfWhy: Why | null;
   needsSignature: boolean; signature: string;
   needsGuardian: boolean; guardianName: string; guardianSignature: string;
   collectEmail: boolean; email: string; guardianEmail: string;
-}): string {
-  if (s.gradeRequired && !s.effectiveGrade.trim()) return t('su.why.grade');
-  if (s.collectEmail && !/.+@.+\..+/.test(s.email.trim())) return t('abs.why.email');
-  if (s.missingRequired) return t('su.why.question');
-  if (s.needsSignature && s.signature.trim().length < 3) return t('su.why.sign');
+}): Why | null {
+  if (s.gradeRequired && !s.effectiveGrade.trim()) return ['su-grade', t('su.why.grade')];
+  if (s.collectEmail && !/.+@.+\..+/.test(s.email.trim())) return ['su-email', t(s.email.trim() ? 'su.why.email' : 'abs.why.email')];
+  if (s.missing) return [`su-q-${s.missing.id}`, t('su.why.pdfField', { label: s.missing.label })];
+  if (s.pdfWhy) return s.pdfWhy;
+  if (s.needsSignature && s.signature.trim().length < 3) return ['su-sign', t('su.why.sign')];
   if (s.needsGuardian && (s.guardianName.trim().length < 2 || s.guardianSignature.trim().length < 3)) {
-    return t('su.why.guardian');
+    return [s.guardianName.trim().length < 2 ? 'su-gname' : 'su-gsign', t('su.why.guardian')];
   }
   if (s.guardianEmail.trim() && !/.+@.+\..+/.test(s.guardianEmail.trim())) {
-    return t('su.why.gEmail');
+    return ['su-gemail', t('su.why.gEmail')];
   }
-  return '';
+  return null;
 }

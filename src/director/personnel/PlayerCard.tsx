@@ -1,7 +1,7 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { NotesText } from '../../public/components/NotesText';
-import { useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ClipboardSignature, KeyRound, Mail, Pencil, Phone } from 'lucide-react';
 import type { MemberEntry } from '../hooks/useMemberEntries';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod, RepertoirePiece } from '../types';
@@ -12,14 +12,16 @@ import { displayName, firstName, parseName } from '../../shared/personName';
 import { PaperCopy } from './PaperCopy';
 import { telHref } from './paperCalls';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { leaveOverlays } from '../../shared/overlayBack';
 import { backdropClose } from '../../shared/backdropClose';
 import { isStringBook } from '../../shared/memberView';
 import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { ORG } from '../../org';
 import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPlan';
-import { usableEmail, invitable, contractPill } from './concertRoster';
+import { usableEmail, invitable, contractPill, rowStatus } from './concertRoster';
 import { emailToConfirm } from './emailFromSheet';
 import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from './doubling';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * One player's card (#aiso-personnel, docs/aiso-personnel-screen.md): slides
@@ -74,7 +76,7 @@ function AutoField({ label, value, onSave, type = 'text', check = noTaxId, class
 
 /** A field as words, for someone who only looks (#executive-view). Nothing on file, nothing shown. */
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (children === '' || children == null ? null
-  : <div className="pc-field"><span className="pc-field-label">{label}</span><b className="pc-fact">{children}</b></div>);
+  : <div className="pc-field"><span className="pc-field-label">{label}</span><b className="pc-fact">{typeof children === 'string' ? <EmailText>{children}</EmailText> : children}</b></div>);
 
 export interface PlayerCardProps {
   /** The tab it opens on: a row's status opens Pay or History (#row-status). */
@@ -117,6 +119,8 @@ export interface PlayerCardProps {
   usualFeeCents?: number;
   /** Their extra seats on this concert (#doubling). */
   extraSeats: DoubleSeat[];
+  /** The same seats once a principal has taken chair 1, as the list shows them. */
+  movedSeats: DoubleSeat[];
   onAddSeat: (section: string) => void;
   onChangeSeat: (d: DoubleSeat, patch: { section?: string; seat?: number }) => void;
   onRemoveSeat: (d: DoubleSeat) => void;
@@ -173,10 +177,19 @@ const TABS = [['info', 'Info'], ['pay', 'Pay'], ['parts', 'Parts'], ['history', 
 export function PlayerCard(props: PlayerCardProps) {
   const { person, contact, concert, contract, saidYes, onClose, edits = true } = props;
   const [tab, setTab] = useState<Tab>(props.initialTab ?? 'info');
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, props.active ?? true);
+  // A box saves when the focus leaves it, and Back moves no focus: what is half typed is saved first, as a tap on the × saves it.
+  const panelRef = useModalA11y<HTMLDivElement>(() => { (document.activeElement as HTMLElement | null)?.blur(); onClose(); }, props.active ?? true, { closeOnBack: true });
+  useEffect(() => {
+    const page = window.location.pathname;
+    // Left by a link in a note, not closed: the new page is already on top, and taking Back's entry away would pop that page.
+    return () => { if (window.location.pathname !== page) leaveOverlays(); };
+  }, []);
   const email = contact?.email ?? '';
   const total = contract ? contractTotalCents(contract) : null;
-  const paid = contract ? paidCents(props.payments.filter(p => p.contractId === contract.id)) : 0;
+  const mine = contract ? props.payments.filter(p => p.contractId === contract.id) : [];
+  const paid = paidCents(mine);
+  /** The word on their row in the list, so the card never says another. */
+  const payWord = rowStatus(contract, mine, saidYes).paid;
   const initials = initialsOf(person.name);
   /** Arrow keys move between the tabs, and focus moves with them. */
   function tabKeys(e: KeyboardEvent<HTMLDivElement>) {
@@ -192,6 +205,7 @@ export function PlayerCard(props: PlayerCardProps) {
   const sectionOptions = [...new Set([...props.sections, person.section ?? ''].filter(Boolean))];
   /** A chair for this concert only (#concert-chair): Section and Chair then edit it, not the roster. */
   const here = concert ? props.concertChair : undefined;
+  const moved = concert ? <Moved from={here ? here.seat : person.seat} to={props.concertSeat} where="On this concert" /> : null;
   const { first, last } = parseName(person.name);
   /** Program pieces that give them no part on this concert (a book they only bow is not one, #concertmaster). */
   const unheld = props.program.filter(p => !props.parts.some(x => x.pieceId === p.id && !x.bowing));
@@ -211,7 +225,8 @@ export function PlayerCard(props: PlayerCardProps) {
                 <Fact label={here ? 'Chair on this concert' : 'Chair'}>{here ? here.seat : person.seat}</Fact>
               </div>
               {here && <p className="pc-note pc-only-here">Their usual chair is <b>{person.section || 'no section'}{person.seat != null ? `, chair ${person.seat}` : ''}</b>.</p>}
-              {concert && contract && props.extraSeats.map(d => <Fact key={d.n} label="Also plays in">{d.section}{d.seat != null ? `, chair ${d.seat}` : ''}</Fact>)}
+              {moved}
+              {concert && contract && props.extraSeats.map(d => <Fragment key={d.n}><Fact label="Also plays in">{d.section}{d.seat != null ? `, chair ${d.seat}` : ''}</Fact><MovedSeat {...props} d={d} /></Fragment>)}
             </> : <>
             <div className="pc-names">
               <AutoField label="First name" className="pc-name" value={first}
@@ -241,6 +256,7 @@ export function PlayerCard(props: PlayerCardProps) {
                 {' '}<button type="button" className="dir-link-btn" onClick={props.onUsualChair}>Back to their usual chair</button>
               </p>
             )}
+            {moved}
             {concert && contract && <ExtraSeats {...props} sectionOptions={sectionOptions} />}
             </>}
           </div>
@@ -250,7 +266,7 @@ export function PlayerCard(props: PlayerCardProps) {
           {concert && <span className={`pc-pill ${saidYes ? 'ok' : ''}`}>{saidYes ? 'Said yes' : 'Has not said yes'}</span>}
           {person.concertmaster && <span className="pc-pill ok">Concertmaster</span>}
           {concert && props.principalOf.map(s => <span key={s} className="pc-pill ok">Principal, {s}</span>)}
-          {contract && total != null && <span className={`pc-pill ${paid >= total && total > 0 ? 'ok' : ''}`}>{paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Part paid' : 'Unpaid'}</span>}
+          {contract && <span className={`pc-pill ${payWord === 'Paid' ? 'ok' : ''}`}>{payWord}</span>}
           {edits && <span className={`pc-pill ${signedIn ? 'ok' : invitable(contact) ? '' : 'warn'}`}>
             {signedIn ? 'Signs in' : props.office && props.signIns.length ? 'Invited, not signed in yet'
               : emailToConfirm(contact) ? 'Email to confirm' : usableEmail(email) ? 'Can be invited' : 'No email we can use'}
@@ -261,7 +277,7 @@ export function PlayerCard(props: PlayerCardProps) {
         <div className="dir-tabs pc-tabs" role="tablist" aria-label="Player card" onKeyDown={tabKeys}>
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} className={`dir-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
-              {l}{k === 'pay' && <small className="pc-staff"> staff</small>}
+              {l}
             </button>
           ))}
         </div>
@@ -272,26 +288,32 @@ export function PlayerCard(props: PlayerCardProps) {
           {tab === 'parts' && (
             !concert ? <p className="pc-note">Pick a concert to see the parts it gives them.</p>
               : <>
-                {props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
+                {props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` chair ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their chair.</p>
                   : <>
                     {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet.{edits ? ' Mark it as sent first.' : ''}</p>}
-                    {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}.{edits ? ' Change the section or seat above and this list, and their phone, change with it.' : ''}</p>}
-                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> ({person.concertmaster === true && isStringBook(p) ? 'for bowing, as concertmaster' : 'to mark for the section, as principal'})</small> : null}</li>)}</ul>
+                    {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · chair ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (${person.seat != null ? `chair ${person.seat}` : 'no chair'} on the roster; a chair for this concert or a principal mark moves it)` : ''}.{edits ? ' Change the section or chair above, and this list and the player’s own page change with it.' : ''}</p>}
+                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b>&nbsp;· {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> ({person.concertmaster === true && isStringBook(p) ? 'for bowing, as concertmaster' : 'to mark for the section, as principal'})</small> : null}</li>)}</ul>
                   </>}
                 {/* The rest of the program, as their page shows it (pieceState): nothing posted yet, or nothing for their chair. */}
                 {unheld.length > 0 && <>
                   <p className="pc-note">No part for them on {unheld.length === 1 ? 'this piece' : 'these pieces'} of the program. Their page says so too.</p>
-                  <ul className="pc-list">{unheld.map(p => <li key={p.id}><b>{p.title}</b> · {pieceState(p, 0) === 'unposted' ? 'no parts posted yet' : `parts are posted, none for their chair.${edits ? ' If they play it, give them one under Parts.' : ''}`}</li>)}</ul>
+                  <ul className="pc-list">{unheld.map(p => <li key={p.id}><b>{p.title}</b>&nbsp;· {pieceState(p, 0) === 'unposted' ? 'no parts posted yet' : `parts are posted, none for their chair.${edits ? ' If they play it, give them one under Parts.' : ''}`}</li>)}</ul>
                 </>}
               </>
           )}
           {tab === 'history' && <>{props.history}<HistoryTab {...props} /></>}
         </div>
-        {edits && <p className="pc-saved">Saves as you type: press Enter, or move to the next field.</p>}
+        {edits && <p className="pc-saved">Each box saves when you press Enter or leave it.</p>}
       </div>
     </div>
   );
 }
+
+/** The list shows the chair they sit in once a principal takes chair 1, so the card says why its own number is another. */
+const Moved = ({ from, to, where }: { from?: number; to?: number; where: string }) => (to != null && to !== from
+  ? <p className="pc-note pc-only-here">{where} they sit in chair {to}, because a principal takes chair 1.</p> : null);
+const MovedSeat = ({ d, movedSeats }: PlayerCardProps & { d: DoubleSeat }) =>
+  <Moved from={d.seat} to={movedSeats.find(x => x.n === d.n)?.seat} where={`In ${d.section} on this concert`} />;
 
 /** "Also plays in": a second (or third) seat on this concert, in another
  *  section (#doubling). Each counts in that section's chairs; the doubling fee
@@ -302,8 +324,8 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
   const free = props.sectionOptions.filter(s => !taken.has(s));
   return (
     <div className="pc-seats">
-      {extraSeats.map(d => (
-        <div key={d.n} className="pc-where">
+      {extraSeats.map(d => (<Fragment key={d.n}>
+        <div className="pc-where">
           <label className="pc-field">
             <span className="pc-field-label">Also plays in</span>
             <Pick className="dir-select" value={d.section} onChange={e => props.onChangeSeat(d, { section: e.target.value })}>
@@ -315,7 +337,8 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
             onSave={v => props.onChangeSeat(d, { seat: v ? Number(v) : undefined })} />
           <button className="dir-tool-btn" onClick={() => props.onRemoveSeat(d)} aria-label={`Take ${displayName(person.name)} out of ${d.section}`} title={`Out of ${d.section}`}>×</button>
         </div>
-      ))}
+        <MovedSeat {...props} d={d} />
+      </Fragment>))}
       {free.length > 0 && (
         <label className="pc-field">
           <span className="pc-field-label">{extraSeats.length ? 'And also plays in' : 'Also plays in (doubling)'}</span>
@@ -380,12 +403,12 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         // #sheet-email: an address the sheet sent waits here; nothing is sent to it until someone chooses.
         <div className="pc-block pc-confirm" role="group" aria-label="Email from the personnel sheet">
           <p className="pc-confirm-ask">
-            The sheet says <b>{waiting}</b>{contact?.emailFromSheetAt ? ` (${dateOf(contact.emailFromSheetAt)})` : ''}. Use it?
+            The sheet says <b><EmailText>{waiting}</EmailText></b>{contact?.emailFromSheetAt ? ` (${dateOf(contact.emailFromSheetAt)})` : ''}. Use it?
             {!usableEmail(waiting) && ' It is not an email address.'}
           </p>
           <div className="pc-row">
             <button className="dir-tool-btn" onClick={() => props.onContact({ email: waiting })}>Use it</button>
-            <button className="dir-tool-btn" onClick={() => props.onContact({ emailFromSheet: '' })}>{email ? `Keep ${email}` : 'Dismiss'}</button>
+            <button className="dir-tool-btn" onClick={() => props.onContact({ emailFromSheet: '' })}><EmailText>{email ? `Keep ${email}` : 'Dismiss'}</EmailText></button>
           </div>
           <p className="pc-note">Nothing is sent to it, and no invitation goes out, until you choose. {email ? 'Keeping the old one puts it back on the sheet.' : 'Dismissing clears it from the sheet.'}</p>
         </div>
@@ -448,14 +471,14 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         <div className="pc-block-title"><KeyRound size={13} /> Hub sign-in</div>
         {!props.office ? <p className="pc-note">An Admin invites players to the Hub and sees who has signed in.</p> : <>
         <p className="pc-note">
-          {!member ? 'Not invited yet. Once invited they see their calls, their parts, their contract and whether they have been paid.'
+          <EmailText>{!member ? 'Not invited yet. Once invited they see their calls, their parts, their contract and whether they have been paid.'
             : member.googleSub ? `Signs in as ${member.email} with Google.`
             : member.passwordSet ? `Signs in as ${member.email} with a password of their own.`
-            : `Invited as ${member.email}${member.invitedAt ? ` on ${dateOf(member.invitedAt)}` : ''}. Waiting for them to choose a password.`}
+            : `Invited as ${member.email}${member.invitedAt ? ` on ${dateOf(member.invitedAt)}` : ''}. Waiting for them to choose a password.`}</EmailText>
         </p>
         {signIns.length > 1 && (
           <p className="pc-field-err" role="alert">
-            This player has {signIns.length} sign-ins: {signIns.map(m => m.email).join(', ')}. Invite again from the right address to remove the others, or Remove sign-in to remove them all.
+            This player has {signIns.length} sign-ins: <EmailText>{signIns.map(m => m.email).join(', ')}</EmailText>. Invite again from the right address to remove the others, or Remove sign-in to remove them all.
           </p>
         )}
         <div className="pc-row">
@@ -468,7 +491,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
           {member && !confirmRemove && !ownerOnly && <button className="dir-tool-btn" onClick={() => setConfirmRemove(true)}>Remove sign-in</button>}
           {member && confirmRemove && (
             <>
-              <span className="pc-note">Remove the sign-in for {signIns.map(m => m.email).join(' and ')}? Their roster row and contracts stay.</span>
+              <span className="pc-note">Remove the sign-in for <EmailText>{signIns.map(m => m.email).join(' and ')}</EmailText>? Their roster row and contracts stay.</span>
               <button className="dir-tool-btn" disabled={busy} onClick={async () => { setBusy(true); setNote(await props.onRemoveSignIn()); setBusy(false); setConfirmRemove(false); }}>Remove</button>
               <button className="dir-tool-btn" onClick={() => setConfirmRemove(false)}>Cancel</button>
             </>
@@ -477,14 +500,14 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         {ownerOnly && <p className="pc-note">Only the Owner can remove or replace a sign-in that is in use.</p>}
         {replaceAsk && (
           <div className="pc-block pc-confirm" role="alertdialog" aria-label="Replace their sign-in">
-            <p className="pc-confirm-ask">Invite {typed} instead? {displayName(person.name)} signs in as {replaced.map(m => m.email).join(' and ')}, and that sign-in is removed once the invitation is sent.</p>
+            <p className="pc-confirm-ask">Invite <EmailText>{typed}</EmailText> instead? {displayName(person.name)} signs in as <EmailText>{replaced.map(m => m.email).join(' and ')}</EmailText>, and that sign-in is removed once the invitation is sent.</p>
             <div className="pc-row">
               <button className="dir-tool-btn" disabled={busy} onClick={() => void sendInvite()}>Invite and replace the sign-in</button>
               <button className="dir-tool-btn" onClick={() => setReplaceAsk(false)}>Cancel</button>
             </div>
           </div>
         )}
-        {note && <p className="pc-note" role="status">{note}</p>}
+        {note && <p className="pc-note" role="status"><EmailText>{note}</EmailText></p>}
         </>}
       </div>
 
@@ -527,10 +550,10 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
               <span className="pc-field-label">Fee for this concert</span>
               <b>
                 {formatCents(contract.baseRateCents)}{basisSuffix(contract.baseRateBasis)}
-                {contract.baseRateQuantity != null && ` × ${contract.baseRateQuantity}`}
+                {contract.baseRateQuantity != null && `\u00a0×\u00a0${contract.baseRateQuantity}`}
                 {contract.baseRateBasis !== 'flat' && contract.baseRateQuantity != null && ` = ${formatCents(contract.baseRateCents * contract.baseRateQuantity)}`}
               </b>
-              {edits && <span className="pc-note">{editable ? 'Change a per-service rate in the contract.' : 'A signed contract cannot be edited. To change it, cancel it and send a new one.'}</span>}
+              {edits && <span className="pc-note">{editable ? 'Change a per-service rate in the contract.' : 'A signed contract cannot be edited. To change it, void it and send a new one.'}</span>}
             </div>
           )}
           {props.extraSeats.map(d => (editable ? (
@@ -544,7 +567,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
               onSave={v => props.onCartage(parseCentsInput(v)!)} />
           )}
           {(contract.lineItems ?? []).filter(li => !editable || !(li.type === 'Doubling' && props.extraSeats.some(d => li.id === `double-${d.n}`)) && !(li.type === 'Cartage' && cartageIsOneAmount(contract.lineItems))).map(li => (
-            <div key={li.id} className="pc-note">Extra: {li.type}{li.label ? ` (${li.label})` : ''}: {formatCents(li.amountCents)}{basisSuffix(li.basis)}{li.quantity != null ? ` × ${li.quantity}` : ''}</div>
+            <div key={li.id} className="pc-note">Extra: {li.type}{li.label ? ` (${li.label})` : ''}: {formatCents(li.amountCents)}{basisSuffix(li.basis)}{li.quantity != null ? `\u00a0×\u00a0${li.quantity}` : ''}</div>
           ))}
           {total != null && (contract.lineItems ?? []).length > 0 && <b>Total {formatCents(total)}</b>}
           <div className="pc-paid">
@@ -563,7 +586,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           {noPaymentNote(contract) && <p className="pc-note">{noPaymentNote(contract, edits)}</p>}
           {mine.map(p => (
             <div key={p.id} className="pc-row pc-payment">
-              <span>{formatCents(p.amountCents)} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })} · {PAY_METHOD_LABEL[p.method]}</span>
+              <span>{formatCents(p.amountCents)}&nbsp;· {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}&nbsp;· {PAY_METHOD_LABEL[p.method]}</span>
               {!edits ? null : removingPay !== p.id ? <button className="dir-tool-btn" onClick={() => setRemovingPay(p.id)}>Remove</button> : (
                 <>
                   <span className="pc-note">{removePaymentQuestion(p.amountCents, formatDate(p.paidOn, { month: 'long', day: 'numeric' }), displayName(props.person.name))}</span>
@@ -599,7 +622,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           <button key={c.id} className="dir-pers-contract dir-pers-contract-open" onClick={() => props.onOpenContract(c)}>
             <div className="dir-pers-contract-head">
               <span className={`dir-contract-pill ${c.status}`}>{contractPill(c.status)}</span>
-              <span>{c.eventIds?.length ? c.eventIds.map(id => props.eventTitle(id) ?? 'A call no longer on the calendar').join(', ') : 'Season'}{c.startDate ? ` · ${formatDate(c.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
+              <span>{c.eventIds?.length ? c.eventIds.map(id => props.eventTitle(id) ?? 'A call no longer on the calendar').join(', ') : 'Season'}{c.startDate ? `\u00a0· ${formatDate(c.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
             </div>
             {props.reachNote(c) && <span className="pc-field-err">{props.reachNote(c)}</span>}
           </button>
@@ -630,7 +653,7 @@ function HistoryTab({ person, contracts, payments, signIns }: PlayerCardProps) {
   if (!rows.length) return <p className="pc-note">Nothing recorded yet.</p>;
   return (
     <ul className="pc-list pc-history">
-      {rows.map((r, i) => <li key={i}><b>{r.what}</b><span>{[r.who, dateOf(r.at)].filter(Boolean).join(' · ')}</span></li>)}
+      {rows.map((r, i) => <li key={i}><b><EmailText>{r.what}</EmailText></b><span>{[r.who, dateOf(r.at)].filter(Boolean).join('\u00a0· ')}</span></li>)}
     </ul>
   );
 }

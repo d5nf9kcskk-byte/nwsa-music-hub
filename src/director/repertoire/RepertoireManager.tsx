@@ -2,16 +2,17 @@ import { LineBox } from '../../shared/LineBox';
 import { useState, useRef, useMemo, lazy, Suspense } from 'react';
 import { partsInScoreOrder } from '../scoreOrder';
 import { RichTextArea } from '../components/RichTextArea';
-import { Plus, Pencil, Music, FileMusic, Trash2, GripVertical, ChevronRight, ChevronLeft, ChevronDown } from 'lucide-react';
+import { Plus, Pencil, Music, Trash2, GripVertical, ChevronRight, ChevronLeft, ChevronDown } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import { useSeatingCharts } from '../hooks/useSeatingCharts';
-import { ensembleColor, parseDate, musicEnsembles, pieceEnsembleIds, formatTime, todayStr } from '../utils';
+import { ensembleColor, parseDate, musicEnsembles, pieceEnsembleIds, formatTime, keepTimes, todayStr } from '../utils';
 import { cardPieces, upcomingFirst } from '../../shared/studentRepertoire';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { askToClose } from '../../shared/overlayBack';
 import { chartPieceIds } from '../../shared/concertRosters';
 import type { RepertoirePiece, CalendarEvent, Ensemble, PieceMovement, PiecePartLink, SeatingChart } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
@@ -27,10 +28,12 @@ import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { assignsParts, looksOnly, writesOrchestraLayer } from '../scopedRoles';
 import { useSetAndScore } from './postedPartsReader';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 // Replace a posted part (#part-replace): personnel builds only, loaded when shown.
+const RenamePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.RenamePart }))) : null;
 const ReplacePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.ReplacePart }))) : null;
 // Add a part (#reader-addon): an Owner, Admin or Librarian, while the reader add-on is on.
 const AddPart = __ORG_PERSONNEL__ && __ORG_READER__ === 'on' ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.AddPart }))) : null;
@@ -63,7 +66,9 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
   // The Executive Director looks and changes nothing (#executive-view): no pencil, no Add, no Edit. A constant on the school's build.
   // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
   const views = __ORG_PERSONNEL__ ? looksOnly(useCurrentDirector()) : false;
-  const { pieces, addPiece, updatePiece, deletePiece } = useRepertoire();
+  // Kept whole: AISO reads `loading` from it, and one more name in the braces would change the school's build.
+  const store = useRepertoire();
+  const { pieces, addPiece, updatePiece, deletePiece } = store;
   const { ensembles } = useEnsembles();
   const { events, updateEvent } = useEvents();
   const { charts, updateChart } = useSeatingCharts();
@@ -121,7 +126,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
         .reduce((m, p) => Math.max(m, p.order ?? 0), 0) + 1;
     return (
       <RepertoireForm
-        piece={piece}
+        piece={__ORG_PERSONNEL__ && piece ? { ...piece, memberParts: pieces.find(p => p.id === piece.id)?.memberParts ?? piece.memberParts } : piece /* the posted parts live: one renamed here shows its new name (#part-rename) */}
         ensembles={musicEns}
         events={events}
         lockedEnsembleId={ensembleId}
@@ -186,18 +191,19 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
       <span className="dir-ens-swatch" style={{ background: ensembleColor(ensembleMap[pieceEnsembleIds(p)[0]]) }} />
       <div className="dir-ens-info">
         <div className="dir-ens-name">
-          <Music size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />
-          {p.title}
+          {__ORG_PERSONNEL__ ? null : <Music size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />}
+          {__ORG_PERSONNEL__ ? <button type="button" className="dir-open-title">{p.title}</button> : p.title}
         </div>
         <div className="dir-ens-sub">
-          {[p.composer, groupBy === 'concert' && !ensembleId ? pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') : null].filter(Boolean).join(' · ') || '—'}
-          {p.duration ? ` · ${p.duration} min` : ''}
+          {__ORG_PERSONNEL__
+            ? keepTimes([p.composer, musicEns.length > 1 && groupBy === 'concert' && !ensembleId && pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', '), p.duration && `${p.duration}\u00a0min`].filter(Boolean).join(' · '))
+            : [p.composer, groupBy === 'concert' && !ensembleId ? pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ') : null].filter(Boolean).join(' · ') || '—'}
+          {__ORG_PERSONNEL__ ? null : p.duration ? ` · ${p.duration} min` : ''}
         </div>
       </div>
       {__ORG_PERSONNEL__ && p.memberParts?.length ? (
-        <span className="dir-rep-parts" title={`${p.memberParts.length} parts posted`} aria-label={`${p.memberParts.length} parts posted`}>
-          <FileMusic size={14} aria-hidden />{p.memberParts.length}
-        </span>
+        // The score is not a part: counted as one, a piece with its score alone said "1 part".
+        <span className="dir-rep-parts">{(n => (n ? `${n} ${n === 1 ? 'part' : 'parts'}` : 'Score only'))(p.memberParts.filter(m => m.role !== 'score').length)}</span>
       ) : __ORG_PERSONNEL__ && p.tacet ? (
         <span className="dir-rep-parts" title="The orchestra does not play it: off players' lists, a TACET page in their part books.">Tacet</span>
       ) : null}
@@ -221,8 +227,8 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           scrolls and contains overscroll, which strands a full tab at the top
           of its own inner box. .dir-page-body is the tab equivalent. */}
       <div className={asTab ? 'dir-page-body' : 'dir-drawer-body'}>
-        {shown.length === 0 ? (
-          <div className="dir-empty-inline">{__ORG_PERSONNEL__ && views ? 'No repertoire yet.' : 'No repertoire yet. Add a piece below.'}</div>
+        {__ORG_PERSONNEL__ && store.loading ? <p className="dir-loading" role="status">Loading…</p> : shown.length === 0 ? (
+          <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'No repertoire yet.' : 'No repertoire yet. Add a piece below.'}</div>
         ) : (
           groups.map(g => {
             // A concert heading opens that concert, so "the order is wrong
@@ -258,7 +264,8 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           })
         )}
       </div>
-      {__ORG_PERSONNEL__ && views ? null : <div className="dir-drawer-footer">
+      {/* As a tab, AISO's Add Piece is at the top of the list, like every other list's. */}
+      {__ORG_PERSONNEL__ && (views || asTab) ? null : <div className="dir-drawer-footer">
         <button className="dir-btn dir-btn-primary" onClick={() => setEditing('new')}>
           <Plus size={16} style={{ verticalAlign: '-3px' }} /> Add Piece
         </button>
@@ -267,7 +274,19 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
   );
 
   if (asTab) {
-    return <div className="dir-tab-page">{listBody}</div>;
+    return <div className="dir-tab-page">{__ORG_PERSONNEL__ ? (
+      <>
+        <div className="dir-section-header">
+          <span className="dir-section-title">Repertoire</span>
+          {views ? null : <div className="dir-section-header-actions">
+            <button className="dir-btn dir-btn-primary dir-btn-sm" onClick={() => setEditing('new')}>
+              <Plus size={15} style={{ verticalAlign: '-3px' }} /> Add Piece
+            </button>
+          </div>}
+        </div>
+        {listBody}
+      </>
+    ) : listBody}</div>;
   }
 
   return (
@@ -313,7 +332,9 @@ function RepertoireForm({
     const init = piece ? pieceEnsembleIds(piece) : (lockedEnsembleId ? [lockedEnsembleId] : []);
     return init.length ? init : (ensembles[0] ? [ensembles[0].id] : []);
   });
-  const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
+  /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
+  const leave = () => askToClose(!!panelRef.current?.dataset.typed, onBack);
+  const panelRef = useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? leave : onBack, true, { closeOnBack: true });
   const [title, setTitle] = useState(piece?.title ?? '');
   const [fullTitle, setFullTitle] = useState(piece?.fullTitle ?? '');
   const [composer, setComposer] = useState(piece?.composer ?? '');
@@ -541,7 +562,7 @@ function RepertoireForm({
       onBack();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 
@@ -552,7 +573,7 @@ function RepertoireForm({
       // A refused delete (#office-guards) says why, under the form.
       try { await onDelete(); } catch (e) {
         setSaving(false);
-        setSaveError(e instanceof Error && e.message ? e.message : 'Could not delete the piece. Try again.');
+        setSaveError(plainError(e, 'Could not delete the piece. Try again.'));
         return;
       }
     } else await onDelete();
@@ -567,7 +588,7 @@ function RepertoireForm({
         {__ORG_PERSONNEL__ ? (
           <>
             <div className="dir-assign-page-top">
-              <button type="button" className="dir-drawer-back" onClick={onBack}>
+              <button type="button" className="dir-drawer-back" onClick={leave}>
                 <ChevronLeft size={16} /> Back
               </button>
             </div>
@@ -979,7 +1000,7 @@ function RepertoireForm({
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className={__ORG_PERSONNEL__ ? 'dir-assign-form-footer' : 'dir-drawer-footer'}>
-          <button className="dir-btn dir-btn-ghost" onClick={onBack}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? leave : onBack}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !canSave}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -991,7 +1012,7 @@ function RepertoireForm({
   // assignment editor (#assignment-page). NWSA keeps the side drawer
   // (Grant, 2026-12-04). Esc and the phone's Back close both through useModalA11y.
   return __ORG_PERSONNEL__ ? (
-    <div className="dir-tab-page dir-assign-page dir-assign-form-page" role="region" aria-label={label} tabIndex={-1} ref={panelRef}>
+    <div className="dir-tab-page dir-assign-page dir-assign-form-page" role="region" aria-label={label} tabIndex={-1} ref={panelRef} onInput={e => { e.currentTarget.dataset.typed = '1'; }}>
       <div>{inner}</div>
     </div>
   ) : (
@@ -1065,7 +1086,7 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       <ul className={__ORG_PERSONNEL__ ? 'dir-posted-parts dir-posted-list' : 'dir-posted-parts'}>
         {sorted.map(p => (
           <li key={p.path} {...(__ORG_PERSONNEL__ ? { className: 'dir-posted-part' } : {})}>
-            <button type="button" className={__ORG_PERSONNEL__ ? 'dir-posted-part-open' : 'dir-link-btn'} onClick={e => { void open(p.path, p.label, e.currentTarget); }}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart ? <Suspense fallback={null}><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
+            <button type="button" className={__ORG_PERSONNEL__ ? 'dir-posted-part-open' : 'dir-link-btn'} onClick={e => { void open(p.path, p.label, e.currentTarget); }}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart && RenamePart ? <Suspense fallback={null}><RenamePart path={p.path} label={p.label} /><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
           </li>
         ))}
       </ul>
@@ -1126,7 +1147,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
         <div className="dir-drawer-body">
           {byline && <p className="dir-piece-byline">{byline}{piece.duration ? ` · ${piece.duration} min` : ''}</p>}
           {concerts.length > 0 && (
-            <p className="dir-piece-byline">{concerts.map(c => `${c.title || c.type} · ${parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`).join('; ')}</p>
+            <p className="dir-piece-byline">{concerts.map(c => `${c.title || c.type}${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· ${__ORG_PERSONNEL__ ? parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') : parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`).join('; ')}</p>
           )}
           {piece.memberParts?.length
             ? <PostedParts parts={piece.memberParts} title={piece.title} />

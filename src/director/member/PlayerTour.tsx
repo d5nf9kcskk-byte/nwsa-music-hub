@@ -50,12 +50,18 @@ export function usePlayerTour(firstVisit: boolean, firstName: string): { intro: 
     head.current?.focus({ preventScroll: true });
   }, [step, steps]);
 
-  // Escape ends the tour, as the close button does.
+  // Escape ends the tour, as the close button does, and no more: in Player view it closed the whole view. A window over
+  // the tour keeps its own Escape.
   useEffect(() => {
     if (step === null) return;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setStep(null); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    const key = (e: KeyboardEvent) => {
+      const over = document.activeElement?.closest('[aria-modal="true"]');
+      if (e.key !== 'Escape' || (over && !over.contains(head.current))) return;
+      e.stopPropagation();
+      setStep(null);
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
   }, [step]);
 
   useEffect(() => () => { document.querySelectorAll(`[${LIT}]`).forEach(el => el.removeAttribute(LIT)); }, []);

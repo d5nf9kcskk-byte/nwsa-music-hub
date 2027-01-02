@@ -79,7 +79,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   shown?: boolean;
   onClose: () => void;
   /** Save was tapped. */
-  onSaved?: () => void;
+  onSaved?: (piece: string) => void;
   /** A recording was begun: keep this card, whatever else opens or shuts, until `onClose`. How it ended is said here and nowhere else. */
   onBegun?: () => void;
   /** A recording is going on now, or no longer. */
@@ -103,6 +103,8 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   const wanted = useRef(0), asks = useRef(0);
   const root = useRef<HTMLDivElement>(null);
   const [tuning, setTuning] = useState(false);
+  /** Delete asks in the card (#reader-no-popups). */
+  const [dropping, setDropping] = useState(0); // when Delete asked; 0: no question
   const [player, view, lost] = useTakePlayer(phase === 'took' ? take : null);
 
   const ask = async () => {
@@ -184,15 +186,17 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   const back = () => { setTake(old); setOld(null); setPhase('took'); };
   const keepOld = () => { wanted.current = 0; away.current = false; if (mic.current) closeMic(mic.current); mic.current = null; setSaid(''); back(); };
   const drop = async () => {
-    if (!take || !window.confirm('Delete this take? It cannot be brought back.')) return;
-    try { await deleteTake(take); } catch { setSaid('It could not be deleted. Try again.'); return; }
+    if (!take) return;
+    // The question stays up until it is done: a second tap of a double one must not find Redo or Save under it.
+    try { await deleteTake(take); } catch { setDropping(0); setSaid('It could not be deleted. Try again.'); return; }
+    setDropping(0);
     if (old) { setSaid(''); back(); } else onClose();
   };
 
   const n = since < 0 ? countAt(0) : countAt(since);
   if (!can) return <div className="dir-reader-tool" hidden={!shown}><p role="alert">{uid ? 'There is no music on this page to record.' : 'Sign in again to record.'}</p></div>;
   return (
-    <div ref={root} tabIndex={-1} className="dir-reader-tool dir-reader-rec" hidden={!shown} onKeyDown={e => { if (e.key === 'Escape' && phase === 'took') { e.stopPropagation(); onClose(); } }}>
+    <div ref={root} tabIndex={-1} className="dir-reader-tool dir-reader-rec" hidden={!shown} data-phase={running ? 'on' : phase} onKeyDown={e => { if (e.key === 'Escape' && phase === 'took') { e.stopPropagation(); onClose(); } }}>
       {phase === 'took' && take ? <>
         <TakeNameBox key={take.at} take={take} onName={name => setTake({ ...take, name })} onFail={() => setSaid('This device did not keep the name. Type it again.')} />
         <PlayerBar name="the recording" player={player} view={view}
@@ -200,21 +204,29 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
         {lost && <p role="alert">This device could not read the recording.</p>}
         {tuning && <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />}
         {old && <p>The take before this one is kept too.</p>}
-        <div className="dir-reader-rec-rows">
-          <button type="button" className="dir-reader-rec-drop" onClick={() => { void drop(); }}><Trash2 size={20} aria-hidden /> Delete</button>
+        {dropping ? <div className="dir-reader-rec-ask" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setDropping(0); } }}>
+          <p role="alert">Delete this take? It cannot be brought back.</p>
+          <div className="dir-reader-tool-row">
+            <button type="button" data-keys autoFocus onClick={() => setDropping(0)}>Cancel</button>
+            {/* Not the second tap of a double one, wherever it falls. */}
+            <button type="button" onClick={() => { if (Date.now() - dropping >= 500) void drop(); }}>Delete</button>
+          </div>
+        </div> : <div className="dir-reader-rec-rows">
+          <button type="button" className="dir-reader-rec-drop" onClick={() => setDropping(Date.now())}><Trash2 size={20} aria-hidden /> Delete</button>
           <button type="button" onClick={redo}><RotateCcw size={20} aria-hidden /> Redo</button>
-          <button type="button" onClick={() => { onClose(); onSaved?.(); }}><Save size={20} aria-hidden /> Save</button>
-        </div>
+          <button type="button" onClick={() => { onClose(); onSaved?.(take.piece); }}><Save size={20} aria-hidden /> Save</button>
+        </div>}
       </> : <>
         <div className="dir-reader-rec-now">
           {/* Seen, not read out: a voice counting would be in the recording. */}
           <span className="dir-reader-tool-big" aria-hidden data-count={(phase === 'on' && n > 0) || undefined}>
             {phase === 'on' && n > 0 ? n : clock(phase === 'on' || phase === 'keeping' ? since - COUNT_MS : 0)}
           </span>
+          {running && <span className="dir-reader-rec-word" aria-hidden>REC</span>}
           {phase === 'on' || phase === 'keeping' || phase === 'ready' || phase === 'asking'
             ? <button type="button" className="dir-reader-rec-go" data-on={phase === 'on' || undefined} disabled={phase === 'keeping' || phase === 'asking'}
                 onClick={phase === 'on' ? stop : go} aria-label={phase === 'on' || phase === 'keeping' ? 'Stop recording' : 'Record'}><i aria-hidden /></button>
-            : <button type="button" className="dir-reader-tool-go" onClick={() => { void ask(); }}>Try again</button>}
+            : <button type="button" className="dir-reader-tool-go" onClick={() => { setSaid(''); void ask(); }}>Try again</button>}
         </div>
         <p role="status">{phase === 'asking' ? 'Opening the microphone…' : phase === 'refused' ? REFUSED : phase === 'taken' ? TAKEN : phase === 'none' ? (said ? '' : NONE)
           : phase === 'keeping' ? 'Keeping it…' : phase === 'on' ? (n > 0 ? 'Get ready.' : 'Recording.') : 'Tap the red button. It counts 3, 2, 1, then you play.'}</p>

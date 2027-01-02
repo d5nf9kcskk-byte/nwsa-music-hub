@@ -40,8 +40,8 @@ export const SCOPED_ROLE_LABEL: Record<ScopedRole, string> = {
 export const SCOPED_ROLE_HINT: Record<ScopedRole, string> = {
   personnel: ' Personnel: roster, contacts, contracts, pay and roll. Cannot read players’ messages or requests, invite players to sign in, or link the sheet.',
   // Add a part (#reader-addon) is a Librarian's only while the reader add-on is on.
-  librarian: ' Librarian: the Repertoire screen only (piece cards, which pieces are on each concert, and reading the posted parts). Adds new parts with their rights where the reader add-on is on; and says who plays each part of a concert from the parts reader (Assign). Cannot replace a posted part. No pay, no contact details.',
-  executive: ' Executive Director: looks only. Sees the roster, contacts, contracts, pay, who is out and all of the music, and can change none of it. Cannot read players’ messages, requests or marks, or export the 1099 file. Held by itself.',
+  librarian: ' Librarian: the Repertoire screen only (piece cards, which pieces are on each concert, and reading the posted parts). Can add a new part, and say who plays each part of a concert. Cannot replace a posted part. No pay, no contact details.',
+  executive: ' Executive Director: looks only. Sees the roster, contacts, contracts, pay, who is out and all of the music, and can change none of it. Cannot read players’ messages, requests or marks, or export the 1099 file. Cannot be combined with another level.',
 };
 
 /** The screens each role opens. The first one is where they land. */

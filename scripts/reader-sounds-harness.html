@@ -2,6 +2,7 @@
 <!-- The recordings list and the player bar on their own (#reader-recordings-list), over a made-up reader.
      Never built or shipped: the AISO fixtures server only, at /scripts/reader-sounds-harness.html
      ?piece=part/2 another piece, ?piece= a TACET page, ?locked read-only, ?video a made-up YouTube window, ?theme=dark,
+     ?tools the metronome too, as the reader has it (#reader-count-in),
      ?office an Admin's own list, ?shared a player the orchestra shared two with (#reader-share) -->
 <html lang="en" data-pub-theme="light" data-hub2="on">
   <head>
@@ -26,6 +27,7 @@
       import * as store from '/src/director/member/partStore.ts';
       import * as audio from '/src/director/member/audioStore.ts';
       import * as takes from '/src/director/member/takeStore.ts';
+      import ReaderTools from '/src/director/member/ReaderTools.tsx';
       import ReaderSounds from '/src/director/member/ReaderSounds.tsx';
       import { hub2TokenCss } from '/src/shared/hub2Tokens.ts';
       import org from '/config/orgs/aiso.json';
@@ -72,9 +74,12 @@
         const [on, setOn] = useState(true);
         const [piece, setPiece] = useState(q.get('piece') ?? HERE);
         const [concert, setConcert] = useState(false);
+        const [tool, setTool] = useState(null), [cue, setCue] = useState(null), [recording, setRecording] = useState(false);
+        window.t.setTool = setTool; window.t.setCue = setCue; window.t.setRecording = setRecording;
         window.t.setShow = setShow; window.t.setOn = setOn; window.t.setPiece = setPiece; window.t.setConcert = c => { if (c) setShow(''); setConcert(c); };
         return h('div', { className: 'dir-app dir-member dir-part-reader', tabIndex: -1, 'data-dir-theme': q.get('theme') ?? 'light' },
           h('header', { className: 'dir-part-reader-head', style: { minHeight: 48, padding: '2px 8px', display: 'flex', alignItems: 'center' } }, h('b', null, 'A made-up reader')),
+          q.has('tools') && !concert && h(ReaderTools, { tool, cue, recording, concert, erased: [], onBring() {}, onClose: () => setTool(null), onRunning: r => { window.t.running = r; }, onBpm() {}, onTone() {}, auto: { pace: 60, on: false, setPace() {}, start() {}, stop() {} } }),
           on && h(ReaderSounds, { show, onShow: setShow, bar: concert ? null : slot, concert, owner: OWNER, piece, title: 'Symphony No. 9', canAdd: !q.has('locked'), video }),
           h('div', { style: { flex: 1 } }),
           h('div', { className: 'dir-part-reader-foot', style: { marginTop: 'auto' } },
