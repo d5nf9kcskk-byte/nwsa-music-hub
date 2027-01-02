@@ -13,6 +13,7 @@
  * calls it is handed; pinned by readerSetup.selfcheck.ts.
  */
 import { ALPHA, MIN_ALPHA, WIDTH, clampWidth, isColor, paintOf, type Color, type Tool } from './markings.ts';
+import { clampAccuracy, clampBeats, clampBpm, clampCountBars, clampRef, clampSub, clampTranspose, clampVol, seeOf, soundOf, toneOf } from './practice.ts';
 import { ACCOUNT_KEY, DEFAULT_SETTINGS, SETUP_KEYS, claimSetup, type SetupRecord } from './readerSettings.ts';
 
 /** Each tool's own colour, width and opacity, as last picked (#reader-palette). */
@@ -106,13 +107,22 @@ export function readItems(v: unknown): Items {
   return Object.fromEntries(Object.entries(obj(all)).filter((e): e is [string, Item] => Array.isArray(e[1]) && e[1].length === 2 && Number.isFinite(e[1][0]) && e[1][0] > 0 && e[1][1] !== null));
 }
 
+/** The metronome's, the tuner's and the A began to follow the account after records were already kept (#reader-tool-settings). */
+const LATE = /^(metro\.|tuner\.|a4$)/;
 /** What a newer app brings that an older one's record lacks, as it starts: each setting, and the shapes' own look. */
 const BROUGHT: Record<string, unknown> = { ...Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([k, v]) => [`settings.${k}`, v])), 'style.sh': startsAs('sh') };
+/** The metronome's and the tuner's settings as a card starts them. An app from before these followed the account kept the whole
+ *  card when one thing was touched, so one of these still at its start was not chosen. */
+const PLAIN: Record<string, unknown> = {
+  'metro.bpm': clampBpm(undefined), 'metro.beats': clampBeats(undefined), 'metro.sub': clampSub(undefined), 'metro.sound': soundOf(undefined).id, 'metro.vol': clampVol(undefined),
+  'metro.accent': true, 'metro.see': seeOf(undefined), 'metro.lead': false, 'metro.bars': clampCountBars(undefined), 'metro.along': false,
+  'tuner.shift': clampTranspose(undefined), 'tuner.ref': clampRef(undefined), 'tuner.acc': clampAccuracy(undefined), 'tuner.tone': toneOf(undefined),
+};
 /** This device's items with a new time on each that changed since they were last looked at. One of those this record never had, at its
  *  start, is one the app has just brought: nobody chose it, so it takes no time, and what another device chose stands. */
 function noted(rec: SetupRecord, ls: Store, now: number, first: boolean): Items {
   const at = { ...rec.at } as Items;
-  for (const [n, v] of Object.entries(here(ls))) if (!at[n] || !same(at[n][1], v)) at[n] = [!at[n] && same(v, BROUGHT[n]) ? 0 : first ? 1 : Math.max(now, (at[n]?.[0] ?? 0) + 1), v];
+  for (const [n, v] of Object.entries(here(ls))) if (!at[n] || !same(at[n][1], v)) at[n] = [!at[n] && same(v, BROUGHT[n] ?? (first ? PLAIN[n] : undefined)) ? 0 : first ? 1 : Math.max(now, (at[n]?.[0] ?? 0) + 1), v];
   return at;
 }
 
@@ -148,6 +158,13 @@ export function openSetup(ls: Store, who: { uid: string; email?: string | null }
       const now = here(ls), lost = Object.keys(rec.at).filter(n => (n.startsWith('settings.') || n.startsWith('style.')) && (rec.at as Items)[n][0] > 0 && !(n in now));
       if (lost.length) putHere(ls, rec.at as Items, lost);
     }
+    // Once per record (`v`): an app from before these followed the account noted another device's without putting them here, so
+    // they are forgotten, and what this device already had counts as from before there was an account copy.
+    if (rec?.at && rec.v !== 2) {
+      const at = Object.fromEntries(Object.entries(rec.at as Items).filter(([n]) => !LATE.test(n)));
+      for (const [n, v] of Object.entries(here(ls))) if (LATE.test(n)) at[n] = [same(v, PLAIN[n]) ? 0 : 1, v];
+      ls.setItem(ACCOUNT_KEY, JSON.stringify({ ...rec, at, v: 2 }));
+    }
     if (!rec || rec.at) return;
     const own = read(ls, key('pens')), styles = obj(read(ls, key('style')));
     const pens = Array.isArray(own) ? cleanPens(own) : FIRST_PENS;
@@ -156,7 +173,7 @@ export function openSetup(ls: Store, who: { uid: string; email?: string | null }
     const at: Items = {};
     for (const t of STYLE_IDS) at[`style.${t}`] = [0, startsAs(t)];
     for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) at[`settings.${k}`] = [0, v];
-    const next: SetupRecord = { ...rec, base: { t: 0, pens: Array.isArray(own) ? [] : FIRST_PENS } };
+    const next: SetupRecord = { ...rec, v: 2, base: { t: 0, pens: Array.isArray(own) ? [] : FIRST_PENS } };
     ls.setItem(ACCOUNT_KEY, JSON.stringify({ ...next, at: noted({ ...next, at }, ls, 1, true) }));
   } catch { /* private mode: the setup lasts as long as the page */ }
 }
