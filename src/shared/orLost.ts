@@ -37,7 +37,7 @@ export function orLost<T>(work: Promise<T>, moved: () => number = () => 0, stop:
         if (moved() !== was) { was = moved(); quiet = 0; } else quiet++;
         if (quiet < QUIET || over) continue;
         if (!(await internetAnswers(() => over || moved() !== was)) && !over && moved() === was) {
-          fail(Object.assign(new Error('The connection was lost.'), { code: LOST }));
+          fail(Object.assign(new Error('The connection was lost.'), { code: LOST, lost: true }));
           stop();
           return;
         }

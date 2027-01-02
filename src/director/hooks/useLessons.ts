@@ -12,7 +12,7 @@ import {
   attachmentProblem, lessonAttachmentPath, lessonAttachmentsOf, type LessonAttachment,
 } from '../lessonAttachments';
 import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
-import { offerUndo, trackWrite, whenQueued } from '../writeStatus';
+import { offerUndo, reportWriteError, trackWrite, whenQueued } from '../writeStatus';
 import { publicLessonFields } from '../publicMirror';
 import { currentDirectorName, useCurrentDirector, currentDirectorHasRole, currentDirectorIsStaff } from '../currentDirector';
 import type { Lesson } from '../types';
@@ -203,13 +203,19 @@ export function useLessons(opts: {
       return 'That file did not upload. Check your connection and try again.';
     }
     const entry: LessonAttachment = { name: file.name.slice(0, 200), path, contentType: file.type, size: file.size };
+    let left = false;
     try {
       // Not waited for without end: with no connection the save is queued and goes up by itself.
       await whenQueued(updateDoc(doc(db, 'lessons', l.id), {
         attachments: [...current, entry],
         updatedAt: Date.now(),
         updatedBy: currentDirectorName(),
-      }).catch(async e => { await deleteStoredPaths([path]); throw e; }));
+      }).catch(async e => {
+        await deleteStoredPaths([path]);
+        if (left) reportWriteError('Lesson attachment failed to save');
+        throw e;
+      }));
+      left = true;
     } catch {
       return 'The file uploaded but could not be saved on the lesson. Try again.';
     }

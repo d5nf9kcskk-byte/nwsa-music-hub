@@ -4548,7 +4548,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-16',
     bullets: [
       'If the connection drops while a file is going up, you see a message in about half a minute. Before, the bar could sit still for ten minutes.',
-      'The file you picked is kept: press Try again when you are back online. A slow connection is never cut off.',
+      'The file you picked is kept: press the button again when you are back online. A slow connection is never cut off.',
     ],
   }] : []),
 ];

@@ -39,12 +39,12 @@ check(await back === 'done', 'gone for 10 seconds and back: it carries on by its
 check(await ends(orLost(Promise.reject(Object.assign(new Error('x'), { code: 'storage/unauthorized' }))), 90) === 'storage/unauthorized', 'any other failure comes through as it was');
 
 let tries = 0;
-const failing = (code: string) => () => { tries++; return Promise.reject(Object.assign(new Error('x'), { code })); };
-await withRetry(failing(LOST)).catch(() => {});
+net = 'down';
+await withRetry(() => { tries++; return orLost(forever); }).catch(() => {});
 check(tries === 1, 'a lost connection is not waited for three times over');
 tries = 0;
-await withRetry(failing('storage/unknown')).catch(() => {});
-check(tries === 3, 'any other failed piece of a video is still tried three times');
+await withRetry(() => { tries++; return Promise.reject(Object.assign(new Error('x'), { code: LOST })); }).catch(() => {});
+check(tries === 3, "any other failed piece of a video is still tried three times, Storage's own limit included");
 
 // One door: an upload started anywhere else would have no limit, and the SDK's own limit cuts slow ones off.
 for (const f of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
@@ -52,7 +52,10 @@ for (const f of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
   const code = readFileSync(`src/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
   check(!/\b(uploadBytes|uploadBytesResumable|uploadString|maxUploadRetryTime)\b/.test(code), `src/${f} uploads through putFile`);
 }
-check(/orLost\(/.test(readFileSync('src/shared/putFile.ts', 'utf8')), 'putFile watches the connection');
+check(/return orLost\([^\n]*, \(\) => sent, \(\) => \{ task\.cancel\(\); \}\);/.test(readFileSync('src/shared/putFile.ts', 'utf8')), 'putFile watches the connection and the bytes, and stops the upload it gives up');
+for (const [f, n] of Object.entries({ 'public/chunkedUpload.ts': 1, 'public/PublicAbsence.tsx': 1, 'public/components/SubmissionForm.tsx': 3, 'director/components/FileUpload.tsx': 1, 'director/member/libraryStore.ts': 1, 'director/personnel/ReplacePart.tsx': 2 })) {
+  check((readFileSync(`src/${f}`, 'utf8').match(/await orLost\(/g) ?? []).length === n, `src/${f}: what an upload waits on is watched too`);
+}
 
 if (bad) process.exit(1);
 console.log('orLost self-check passed');

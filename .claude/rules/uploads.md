@@ -5,6 +5,11 @@ paths:
   - "src/shared/withRetry.ts"
   - "src/public/chunkedUpload.ts"
   - "src/public/components/SubmissionForm.tsx"
+  - "src/public/PublicAbsence.tsx"
+  - "src/public/PublicSignup.tsx"
+  - "src/director/hooks/useLessons.ts"
+  - "src/director/hooks/useMemberRequests.ts"
+  - "src/director/teacher/LessonAttachmentsCell.tsx"
   - "src/director/components/FileUpload.tsx"
   - "src/director/member/audioStore.ts"
   - "src/director/member/libraryStore.ts"
@@ -21,9 +26,11 @@ paths:
 - **Slow is not lost.** An upload is never ended by a clock. While bytes move, or the internet answers, it goes on.
 - **Never set `maxUploadRetryTime`** to do this. It is counted for each request from its start, not for a stall, and a
   line that went silent is not ended by it at all.
-- **`withRetry` does not try a lost connection again**: three waits would be a minute and a half. A student's video
+- **`withRetry` does not try a lost connection again**: three waits would be a minute and a half. It reads `lost`, never the code:
+  Storage's own error of that code is still tried three times. A student's video
   keeps its finished pieces, so pressing Submit again sends only the rest.
 - **The screen keeps what was typed and the picked file**, and offers the same button or Try again. A retry must not
-  make a second record: an absence report pressed again is the same report.
+  make a second record: Firestore keeps a create it could not send and sends it later. An absence report or a direct video
+  submission pressed again waits for that same create, and an unfinished report's fields are locked.
 
 Pinned in `orLost.selfcheck.ts`, which also fails on an upload started anywhere but `putFile`.

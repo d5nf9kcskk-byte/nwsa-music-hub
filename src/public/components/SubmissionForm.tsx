@@ -120,6 +120,8 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
   const maxSizeMB = assignment.maxVideoSizeMB ?? DEFAULT_VIDEO_MAX_MB;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef('');
+  /** The direct submission on its way: pressed again after a lost connection, it is that one, never a second. */
+  const direct = useRef<{ blob: Blob; studentId: string; url: string; saved: Promise<unknown> } | null>(null);
 
   useEffect(() => () => {
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
@@ -315,11 +317,15 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
    *  session (IndexedDB unavailable), and still what proves this device's
    *  upload actually landed either way. */
   async function submitDirect(studentName: string): Promise<{ videoUrl: string }> {
+    if (direct.current?.blob === staged!.blob && direct.current.studentId === selectedStudentId) {
+      await orLost(direct.current.saved);
+      return { videoUrl: direct.current.url };
+    }
     const { url, size } = await uploadToStorage(staged!.blob, staged!.fileName);
     // Generated up front so every retry below writes the SAME doc instead
     // of minting a new one each attempt.
     const submissionId = newSubmissionId();
-    await withRetry(() => orLost(submitAssignmentVideo({
+    const saved = withRetry(() => submitAssignmentVideo({
       assignmentId: assignment.id,
       studentId: selectedStudentId,
       studentName,
@@ -330,7 +336,11 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
       fileSize: size,
       notes: notes.trim() || undefined,
       submittedAt: Date.now(),
-    }, submissionId)));
+    }, submissionId));
+    const mine = { blob: staged!.blob, studentId: selectedStudentId, url, saved };
+    direct.current = mine;
+    saved.catch(() => { if (direct.current === mine) direct.current = null; }); // refused: the next press is a new one
+    await orLost(saved);
     return { videoUrl: url };
   }
 

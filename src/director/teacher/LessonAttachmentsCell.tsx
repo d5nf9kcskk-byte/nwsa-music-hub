@@ -5,6 +5,7 @@ import { storage } from '../firebaseAuth';
 import {
   LESSON_ATTACHMENT_ACCEPT, LESSON_ATTACHMENT_MAX_FILES, attachmentSizeLabel, lessonAttachmentsOf,
   type LessonAttachment,
+  attachmentProblem,
 } from '../lessonAttachments';
 import type { Lesson } from '../types';
 
@@ -58,7 +59,7 @@ export function LessonAttachmentsCell({ lesson, editable, onAttach, onRemove }: 
     setBusy('upload'); setError(''); setAgain(null);
     const problem = await onAttach(file);
     setBusy('');
-    if (problem) { setError(problem); setAgain(file); }
+    if (problem) { setError(problem); if (!attachmentProblem(file, files.length)) setAgain(file); }
   }
 
   if (!files.length && !editable) return null;

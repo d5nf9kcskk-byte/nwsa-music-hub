@@ -130,6 +130,9 @@ export function looksLikePdf(bytes: Uint8Array): boolean {
   return false;
 }
 
+/** A file that is up, whose check the Hub never answered: the same file tried again is checked again, not added twice. */
+let unsure: { same: string; fileId: string } | null = null;
+
 /**
  * Import one PDF: the Hub makes room for it (or refuses), the bytes go to
  * Storage under the ticket it wrote, and the Hub checks what arrived. Resolves
@@ -148,10 +151,20 @@ export async function importPdf(owner: string, bytes: Uint8Array, meta: LibraryM
     return { fileId, sha256 };
   }
   if (!storage) throw new Error('no storage');
-  const { fileId } = await call<{ fileId: string }>('begin', { ...meta, size: bytes.length });
-  await putFile(storageRef(storage, libraryPath(owner, fileId)), bytes, { contentType: 'application/pdf' }, onProgress);
-  const { sha256 } = await call<{ sha256: string }>('commit', { fileId });
-  return { fileId, sha256 };
+  const same = `${owner}|${meta.title}|${bytes.length}`;
+  let fileId = unsure?.same === same ? unsure.fileId : '';
+  unsure = null;
+  if (!fileId) {
+    ({ fileId } = await call<{ fileId: string }>('begin', { ...meta, size: bytes.length }));
+    await putFile(storageRef(storage, libraryPath(owner, fileId)), bytes, { contentType: 'application/pdf' }, onProgress);
+  }
+  try {
+    const { sha256 } = await call<{ sha256: string }>('commit', { fileId });
+    return { fileId, sha256 };
+  } catch (e) {
+    if (!(e instanceof LibraryRefused)) unsure = { same, fileId };
+    throw e;
+  }
 }
 
 /** One file's bytes, from Storage. Only its owner is let in (storage rules). */

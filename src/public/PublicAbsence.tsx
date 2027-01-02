@@ -90,6 +90,8 @@ export function PublicAbsence() {
   const [acknowledged, setAcknowledged] = useState(false);
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
+  /** A report is on its way and not finished: it cannot be taken back, so what it says is locked and the button sends the rest of it. */
+  const [held, setHeld] = useState(false);
   const sent = useRef<{ same: string; photoPath?: string; saved: Promise<void> } | null>(null);
 
   const folded = fold(q.trim());
@@ -175,8 +177,9 @@ export function PublicAbsence() {
         const ref = doc(collection(db, 'plannedAbsences'));
         const photoPath = withPhoto ? `absenceExcusePhotos/${ref.id}/excuse.jpg` : undefined;
         const saved = setDoc(ref, { ...report, submittedAt: Date.now(), ...(photoPath ? { photoPath } : {}) });
-        sent.current = { same, photoPath, saved };
-        saved.catch(() => { sent.current = null; }); // refused: the next press is a new one
+        const mine = { same, photoPath, saved };
+        sent.current = mine;
+        saved.catch(() => { if (sent.current === mine) sent.current = null; }); // refused: the next press is a new one
       }
       const { photoPath, saved } = sent.current;
       await orLost(saved);
@@ -186,7 +189,8 @@ export function PublicAbsence() {
       setState('done');
     } catch {
       setState('error');
-      setError(t('abs.err.send', { email: ORG.contactEmail }));
+      setHeld(!!sent.current);
+      setError(t(sent.current ? 'abs.err.held' : 'abs.err.send', { email: ORG.contactEmail }));
     }
   }
 
@@ -232,7 +236,7 @@ export function PublicAbsence() {
         <h1>{t('nav.absence')}</h1>
       </header>
 
-      <div className="pub-card" style={{ borderLeft: '3px solid var(--pub-accent, #0d7e8e)' }}>
+      <div className="pub-card" inert={held} style={{ borderLeft: '3px solid var(--pub-accent, #0d7e8e)' }}>
         <p style={{ margin: '0 0 10px', fontWeight: 600 }}>{t('abs.beforeYou')}</p>
         <p className="pub-muted" style={{ margin: '0 0 12px' }}>
           {t('abs.policy')}
@@ -248,7 +252,7 @@ export function PublicAbsence() {
         <div className="pub-signup-step-num">1</div>
         <div className="pub-signup-step-title">{t('abs.step.name')}</div>
       </div>
-      <div className="pub-card">
+      <div className="pub-card" inert={held}>
         {student ? (
           <div className="pub-signup-me">
             <div>
@@ -292,7 +296,7 @@ export function PublicAbsence() {
             <div className="pub-signup-step-num">2</div>
             <div className="pub-signup-step-title">{t('abs.step.details')}</div>
           </div>
-          <div className="pub-card">
+          <div className="pub-card" inert={held}>
             <label className="pub-absence-label" htmlFor="ab-email">{t('abs.email')}</label>
             <LineBox id="ab-email" className="pub-absence-input" inputMode="email" spellCheck={false} autoCapitalize="off"
               autoComplete="email" maxLength={254} value={email}
@@ -340,7 +344,7 @@ export function PublicAbsence() {
             <div className="pub-signup-step-num">3</div>
             <div className="pub-signup-step-title">{t('abs.step.what')}</div>
           </div>
-          <div className="pub-card">
+          <div className="pub-card" inert={held}>
             <div className="pub-absence-categories" role="radiogroup" aria-label={t('abs.categoryAria')}>
               {CATEGORY_INFO.map(c => (
                 <button
@@ -398,7 +402,7 @@ export function PublicAbsence() {
             )}
           </div>
 
-          <div className="pub-card">
+          <div className="pub-card" inert={held}>
             <label className="pub-absence-label" htmlFor="ab-notes">
               {t('abs.notes')} <span className="pub-signup-optional">{t('misc.optional')}</span>
             </label>
