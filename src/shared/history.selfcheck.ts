@@ -89,8 +89,8 @@ const row = (path: string, before?: object, after?: object) => rowOf(path, befor
 const text = (r: HistoryRow | null) => JSON.stringify(r);
 const mark = { personnelId: 'p', eventId: 'e', status: 'Excused', updatedBy: 'Office' };
 const made = row('serviceAttendance/e__p', undefined, mark)!, cleared = row('serviceAttendance/e__p', mark)!;
-assert.equal(sentence(made), 'marked Example, Sam Excused, Rehearsal, Sat, Jan 2, 2027, 7:00 PM');
-assert.equal(sentence(cleared), 'cleared Example, Sam\'s Excused mark, Rehearsal, Sat, Jan 2, 2027, 7:00 PM');
+assert.equal(sentence(made), 'marked Sam Example Excused, Rehearsal, Sat, Jan 2, 2027, 7:00 PM');
+assert.equal(sentence(cleared), 'cleared Sam Example\'s Excused mark, Rehearsal, Sat, Jan 2, 2027, 7:00 PM');
 assert.deepEqual(cleared.changes?.find(c => c.f === 'status'), { f: 'status', was: 'Excused', now: '' });
 for (const t of [tag.player('p'), tag.kind('roll'), tag.doc('events/e'), tag.done]) assert.ok(tagsOf({ ...cleared, by: 'person' }).includes(t), `a roll mark is found by ${t}`);
 const paid = row('payments/x', undefined, { personnelId: 'p', contractId: 'c', amountCents: 123456 })!;

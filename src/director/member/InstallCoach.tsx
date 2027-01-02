@@ -64,11 +64,11 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
   const ipad = ios && Math.min(screen.width, screen.height) >= 600;
 
   return (
-    <section aria-labelledby="m-install" style={{ background: 'var(--dir-surface)', border: '1px solid var(--dir-border)', borderRadius: 'var(--dir-radius)', padding: 16, marginBottom: 12, position: 'relative' }}>
+    <section aria-labelledby="m-install" style={{ position: 'relative' }}>
       <button type="button" onClick={dismiss} aria-label="Hide these steps" style={{ position: 'absolute', top: 4, right: 4, minWidth: 44, minHeight: 44, background: 'none', border: 0, color: 'inherit', cursor: 'pointer' }}>
         <X size={16} />
       </button>
-      <h2 id="m-install" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--m-15)', fontWeight: 600, margin: '0 40px 6px 0' }}>
+      <h2 id="m-install" style={{ marginRight: 40 }}>
         <Smartphone size={16} /> Using the Hub on your phone
       </h2>
       <p style={para}>
@@ -125,7 +125,9 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
       </p>
       {ios && <StepPicture id={ipad ? 'ipad-bookmark-find' : 'ios-bookmark-find'} alt="Favorites, with the Hub's icon circled." />}
 
-      <h3 style={head}>Optional: an icon on your Home Screen</h3>
+      {/* Folded: half of this card, and nobody needs it to read their music (#phone-setup). */}
+      <details className="dir-member-agreement">
+      <summary id="m-home">Optional: an icon on your Home Screen</summary>
       <p style={para}>
         {ios
           ? 'This puts a Hub icon beside your other apps. It keeps you signed in and keeps the parts you save on this phone. It is also the only way an iPhone can buzz you when a call changes on the day (iOS 16.4 or later). Without it, the Hub still shows every change and message whenever you open it.'
@@ -220,6 +222,7 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
           </li>
         </ol>
       )}
+      </details>
       {/* The rest of the one-time set-up (reader plan, Phase 6): said here, when the device is being set up, and
           again on the concert-day card. A web app cannot read or set any of the three. */}
       <p style={{ ...para, margin: '10px 0 0' }}>

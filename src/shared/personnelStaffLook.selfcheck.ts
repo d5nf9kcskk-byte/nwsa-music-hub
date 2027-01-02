@@ -162,14 +162,14 @@ check(/\.dir-app \.off-row:not\(\[aria-expanded\]\) \.off-row-sub \{[^}]*-webkit
   const has = (re: RegExp, what: string) => check(re.test(look), what);
   check(/\.pub-quick > \* \{[^}]*flex: 1 1 calc\(\(100% - 20px\) \/ 3\); min-width: min-content; \}/.test(read('../public/public.css')),
     'Home\'s tiles sit three to a row, and a word too long for its tile gets a wider one ("Announcements" pushed Repertoire off a 390px phone)');
-  has(/\.pub-app \.pub-upcoming-label \{ flex: 1 1 0; min-width: 0; overflow-wrap: break-word; \}/, 'a Coming up row wraps by words and keeps its arrow inside');
+  has(/\.pub-app \.pub-upcoming-label \{ flex: 1 1 0; min-width: min-content; overflow-wrap: break-word; \}/, 'a Coming up row wraps by words, keeps its arrow inside, and its name starts where the others do');
   has(/\.pub-app \.pub-pagehead \{ flex-wrap: wrap; \}/, 'a page title row wraps (Month view ran off the Calendar at 320px)');
   has(/\.pub-app \.pub-header \{ container: pubhead \/ inline-size; \}/, 'the header measures its own room');
   has(/@container pubhead \(max-width: 251\.98px\) \{\s*\.pub-app \.pub-header \.pub-brand \{ display: none; \}/, 'the logo steps aside before it is squeezed under Share');
   has(/@container pubhead \(max-width: 199\.98px\) \{\s*\.pub-app \.pub-header \.share-btn \{ display: none; \}/, 'at the narrowest Share steps aside so Menu stays on screen');
   has(/\.pub-app \.pub-header \.pub-brand > span:last-child \{ white-space: normal;/, 'the orchestra\'s name takes two lines, never "Symphony Or..."');
   has(/\.pub-app \.pub-header \.share-btn-field \{ position: absolute;/, 'Share\'s copy-the-link box hangs under the header instead of pushing Menu off');
-  has(/\.pub-app \.pub-daysheet-row:has\(> \.pub-daysheet-time\) > \* \{ flex: 1 1 0; min-width: auto; overflow-wrap: break-word; \}/, 'an event\'s date keeps whole words ("Decemb / er" at 280px)');
+  has(/\.pub-app \.pub-daysheet-row:has\(> \.pub-daysheet-time\) > \* \{ flex: 0 1 auto; min-width: min-content; overflow-wrap: break-word; \}/, 'an event\'s date keeps whole words ("Decemb / er" at 280px), and its time ends at the right edge with Dress and Venue');
   has(/\.pub-app \.pub-subscribe-btn \{ white-space: normal; min-height: 44px; \}/, 'Sync to my calendar wraps inside its button');
   has(/@container pubtabs \(max-width: 199\.98px\) \{\s*\.pub-app \.pub-tabbar-btn \{ font-size: 9px; \}/, 'the tab bar\'s words never touch at 280px, Largest');
   has(/\.pub-app \.pub-header \.pub-textsize-wrap \{ position: static; \}\s*\.pub-app \.pub-header \.pub-textsize-menu \{ right: 6px;/, 'on a phone the Display menu hangs from the header\'s right edge (text size was cut off at the left)');

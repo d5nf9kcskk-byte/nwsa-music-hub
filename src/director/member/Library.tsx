@@ -523,6 +523,9 @@ async function staffFetch(part: HubPart): Promise<Uint8Array> {
   return new Uint8Array(await (await getBlob(storageRef(storage, part.path))).arrayBuffer());
 }
 
+/** On the sheet's two parts and not on the sheet: the copy that melts in (hub2Dissolve.ts) loses the sheet's own inline style. */
+const SHEET_SIZES = { '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties;
+
 /**
  * The office's own library, over the Admin Panel (LibraryButton). Theirs
  * under their own account (`staff:<uid>`), as their marks are. A full-screen
@@ -530,7 +533,7 @@ async function staffFetch(part: HubPart): Promise<Uint8Array> {
  * theme; the player sizes the library's words use are set here.
  */
 export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void }) {
-  const ref = useModalA11y<HTMLDivElement>(onExit);
+  const ref = useModalA11y<HTMLDivElement>(onExit, true, { closeOnBack: true });
   // Every part the Hub hands out may go in the office's setlists: these levels may read them all (storage rules).
   const { pieces } = useRepertoire();
   // The same parts by piece for the shelf: the score, then the parts in score order (as in Newzik).
@@ -559,13 +562,12 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
     return (path: string) => by.get(path);
   }, [pieces]);
   return (
-    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
-      style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
-      <div className="dir-library-sheet-bar">
+    <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined} style={{ outline: 'none' }}>
+      <div className="dir-library-sheet-bar" style={SHEET_SIZES}>
         <h2 id="lib-sheet-title"><LibraryIcon size={18} aria-hidden /> Music Library</h2>
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
-      <div className="dir-library-sheet-body">
+      <div className="dir-library-sheet-body" style={SHEET_SIZES}>
         <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} assign={assign} shelf={shelf} programs={programs} layerFor={layerFor} scoreFor={scoreFor} />
       </div>
     </div>

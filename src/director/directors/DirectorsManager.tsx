@@ -1,6 +1,6 @@
 import { LineBox } from '../../shared/LineBox';
 import { useMemo, useState } from 'react';
-import { Plus, Trash2, ShieldCheck, GraduationCap, UserCog, ClipboardList, Pencil, Lock, History, Activity, ChevronDown, ChevronUp, BookOpen, ChevronLeft, Eye, Users, Music } from 'lucide-react';
+import { Plus, Trash2, ShieldCheck, GraduationCap, UserCog, ClipboardList, Pencil, Lock, History, Activity, ChevronDown, ChevronUp, BookOpen, ChevronLeft, Eye } from 'lucide-react';
 import { useDirectors, directorEmailId, directorRoles, directorRoleLabels, hasDirectorRole, primaryDirectorRole, BINDING_KEYS, isConfirmed, useSignInSwitch, useSignInAudit } from '../hooks/useDirectors';
 import type { Director, DirectorRole } from '../hooks/useDirectors';
 import { useLoginEvents, LOGIN_LOG_LIMIT } from '../hooks/useLoginEvents';
@@ -31,7 +31,7 @@ import { splitAssigned, withClasses, withPerforming } from './assignedSlices';
 import { ORG } from '../../org';
 import { auth } from '../firebaseAuth';
 import { ownerSendPasswordLink } from '../passwordSetupClient';
-import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, scopedRolesOf, type ScopedRole } from '../scopedRoles';
+import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, type ScopedRole } from '../scopedRoles';
 import { EmailText } from '../../shared/EmailText';
 import { plainError } from '../../shared/plainError';
 
@@ -251,9 +251,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
       <div className="dir-page-body">
         {__ORG_PERSONNEL__ ? (
           <p className="dir-loc-hint" style={{ marginTop: 0 }}>
-            Only you (the Owner) can see or change this list. Tick the
-            ensembles each person conducts; that is also what lands on that
-            person&rsquo;s own calendar.
+            Only you (the Owner) can see or change this list.
           </p>
         ) : (
           <p className="dir-loc-hint" style={{ marginTop: 0 }}>
@@ -707,30 +705,32 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           <label className="dir-label">{isOwnerRow ? 'Additional access levels' : 'Access levels'}</label>
           <div className="dir-checkbox-group">
             {__ORG_PERSONNEL__ ? (
-              <>
+              // One level a line, with what it allows beside it, to read before it is ticked. A line is as tall as the box.
+              <div className="dir-card" role="group" aria-label="Access levels" style={{ flex: '1 1 100%', fontSize: 14, lineHeight: '20px' }}>
                 {/* Admin includes the smaller levels: ticking it clears them,
                     and an unticked one stays greyed while Admin is ticked. The
                     boxes always show what is stored, so an older entry holding
                     both shows both (and either can still be unticked). */}
-                <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
+                <label className="tick-row" style={{ alignItems: 'flex-start', paddingInline: '0 4px' }}>
                   <input type="checkbox" className="tick" checked={hasDirector} onChange={() => {
                     toggleRole('director');
                     if (!hasDirector) setRoles(cur => cur.filter(x => !(SCOPED_ROLES as readonly string[]).includes(x)));
                   }} />
-                  <UserCog size={14} /> Admin
+                  <span><strong>Admin</strong>: full edit access everywhere except this screen.</span>
                 </label>
                 {/* The scoped roles (#aiso-roles): stored as plain strings. Executive Director is view only, so it is held by
                     itself (#executive-view): beside a level that changes things it would mean nothing. */}
                 {SCOPED_ROLES.map(r => (
-                  <label key={r} className={`dir-checkbox-tag ${(roles as string[]).includes(r) ? 'checked' : ''}`} style={hasDirector && !(roles as string[]).includes(r) ? { opacity: 0.5 } : undefined}>
+                  <label key={r} className="tick-row" style={{ alignItems: 'flex-start', paddingInline: '0 4px', color: hasDirector && !(roles as string[]).includes(r) ? 'var(--dir-text-muted)' : undefined }}>
                     <input type="checkbox" className="tick" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => {
                       toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>);
                       if (!(roles as string[]).includes(r)) setRoles(cur => cur.filter(x => (x as string) === r || ((x as string) !== 'executive' && r !== 'executive') || !(SCOPED_ROLES as readonly string[]).includes(x)));
                     }} />
-                    {r === 'personnel' ? <Users size={14} /> : r === 'executive' ? <Eye size={14} /> : <Music size={14} />} {SCOPED_ROLE_LABEL[r]}
+                    {/* The hint opens with the level's own name. */}
+                    <span><strong>{SCOPED_ROLE_LABEL[r]}</strong>{SCOPED_ROLE_HINT[r].replace(` ${SCOPED_ROLE_LABEL[r]}:`, ':')}</span>
                   </label>
                 ))}
-              </>
+              </div>
             ) : (
               <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
                 <input type="checkbox" className="tick" checked={hasDirector} onChange={() => toggleRole('director')} />
@@ -756,15 +756,11 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           </div>
           <div className="dir-field-hint">
             {__ORG_PERSONNEL__
-              ? (isOwnerRow ? 'Owner already has full Hub access.' : hasDirector ? 'Admin already includes the levels beside it.' : 'At least one level is required.')
+              ? (isOwnerRow ? 'Owner already has full Hub access.' : hasDirector ? 'Admin already includes the levels below it.' : 'At least one level is required.')
               : isOwnerRow
               ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
               : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
-            {__ORG_PERSONNEL__
-              // Owner and Admin include both scoped levels, so their limits are not said beside them.
-              ? (hasDirector ? ' Admin: full edit access everywhere except this screen.'
-                : isOwnerRow ? '' : scopedRolesOf({ roles: roles as string[] }).map(r => SCOPED_ROLE_HINT[r]).join(''))
-              : hasDirector && ' Director: full edit access everywhere except this screen.'}
+            {!__ORG_PERSONNEL__ && hasDirector && ' Director: full edit access everywhere except this screen.'}
             {hasTeacher && ' Applied Teacher: schedule and grade private lessons for assigned students.'}
             {hasClassroom && ' Classroom Teacher: roll, assignments, and documents for assigned class sections.'}
             {roles.includes('chaperone') && ' Chaperone: view field trip forms and who has turned them in. Nothing else, and cannot change anything.'}
@@ -802,7 +798,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 value={slices.performing}
                 onChange={setPerformingIds}
                 label="Performing ensembles they are assigned to"
-                emptyLabel="None chosen — tap to pick"
+                emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None chosen — tap to pick'}
               />
             )}
             {!__ORG_PERSONNEL__ && hasDirector && (
@@ -861,7 +857,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
               value={slices.classes}
               onChange={setClassIds}
               label="Class sections they teach"
-              emptyLabel="None chosen — tap to pick"
+              emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None chosen — tap to pick'}
             />
             <div className="dir-field-hint">
               Theory, music appreciation, college courses, master classes, and other class

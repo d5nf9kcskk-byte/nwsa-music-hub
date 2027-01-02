@@ -42,10 +42,10 @@ export function TextSizeButton() {
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
     window.addEventListener('pointerdown', down);
-    window.addEventListener('keydown', key);
-    return () => { window.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key); };
+    window.addEventListener('keydown', key, true); // before the staff Player view hears it: Escape shuts these choices, not the view
+    return () => { window.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key, true); };
   }, [open]);
 
   return (

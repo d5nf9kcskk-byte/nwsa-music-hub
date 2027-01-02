@@ -86,7 +86,7 @@ export function useThreads(enabled = true) {
 /** One thread's messages, oldest first, and a way to add one. `side` is who is typing. */
 export function useThread(personnelId: string, side: 'staff' | 'member', enabled = true) {
   const gate = usePersonnelGate();
-  const [live, setLive] = useState<ThreadMessage[]>([]);
+  const [live, setLive] = useState<ThreadMessage[] | null>(null); // null until the first answer
   const [fx, setFx] = useState<ThreadMessage[]>(fixtures ? (FIXTURE_THREAD_MESSAGES[personnelId] ?? []) : []);
   const [failed, setFailed] = useState(false);
   const ok = enabled && !!personnelId && (side === 'member' || gate === 'open');
@@ -109,7 +109,7 @@ export function useThread(personnelId: string, side: 'staff' | 'member', enabled
       { ...(side === 'staff' ? { from: 'staff', text: body, at, byEmail: me, byName: (currentDirectorName() ?? 'The office').slice(0, 120) } : { from: 'member', text: body, at }), ...(email ? { email: true } : {}) }),
     'Message', onLate);
   }
-  return { messages: fixtures ? fx : live, send, failed };
+  return { messages: fixtures ? fx : live ?? [], send, failed, loading: !!db && enabled && !!personnelId && (side === 'member' || gate !== 'blocked') && !live };
 }
 
 /** A player's own thread summary, for the unread mark. */
@@ -222,14 +222,14 @@ export function useBroadcastTo(id: string | null): BroadcastTo[] {
 
 /** One chat link per section. Staff write; players read (and see their own section's). */
 export function useSectionLinks(canWrite: boolean) {
-  const [live, setLive] = useState<Record<string, string>>({});
+  const [live, setLive] = useState<Record<string, string> | null>(null);
   const [fx, setFx] = useState<Record<string, string>>(fixtures ? Object.fromEntries(FIXTURE_SECTION_LINKS.map(l => [l.section, l.url])) : {});
   useEffect(() => {
     if (!db) return;
     return onSnapshot(collection(db, 'sectionLinks'),
       snap => setLive(Object.fromEntries(snap.docs.map(d => [String(d.get('section')), String(d.get('url'))]))), () => setLive({}));
   }, []);
-  const links = fixtures ? fx : live;
+  const links = fixtures ? fx : live ?? {};
   async function save(section: string, url: string) {
     if (!canWrite) return;
     if (fixtures) { setFx(l => ({ ...l, [section]: url })); return; }
@@ -244,5 +244,5 @@ export function useSectionLinks(canWrite: boolean) {
     const dbRef = db;
     await trackWrite('Chat link removed', () => deleteDoc(doc(dbRef, 'sectionLinks', sectionSlug(section))));
   }
-  return { links, save, clear };
+  return { links, save, clear, loading: !!db && !live };
 }

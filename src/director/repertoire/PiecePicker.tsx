@@ -6,6 +6,8 @@ import { pieceEnsembleIds, programTimeLine } from '../utils';
 import { MovementOrder, OrderNumber } from './MovementOrder';
 import type { Ensemble } from '../types';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 interface Props {
   /** Ensemble(s) on this event — their pieces list first; search covers the full library. */
   ensembleIds: string[];
@@ -425,7 +427,8 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
                   <span className="dir-piece-title">{p.title}</span>
                   {p.composer && <span className="dir-piece-composer">{p.composer}</span>}
                 </span>
-                {(ensembleIds.length === 0 || fromOther) && (
+                {/* One orchestra: its name on every row would say nothing. */}
+                {(__ORG_PERSONNEL__ ? Object.keys(ensembleMap).length > 1 && (ensembleIds.length === 0 || fromOther) : ensembleIds.length === 0 || fromOther) && (
                   <span className="dir-piece-ens">{pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ')}</span>
                 )}
               </button>

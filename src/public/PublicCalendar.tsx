@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, Fragment, useRef, useCallback } from 'react';
-import { useSearchParams, Link } from 'react-router';
+import { useNavigationType, useSearchParams, Link } from 'react-router';
 import { ChevronLeft, ChevronRight, LayoutList, Grid3x3, CalendarX } from 'lucide-react';
 import { useEnsembles } from '../director/hooks/useEnsembles';
 import { usePublicEvents } from './hooks/usePublicEvents';
@@ -54,6 +54,9 @@ const BUCKET_TYPES: Record<TypeKey, ViewTypeKey[]> = {
   Assignment: ['Assignment'],
 };
 
+/** AISO: the view and the day a person left the calendar on, for Back alone: the menu opens it fresh. Today is never kept: tomorrow it is another day. */
+const LEFT: { view?: 'month' | 'list'; day?: string } = {};
+
 export function PublicCalendar() {
   useLang(); // re-render labels on EN/ES switch
   const { ensembles } = useEnsembles();
@@ -65,13 +68,15 @@ export function PublicCalendar() {
   // Today and now from the org's clock (usePastDimming), everywhere on this
   // page, so "Today", the list and the NOW line agree on a phone in any zone.
   const { today, nowHM, isPast } = usePastDimming();
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const left: typeof LEFT | null = __ORG_PERSONNEL__ ? (useNavigationType() === 'POP' ? LEFT : {}) : null;
 
   const [cursor, setCursor] = useState(() => {
-    const d = parseDate(today);
+    const d = parseDate(__ORG_PERSONNEL__ ? left!.day ?? today : today);
     d.setDate(1);
     return d;
   });
-  const [selectedDate, setSelectedDate] = useState(today);
+  const [selectedDate, setSelectedDate] = useState(__ORG_PERSONNEL__ ? left!.day ?? today : today);
   // Multi-select filters: several ensembles AND several types at once (e.g.
   // Symphony + Camerata, showing Rehearsals + Concerts). Empty === all.
   const [filterEnsembleIds, setFilterEnsembleIds] = useState<string[]>(
@@ -90,7 +95,9 @@ export function PublicCalendar() {
   const [attendance, setAttendance] = useState<ConcertAttendance | ''>('');
   // A personnel org has few dates: the list reads better than a month grid
   // (Grant, 2026-11-25). Build-time literal, so the school keeps 'month'.
-  const [view, setView] = useState<'month' | 'list'>(__ORG_PERSONNEL__ ? 'list' : 'month');
+  const [view, setView] = useState<'month' | 'list'>(__ORG_PERSONNEL__ ? left!.view ?? 'list' : 'month');
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useEffect(() => { LEFT.view = view; LEFT.day = selectedDate === today ? undefined : selectedDate; }, [view, selectedDate, today]);
   const { cheer, show } = useEggCheer();
   const filterSeq = useRef<string[]>([]);
   const pinchStart = useRef<number | null>(null);
@@ -242,8 +249,9 @@ export function PublicCalendar() {
           onChange={next => { setTypeFilters(next as TypeKey[]); noteFilter('type'); }}
         />
         {/* Required or optional is a student's question about a concert, so
-            a personnel org has no such menu. */}
-        {!__ORG_PERSONNEL__ && (
+            a personnel org has no such menu. It publishes no calendar feeds either (#members-gate): each person
+            syncs by a private link (#member-calendar), from this row. */}
+        {__ORG_PERSONNEL__ ? <CalendarSync className="pub-subscribe-btn" /> : (
           <FilterMenu
             prefix="pub"
             allLabel={t('cal.allConcerts')}
@@ -288,8 +296,7 @@ export function PublicCalendar() {
         </div>
       )}
 
-      {/* A members-only org publishes no calendar feeds (#members-gate): each person syncs by a private link (#member-calendar). */}
-      {__ORG_PERSONNEL__ ? <div className="pub-subscribe-section"><CalendarSync className="pub-subscribe-btn" /></div> : (
+      {__ORG_PERSONNEL__ ? null : (
       <div className="pub-subscribe-section">
         <SubscribeButton
           view={viewSpec}

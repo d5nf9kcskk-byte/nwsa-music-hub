@@ -6,7 +6,7 @@ import { BackLink } from './components/BackLink';
 import { useEnsembles } from '../director/hooks/useEnsembles';
 import { useEvent } from '../director/hooks/useEvents';
 import { useRepertoire } from '../director/hooks/useRepertoire';
-import { todayStr, formatTime, ensembleDisplayName, isMasterClass } from '../director/utils';
+import { todayStr, formatTime, formatTimeRange, ensembleDisplayName, isMasterClass } from '../director/utils';
 import { PlayingToday } from './components/PlayingToday';
 import { PubEventCard } from './components/PubEventCard';
 import { NotesText } from './components/NotesText';
@@ -16,7 +16,7 @@ import { hasPartBooks } from '../shared/partBooks';
 import { SkeletonCards } from './components/PageHeader';
 import { t, tType, useLang } from '../shared/i18n';
 import { fmtFullDate, fmtShortDate, formatLang } from '../shared/dates';
-import { changeNoteFor } from '../shared/changeNoteEs';
+import { changeNoteFor, noteAlone } from '../shared/changeNoteEs';
 import { isSharedBlock, sharedBlockLabel } from '../shared/sharedBlock';
 import { AddToCalendarButton } from './components/AddToCalendar';
 import { CalendarSync } from '../shared/CalendarSync';
@@ -170,7 +170,7 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
         <div className="pub-alert-banner" onClick={onCancelTap} style={{ cursor: 'pointer' }}>
           <XCircle size={15} style={{ verticalAlign: '-2px' }} />{' '}
           <strong>{t('event.isCancelled', { type: tType(event.type).toLowerCase() })}</strong>
-          {event.changeNote ? <div className="pub-alert-note">{changeNoteFor(event, formatLang())}</div> : null}
+          {(__ORG_PERSONNEL__ ? noteAlone(event.changeNote) : event.changeNote) ? <div className="pub-alert-note">{__ORG_PERSONNEL__ ? noteAlone(event.changeNote) : changeNoteFor(event, formatLang())}</div> : null}
         </div>
       )}
       {/* A personnel build marks an updated call and shows it as it stands, never its note or what it was (#player-no-history). */}
@@ -187,8 +187,9 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
           is display:contents, so the day sheet keeps its current position. */}
       <div className="pub-event-grid">
         <div className="pub-event-side">
-          {event.type === 'Concert' && <ConcertDaySheet event={event} ensembleName={primaryEnsembleName} />}
-          {event.type !== 'Concert' && (
+          {/* A personnel build has one labelled sheet for every call: call time, start and end, dress, venue. */}
+          {(__ORG_PERSONNEL__ || event.type === 'Concert') && <ConcertDaySheet event={event} ensembleName={primaryEnsembleName} />}
+          {__ORG_PERSONNEL__ ? null : event.type !== 'Concert' && (
             // Personnel builds show it at every width: on a phone it is the
             // only place a rehearsal's address and directions appear.
             <div className={__ORG_PERSONNEL__ ? 'pub-daysheet' : 'pub-daysheet pub-event-desktop-side'}>
@@ -272,7 +273,8 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
             </>
           )}
 
-          {__ORG_PERSONNEL__ && office ? null : <div className="pub-subscribe-section">
+          {/* Not on a personnel build: "Back to calendar" is at the top of this same page. */}
+          {__ORG_PERSONNEL__ ? null : <div className="pub-subscribe-section">
             <Link to={`/calendar?ensemble=${event.ensembleIds[0] ?? ''}`} className="pub-quick-btn" style={{ maxWidth: 260, margin: '0 auto' }}>
               <CalendarPlus size={20} /><span>{t('event.seeFullCalendar')}</span>
             </Link>
@@ -380,13 +382,14 @@ function EquipmentSection({ event, piecesById, tally }: {
  * day (call time, dress, venue, pickup) plus the downbeat, in one card.
  */
 function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensembleName?: string }) {
-  const hasDetails = Boolean(event.callTime || event.dress || event.venueAddress || event.location || event.pickupTime);
-  const hasProgram = (event.pieceIds ?? []).length > 0;
+  const hasDetails = __ORG_PERSONNEL__ || Boolean(event.callTime || event.dress || event.venueAddress || event.location || event.pickupTime);
+  const hasProgram = __ORG_PERSONNEL__ && event.type !== 'Concert' ? false : (event.pieceIds ?? []).length > 0;
   const cancelled = event.status === 'Cancelled';
 
   return (
     <div className="pub-daysheet">
-      <div className="pub-daysheet-head"><Music size={15} style={{ verticalAlign: '-2px' }} /> {t('event.daySheet')}</div>
+      {__ORG_PERSONNEL__ && event.type !== 'Concert' ? <div className="pub-daysheet-head">{t('event.when')}</div>
+        : <div className="pub-daysheet-head"><Music size={15} style={{ verticalAlign: '-2px' }} /> {t('event.daySheet')}</div>}
       {!cancelled && (__ORG_PERSONNEL__ ? <CalendarSync className="pub-subscribe-btn" /> : <AddToCalendarButton event={event} ensembleName={ensembleName} variant="primary" />)}
       {!cancelled && event.venueAddress?.trim() && (
         <a
@@ -406,10 +409,10 @@ function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensemb
               <span className="pub-daysheet-time">{formatTime(event.callTime)}</span>
             </div>
           )}
-          {event.startTime && (
+          {(__ORG_PERSONNEL__ || event.startTime) && (
             <div className="pub-daysheet-row">
-              <span className="pub-daysheet-label">{t('event.concertStarts')}</span>
-              <span className="pub-daysheet-time">{formatTime(event.startTime)}</span>
+              <span className="pub-daysheet-label">{__ORG_PERSONNEL__ ? tType(event.type) : t('event.concertStarts')}</span>
+              <span className="pub-daysheet-time">{__ORG_PERSONNEL__ ? formatTimeRange(event.startTime, event.endTime) || t(event.type === 'Concert' || event.type === 'Rehearsal' ? 'card.timeTba' : 'card.allDay') : formatTime(event.startTime)}</span>
             </div>
           )}
           {event.dress && (
@@ -424,7 +427,7 @@ function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensemb
               <span className="pub-daysheet-value">
                 {event.location && <span>{event.location}</span>}
                 {event.venueAddress && <span className="pub-daysheet-addr">{event.venueAddress}</span>}
-                {event.venueAddress?.trim() && (
+                {__ORG_PERSONNEL__ ? null : event.venueAddress?.trim() && (
                   <a
                     className="pub-daysheet-maps"
                     href={`https://maps.google.com/?q=${encodeURIComponent(event.venueAddress.trim())}`}

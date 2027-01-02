@@ -718,7 +718,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               value={form.ensembleIds}
               onChange={setEnsembleIds}
               label={__ORG_PERSONNEL__ ? "Ensembles this is for" : "Ensembles and classes this is for"}
-              emptyLabel={__ORG_PERSONNEL__ ? 'None, for everyone' : 'None — a school-wide item'}
+              emptyLabel={__ORG_PERSONNEL__ ? 'None chosen. Tap to pick.' : 'None — a school-wide item'}
               tools={musicIds.length > 0 ? (
                 <button
                   type="button"

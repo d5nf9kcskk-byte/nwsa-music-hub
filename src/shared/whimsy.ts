@@ -54,7 +54,7 @@ export function composerBirthdaysOn(d: Date): ComposerBirthday[] {
 /** "🦁 Happy birthday, Ludwig van Beethoven — 256 today!" */
 export function birthdayLine(b: ComposerBirthday, lang: Lang, today: Date): string {
   const age = today.getFullYear() - b.born;
-  return lang === 'es'
+  return __ORG_PERSONNEL__ ? `${b.emoji} Happy birthday, ${b.name}! ${age} today.` : lang === 'es'
     ? `${b.emoji} ¡Feliz cumpleaños, ${b.name} — ${age} años hoy! 🎂`
     : `${b.emoji} Happy birthday, ${b.name} — ${age} today! 🎂`;
 }

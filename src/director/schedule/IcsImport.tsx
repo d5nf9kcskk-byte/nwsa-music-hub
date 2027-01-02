@@ -97,7 +97,8 @@ export function IcsImport({ onClose }: Props) {
   const { ensembles } = useEnsembles();
   const { events: existingEvents, addEvent } = useEvents();
   // Escape closes, and focus goes back to the button that opened it.
-  const panelRef = useModalA11y<HTMLDivElement>(onClose);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  const panelRef = __ORG_PERSONNEL__ ? useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true }) : useModalA11y<HTMLDivElement>(onClose);
 
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
@@ -215,7 +216,7 @@ export function IcsImport({ onClose }: Props) {
                 <div className="dir-field">
                   <label className="dir-label">Assign to ensemble</label>
                   <Pick className="dir-input" value={ensembleId} onChange={e => setEnsembleId(e.target.value)}>
-                    <option value="">{__ORG_PERSONNEL__ ? 'None (everyone)' : 'None (school-wide)'}</option>
+                    <option value="">{__ORG_PERSONNEL__ ? 'None chosen' : 'None (school-wide)'}</option>
                     {ensembles.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
                   </Pick>
                 </div>

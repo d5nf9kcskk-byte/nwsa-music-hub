@@ -10,7 +10,10 @@
 .chair-name > small { display: block; font-size: var(--m-13, 13px); font-weight: 500; color: var(--dir-text-muted); }
 .chair-who { display: block; margin-top: 3px; font-size: var(--m-13, 13px); font-weight: 500; line-height: 1.4; color: var(--dir-text-muted); }
 /* Change, Back to the usual and Cancel: bordered buttons, the field edge (3:1, #clear-lines). */
-.chair-row .dir-btn-ghost { border: 2px solid var(--glass-edge, var(--dir-text-muted)); color: var(--dir-text); padding: 0 16px; }
+.chair-row .dir-btn-ghost { border: 2px solid var(--glass-edge, var(--dir-text-muted)); color: var(--dir-text); }
+/* As wide as their words, so the room at the sides is theirs to bring. Four :root outrank the look's own 10px, which is
+   for buttons that stretch (hub2Staff.css, 0,5,0). */
+:root:root:root:root .chair-row .dir-btn { padding-inline: 16px; }
 .chair-edit { border: 0; margin: 8px 0 0; padding: 0; min-width: 0; font-size: var(--m-15, 15px); scroll-margin: 8px; }
 .chair-edit:focus { outline: none; }
 .chair-edit > legend { padding: 0; margin-bottom: 4px; font-weight: 700; }

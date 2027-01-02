@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { ClipboardList, ClipboardSignature, ListChecks, MessageCircle } from 'lucide-react';
 import { useMyThread } from '../office/useOffice';
 import { memberUnread } from '../office/officeCore';
@@ -20,11 +21,11 @@ import { memberUnread } from '../office/officeCore';
  * so this card latches "new" for the visit the way Messages' own "New" does.
  * No thread in the staff Player view (`personnelId` is '' there).
  */
-export function PlayerTodo({ toSign, forms, personnelId, formHref, jump, day }: {
+export function PlayerTodo({ toSign, forms, personnelId, formTo, jump, day }: {
   toSign: boolean;
   forms: { id: string; title: string; deadline?: string }[];
   personnelId: string;
-  formHref: (id: string) => string;
+  formTo: (id: string) => string;
   jump: (e: React.MouseEvent, id: string) => void;
   day: (date: string) => string;
 }) {
@@ -42,7 +43,7 @@ export function PlayerTodo({ toSign, forms, personnelId, formHref, jump, day }: 
     items.push({
       key: `form-${f.id}`, Icon: ClipboardList, what: f.title,
       sub: f.deadline ? `Form, answers needed by ${day(f.deadline)}` : 'Form',
-      act: <a className="dir-btn dir-btn-primary" href={formHref(f.id)}>Fill it in</a>,
+      act: <Link className="dir-btn dir-btn-primary" to={formTo(f.id)}>Fill it in</Link>,
     });
   }
   if (!items.length) return null;
