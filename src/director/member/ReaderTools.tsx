@@ -1,5 +1,7 @@
 import { Suspense, createContext, lazy, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft, Minus, Pause, Play, Plus, Square, X } from 'lucide-react';
+import { keptWritten } from './readerSettings';
+import { useKeptAgain } from './useKeptAgain';
 import { A4_KEY, A4_MAX, A4_MIN, A4_PRESETS, ACCURACIES, BEATS_MAX, BPM_MAX, BPM_MIN, COUNT_IN_MAX, PACE_MAX, PACE_MIN, REF_MAX, REF_MIN, SEES, SOUNDS, SUBS, TONES, VOL_MAX, beat as beatDoor, clampA4, clampAccuracy, clampBeats, clampBpm, clampCountBars, clampPace, clampRef, clampSub, clampTranspose, clampVol, detectPitch, firstCount, flashMs, keptA4, noteHz, noteOf, retime, sayPlaying, seeOf, soundOf, takeClick, tapTempo, toneOf, typedNumber, writtenHz, type See } from './practice';
 import { INSTRUMENT_KEYS, OTHER_KEYS } from './tunerKeys.ts';
 import { Pick } from '../../shared/Pick';
@@ -30,7 +32,9 @@ const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tune
 const METRO_KEY = 'hub.partReader.metro';
 const TUNER_KEY = 'hub.partReader.tuner';
 const keptNumber = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
-const keepNumber = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const keepNumber = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } keptWritten(); };
+/** Only what was chosen is kept over what is there: a setting nobody touched takes no time in the account's copy (readerSetup.ts). */
+const keepChosen = (k: string, p: object) => keepNumber(k, { ...(keptNumber(k) as object | null), ...p });
 
 type Ctx = AudioContext;
 /** What the page tells an iPhone it is doing with sound: with its ring switch off it plays nothing from a web page that
@@ -159,6 +163,7 @@ const NO_CLOCK_MS = 1000;
 function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown: boolean; onRunning: (on: boolean) => void; onBpm: (n: number) => void; onCount: (c: Counting | null) => void; recording: boolean; cue: Cue | null }) {
   const [m, setM] = useState<MetroKept>(keptMetro);
   const { bpm, beats, sub, sound, vol, accent, see, lead, bars, along } = m;
+  useKeptAgain(() => setM(keptMetro()));
   const [on, setOn] = useState(false);
   const [beat, setBeat] = useState(0);
   const [note, setNote] = useState('');
@@ -173,7 +178,7 @@ function Metronome({ shown, onRunning, onBpm, onCount, recording, cue }: { shown
   const waiting = useRef(new Set<number>());
   const after = (ms: number, f: () => void) => { const id = window.setTimeout(() => { waiting.current.delete(id); f(); }, ms); waiting.current.add(id); };
   const dark = () => { for (const id of waiting.current) window.clearTimeout(id); waiting.current.clear(); lamp?.current?.removeAttribute('data-on'); };
-  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; if (p.see === 'audible') dark(); setM(v); keepNumber(METRO_KEY, v); };
+  const set = (p: Partial<MetroKept>) => { const v: MetroKept = { ...m, ...p }; v.bpm = clampBpm(v.bpm); v.beats = clampBeats(v.beats); v.sub = clampSub(v.sub); v.vol = clampVol(v.vol); v.sound = soundOf(v.sound).id; if (p.see === 'audible') dark(); setM(v); keepChosen(METRO_KEY, Object.fromEntries((Object.keys(p) as (keyof MetroKept)[]).map(k => [k, v[k]]))); };
   // The foot shows the tempo, and telling it draws the whole reader: once the slider rests, not at each step under a finger (#reader-still).
   useEffect(() => { const id = window.setTimeout(() => onBpm(bpm), FOOT_MS); return () => window.clearTimeout(id); }, [bpm, onBpm]);
   // The sound goes with the click: left open, it keeps the device's audio running for as long as the part is.
@@ -400,9 +405,9 @@ function Wheel({ at, onPick }: { at: number; onPick: (k: number) => void }) {
   const step = () => row.current?.querySelector('button')?.offsetWidth || 64;
   // Braces, not an arrow's value: a newer browser's scrollTo answers with a promise, which an effect must not return.
   const go = (k: number, how: ScrollBehavior) => { void row.current?.scrollTo({ left: Math.max(0, Math.min(11, k)) * step(), behavior: how }); };
-  // Where it stands when it opens; after that the scroll itself says which note is chosen.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => go(at, 'auto'), []);
+  // Where it stands when it opens; after that the scroll itself says which note is chosen. One chosen elsewhere (another device)
+  // moves it there, also on the draw that shows a shut card again, or a nudge would write the old note back.
+  useLayoutEffect(() => { const r = row.current; if (r?.offsetWidth && Math.round(r.scrollLeft / step()) !== at) go(at, 'auto'); });
   return (
     <div ref={row} className="dir-reader-wheel" role="slider" tabIndex={0} aria-label="Note" aria-valuemin={0} aria-valuemax={11} aria-valuenow={at} aria-valuetext={NOTES[at]}
       onScroll={e => { const k = Math.max(0, Math.min(11, Math.round(e.currentTarget.scrollLeft / step()))); if (k !== at) onPick(k); }}
@@ -426,6 +431,10 @@ function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open
   const [acc, setAcc] = useState<number>(() => clampAccuracy(kept?.acc));
   const [wave, setWave] = useState<OscillatorType>(() => toneOf(kept?.tone));
   const [tab, setTab] = useState<'tuner' | 'pipe'>('tuner');
+  useKeptAgain(() => {
+    const k = keptNumber(TUNER_KEY) as typeof kept, v = keptA4(), r = clampRef(k?.ref), w = toneOf(k?.tone);
+    setA4(v); setShift(clampTranspose(k?.shift)); setRef(r); setAcc(clampAccuracy(k?.acc)); setWave(w);
+  });
   const [settings, setSettings] = useState(false);
   const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
   /** The device left the sound asleep (no tap woke it): it hears nothing until Listen is tapped. */
@@ -541,6 +550,14 @@ function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open
     else { letGo(); setState('off'); setHeard(null); }
   };
   const loud = (w: OscillatorType) => (w === 'square' || w === 'sawtooth' ? 0.08 : 0.2);
+  // A pitch that is sounding takes a change of note, A or tone, made here or on another device.
+  useEffect(() => {
+    const o = out.current;
+    if (!o) return;
+    o.osc.frequency.value = noteHz(ref, a4);
+    o.osc.type = wave;
+    o.gain.gain.value = loud(wave);
+  }, [ref, a4, wave]);
   const sound = () => {
     if (tone) { hush(); setTone(false); return; }
     const ctx = newAudio();
@@ -557,10 +574,10 @@ function Tuner({ shown, open, close, onTone, recording }: { shown: boolean; open
     ctx.onstatechange = () => { if (out.current?.ctx === ctx && String(ctx.state) === 'interrupted') { hush(); setTone(false); } };
     setTone(true);
   };
-  const keep = (p: { shift?: number; ref?: number; acc?: number; tone?: string }) => keepNumber(TUNER_KEY, { shift, ref, acc, tone: wave, ...p });
-  const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); if (out.current) out.current.osc.frequency.value = noteHz(ref, v); };
-  const pickRef = (n: number) => { const v = clampRef(n); setRef(v); keep({ ref: v }); if (out.current) out.current.osc.frequency.value = noteHz(v, a4); };
-  const pickWave = (id: string) => { const v = toneOf(id); setWave(v); keep({ tone: v }); if (out.current) { out.current.osc.type = v; out.current.gain.gain.value = loud(v); } };
+  const keep = (p: { shift?: number; ref?: number; acc?: number; tone?: string }) => keepChosen(TUNER_KEY, p);
+  const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); };
+  const pickRef = (n: number) => { const v = clampRef(n); setRef(v); keep({ ref: v }); };
+  const pickWave = (id: string) => { const v = toneOf(id); setWave(v); keep({ tone: v }); };
   const n = heard ? noteOf(writtenHz(heard.hz, shift), a4) : null;
   const ok = !!n && Math.abs(n.cents) <= acc;
   const good = n ? (ok ? 'in' : 'out') : undefined;

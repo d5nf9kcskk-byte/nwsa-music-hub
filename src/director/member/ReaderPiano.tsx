@@ -4,6 +4,8 @@ import { A4_MAX, A4_MIN, clampA4, sayPlaying } from './practice';
 import { FAMILIES, INSTRUMENTS, KEY_WIDTHS, OCT_MIN, TOUCH_MAX, dropGrand, hands, instrumentOf, keyAt, keyName, keysOf, loadGrand, octMax, output, readPiano, voice, whitesFor, type InstrumentId, type PianoKept, type Voice } from './piano';
 import { ORG } from '../../org';
 import './readerPiano.css';
+import { keptWritten } from './readerSettings';
+import { useKeptAgain } from './useKeptAgain';
 
 /**
  * The reader's piano (#reader-piano): a keyboard over the music, as Newzik
@@ -16,7 +18,7 @@ const KEPT_KEY = 'hub.partReader.piano';
 /** The tuner's own A (its A4_KEY): one tuning, not two. */
 const A4_KEY = 'hub.partReader.a4';
 const kept = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
-const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } keptWritten(); };
 
 /** More than this at once (a locked pile of notes) and the oldest goes. */
 const VOICES = 32;
@@ -73,6 +75,7 @@ type Card = { kind: 'list' | 'set'; below: boolean; max: number; off?: boolean }
 export default function ReaderPiano({ onClose }: { onClose: () => void }) {
   const [set, setSet] = useState<PianoKept>(() => readPiano(kept(KEPT_KEY)));
   const [a4, setA4] = useState(() => clampA4(kept(A4_KEY)));
+  useKeptAgain(() => setA4(clampA4(kept(A4_KEY))));
   const [lit, setLit] = useState<number[]>([]);
   const [locked, setLocked] = useState(false);
   const [card, setCard] = useState<Card | null>(null);
