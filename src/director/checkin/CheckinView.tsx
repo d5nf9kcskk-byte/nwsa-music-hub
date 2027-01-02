@@ -191,7 +191,7 @@ export function CheckinView({ onNavigate }: { onNavigate?: DirNavigate }) {
         <button type="button" className="dir-tool-btn" onClick={exportCsv} disabled={checkins.length === 0}>
           <Download size={16} /> Download CSV (all concerts)
         </button>
-        <button type="button" className="dir-tool-btn" onClick={() => { if (mayLeave()) setShowSettings(s => !s); }}>
+        <button type="button" className="dir-tool-btn" onClick={() => mayLeave(() => setShowSettings(s => !s))}>
           <Settings size={16} /> Settings
         </button>
       </div>

@@ -494,7 +494,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
   return (
     <div className="dir-tab-page" data-typed={typed}>
       <div className="dir-sc-panel-head">
-        <button className="dir-drawer-back" onClick={() => { if (mayLeave()) onBack(); }}><ChevronLeft size={18} /> Back</button>
+        <button className="dir-drawer-back" onClick={() => mayLeave(onBack)}><ChevronLeft size={18} /> Back</button>
         <div className="dir-sc-student">
           <div className="dir-sc-student-name">{student.name}</div>
           <div className="dir-ens-sub">{student.instrument || '—'}</div>
@@ -510,7 +510,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
               key={c.verb}
               className={`dir-tool-btn dir-verb-chip ${verb === c.verb ? 'active' : ''}`}
               aria-pressed={verb === c.verb}
-              onClick={() => { if (verb !== 'excuse' || c.verb === verb || mayLeave()) setVerb(c.verb); }}
+              onClick={() => { if (verb === 'excuse' && c.verb !== verb) mayLeave(() => setVerb(c.verb)); else setVerb(c.verb); }}
             >
               {c.icon} {c.label}
             </button>

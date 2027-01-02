@@ -648,7 +648,7 @@ export function AuthGate({ children }: Props) {
   // that copy. The finally still hard-reloads: the db handle is dead after
   // terminate(), and a fresh boot lands on the sign-in gate.
   async function handleSignOut() {
-    if (!auth || !mayLeave()) return;
+    if (!auth) return;
     // Their own recordings are on this device and nowhere else (#reader-takes): said first, and deleted only once the session has ended.
     let forgetTakes: (() => Promise<boolean>) | null = null, takesLeft = '';
     if (__ORG_PERSONNEL__ && auth.currentUser) {
@@ -1127,7 +1127,7 @@ export function AuthGate({ children }: Props) {
           <button type="button" onClick={() => setTieWarning('')} aria-label="Dismiss">×</button>
         </div>
       )}
-      {children(user, handleSignOut)}
+      {children(user, () => mayLeave(() => void handleSignOut()))}
     </>
   );
 }

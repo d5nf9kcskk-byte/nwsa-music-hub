@@ -35,7 +35,7 @@ export function ClassroomTeacherApp({ user, signOut }: { user: User; signOut: ()
   // A tab is a page here, so it changes the way every page does (#hub2-motion).
   const [tab, show] = useDissolvedState<ClassTab>('roll');
   // An open form with typed words asks first, as its own Back does.
-  const setTab = (t: typeof tab) => { if (t === tab || mayLeave()) show(t); };
+  const setTab = (t: typeof tab) => { if (t !== tab) mayLeave(() => show(t)); };
 
   return (
     <div className="dir-app">
@@ -57,7 +57,7 @@ export function ClassroomTeacherApp({ user, signOut }: { user: User; signOut: ()
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <StaffDisplayMenu />
-          <button className="dir-header-site-btn" onClick={() => { if (mayLeave()) navigate('/', { replace: leaveOverlays() }); }} aria-label="Public site" title="Public site">
+          <button className="dir-header-site-btn" onClick={() => mayLeave(() => navigate('/', { replace: leaveOverlays() }))} aria-label="Public site" title="Public site">
             <ExternalLink size={14} /> <span className="dir-header-site-label">Public site</span>
           </button>
           <button className="dir-header-icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">

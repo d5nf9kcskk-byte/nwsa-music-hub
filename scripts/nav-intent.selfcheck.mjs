@@ -70,9 +70,9 @@ const kept = fields.filter(f => f !== 'create');
 
 // The menu and an open page (Jan 2027, #hub-check): a page opened over a screen holds one history entry, and a plain
 // navigate() from the menu was undone by it, so the menu seemed dead. Typed words are asked about first.
-assert(/else if \(mayLeave\(\)\) \{[\s\S]*leaveOverlays\(\);\s*navigate\(/.test(go) && go.includes('{ replace: over }') && !go.includes('__ORG_PERSONNEL__ && over')
-  && read('../src/shared/overlayBack.ts').includes("!document.querySelector('[data-typed]') || window.confirm(")
-  && shell.includes('if (mayLeave()) navigate(path, { replace: leaveOverlays() });'),
+assert(/else mayLeave\(\(\) => \{[\s\S]*leaveOverlays\(\);\s*navigate\(/.test(go) && go.includes('{ replace: over }') && !go.includes('__ORG_PERSONNEL__ && over')
+  && read('../src/shared/overlayBack.ts').includes("askToClose(!!document.querySelector('[data-typed]'), go)")
+  && shell.includes('visit: (path: string) => mayLeave(() => navigate(path, { replace: leaveOverlays() })),'),
   'go() must leave an open page through leaveOverlays() with replace, and ask about typed words before it.');
 
 // A screen is a file of its own, fetched when it is opened (#screens-apart). One plain import puts it back in the first load.

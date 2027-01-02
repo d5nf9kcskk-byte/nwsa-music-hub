@@ -58,3 +58,13 @@
 }
 /* A named link turns between its words; only a bare address may turn anywhere. */
 .auto-link.rt-link { word-break: normal; }
+
+/* The Hub's own question (ask() in overlayBack.ts, #own-question). Solid, whatever the glass: the page is dimmed behind it. */
+.hub-ask { width: min(340px, 100% - 32px); max-width: none; max-height: calc(100% - 32px); margin: auto; padding: 22px 20px 20px; overflow-y: auto; border: 1px solid var(--dir-border, #8886); border-radius: 18px; background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 12px 40px rgb(0 0 0 / .3); animation: hub-ask .15s ease-out; }
+.pub-app > .hub-ask { border-color: var(--pub-border); background: var(--pub-bg); color: var(--pub-text); }
+.hub-ask::backdrop { background: rgb(0 0 0 / .45); animation: hub-ask .15s ease-out; }
+.hub-ask p { margin: 0 0 18px; font-size: var(--m-18, 18px); font-weight: 700; line-height: 1.35; text-align: center; white-space: pre-line; overflow-wrap: break-word; }
+.hub-ask form > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.hub-ask form button { flex: 1 1 auto; height: auto; font-family: inherit; min-height: 48px; padding: 8px 14px; font-size: var(--m-16, 16px); }
+@keyframes hub-ask { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hub-ask, .hub-ask::backdrop { animation: none; } }

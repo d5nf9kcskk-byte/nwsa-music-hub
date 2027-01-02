@@ -611,8 +611,8 @@ let ambientLoops = 0;
   for (const shell of ['./teacher/TeacherApp.tsx', './classroom/ClassroomTeacherApp.tsx', './assistant/AssistantApp.tsx']) {
     const text = read(`../director/${shell}`);
     assert.match(text, /const \[tab, show\] = useDissolvedState</, `${shell}: its tabs are pages, so they change through the dissolve`);
-    assert.ok(text.includes('const setTab = (t: typeof tab) => { if (t === tab || mayLeave()) show(t); };') && text.split('show(').length === 2
-      && /if \(mayLeave\(\)\) navigate\('\/', \{ replace: leaveOverlays\(\) \}\)/.test(text), `${shell}: a tab and Public site ask about typed words first`);
+    assert.ok(text.includes('const setTab = (t: typeof tab) => { if (t !== tab) mayLeave(() => show(t)); };') && text.split('show(').length === 2
+      && text.includes("mayLeave(() => navigate('/', { replace: leaveOverlays() }))"), `${shell}: a tab and Public site ask about typed words first`);
   }
   // And the screens that swap a whole page in place.
   for (const [file, state] of [

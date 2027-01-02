@@ -818,7 +818,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
   return (
     <div className="dir-tab-page dir-assign-page">
       <div className="dir-assign-page-top">
-        <button type="button" className="dir-drawer-back" onClick={() => { if (mayLeave()) onClose(); }}>
+        <button type="button" className="dir-drawer-back" onClick={() => mayLeave(onClose)}>
           <ChevronLeft size={16} /> All assignments
         </button>
         <div className="dir-assign-page-tools">

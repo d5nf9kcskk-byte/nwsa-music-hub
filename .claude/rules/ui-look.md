@@ -408,6 +408,12 @@ marked AISO:
   A public form carries `data-asks` and a `key` on its root
   (`src/public/askBeforeLeaving.ts`, both sites). Pinned in
   `backdropClose.selfcheck.ts`.
+- **The leave question is the Hub's own box** (#own-question, Jan 2027): `ask()`
+  in `overlayBack.ts`, never `window.confirm()`. After one press of Safari's
+  Back on an iPhone (or its swipe), the browser answers every `confirm()` on that
+  page with no, without showing it, until the page is loaded again; the Home
+  Screen app does not. `mayLeave(go)` and `askToClose(changed, go)` run `go` at
+  once, or after a yes. Back and Escape answer no.
 - **A page that scrolls inside `#main` keeps its place**
   (`src/shared/keepPlace.ts`): the office, and the public pages on a phone.
   Back returns to where it was; any other move starts at the top, or at its

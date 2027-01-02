@@ -577,11 +577,11 @@ export default function DirectorApp() {
     // The page it is on already: close what is open on it, as Back does.
     if (over && t === tab && (!qs || `?${qs}` === location.search)) window.history.back();
     // A form with typed words asks first, as its own Back does.
-    else if (mayLeave()) {
+    else mayLeave(() => {
       // The new page takes the open one's entry, so nothing pops it and Back has no dead step (leaveOverlays).
       leaveOverlays();
       navigate(`/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`, { replace: over });
-    }
+    });
     setMenuOpen(false);
   }
 
@@ -648,7 +648,7 @@ export default function DirectorApp() {
   const menu = {
     top: NAV_TOP, folds: shellNavGroups, groups: groupAccordions, tab, ensembleId: intent.ensembleId,
     count: navCount, hint: (id: DirTab) => TAB_HINTS[id], owner: isOwner, go,
-    visit: (path: string) => { if (mayLeave()) navigate(path, { replace: leaveOverlays() }); },
+    visit: (path: string) => mayLeave(() => navigate(path, { replace: leaveOverlays() })),
   };
 
   // Auto-open the accordion that owns the current tab (lists default closed).

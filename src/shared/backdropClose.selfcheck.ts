@@ -54,18 +54,41 @@ assert(closed === 1, 'a click with no press before it must not close');
 // Event form and the announcement form close on Escape, Back, ×, a tap
 // outside or Cancel only when nothing was typed, or the answer is yes.
 {
-  const { askToClose } = await import('./overlayBack.ts');
-  let asked = 0;
-  let answer = false;
-  (globalThis as { window?: unknown }).window = { confirm: (q: string) => { asked++; return q === 'Discard changes?' && answer; } };
+  // A page with a history and one question box, enough for the real ask() and the real Back (#own-question).
+  type Box = { returnValue: string; says: string; close: (v?: string) => void };
+  let box: Box | null = null, asked = 0;
+  const heard: (() => void)[] = [], entries: object[] = [{}];
+  const node = () => {
+    const shuts: (() => void)[] = [];
+    const me = { returnValue: '', says: '', append() {}, matches: () => false, querySelectorAll: () => [], setAttribute: (_: string, v: string) => { me.says = v; },
+      addEventListener: (k: string, f: () => void) => { if (k === 'close') shuts.push(f); }, showModal: () => { asked++; box = me; }, remove: () => { box = null; },
+      close: (v = '') => { me.returnValue = v; shuts.forEach(f => f()); } };
+    return me;
+  };
+  Object.assign(globalThis, {
+    window: { addEventListener: (_: string, f: () => void) => { heard.push(f); }, removeEventListener: (_: string, f: () => void) => { if (heard.includes(f)) heard.splice(heard.indexOf(f), 1); },
+      history: { get state() { return entries.at(-1); }, pushState: (s: object) => { entries.push(s); }, back: () => { entries.pop(); [...heard].forEach(f => f()); } } },
+    document: { createElement: node, body: node(), querySelectorAll: () => [], querySelector: () => box },
+  });
+  const settle = () => new Promise(r => { setTimeout(r, 5); });
+  const { askToClose, registerOverlayClose } = await import('./overlayBack.ts');
   let shut = 0;
   askToClose(false, () => { shut++; });
   assert(shut === 1 && asked === 0, 'an untouched form closes without a question');
-  askToClose(true, () => { shut++; });
-  assert(shut === 1 && asked === 1, 'a changed form stays open when the answer is no');
-  answer = true;
-  askToClose(true, () => { shut++; });
-  assert(shut === 2 && asked === 2, 'a changed form closes when the answer is yes');
+  const off = registerOverlayClose(() => askToClose(true, () => { shut++; off(); })); await settle();
+  assert(entries.length === 2, 'an open form holds one history entry');
+  window.history.back(); await settle();
+  assert(asked === 1 && (box as Box | null)?.says === 'Discard changes?' && shut === 1 && entries.length === 2, 'Back on a changed form asks, and its history entry is put back');
+  askToClose(true, () => { shut++; }); await settle();
+  assert(asked === 1 && shut === 1, 'one question at a time');
+  window.history.back(); await settle();
+  assert(!box && shut === 1 && entries.length === 2, 'Back while it asks is no: the form stays open, and Back is armed again');
+  window.history.back(); await settle(); (box as Box | null)?.close(); await settle();
+  assert(asked === 2 && shut === 1 && entries.length === 2, 'a changed form stays open when the answer is no');
+  window.history.back(); await settle(); (box as Box | null)?.close('yes'); await settle();
+  assert(asked === 3 && shut === 2 && entries.length === 1, 'a changed form closes when the answer is yes, and history is as it found it');
+  askToClose(true, () => { shut++; }); const plain = heard.length; window.history.back(); await settle();
+  assert(!box && shut === 2 && heard.length === plain - 1, 'over a plain page Back answers no too, and nothing of the question is left behind');
 
   const { readFileSync } = await import('node:fs');
   const ev = readFileSync(new URL('../director/schedule/EventForm.tsx', import.meta.url), 'utf8');
@@ -121,7 +144,9 @@ assert(closed === 1, 'a click with no press before it must not close');
   assert(forms >= 18, `only ${forms} typed forms found`);
   const hook = src('useLeaveForm.ts');
   assert(hook.includes("return { typed: changed ? '1' : undefined, leave: (go: () => void) => askToClose(changed, go) };"), 'useLeaveForm asks only about a changed form');
-  assert(src('components/AuthGate.tsx').includes('if (!auth || !mayLeave()) return;'), 'Sign out asks about typed words first');
+  assert(src('components/AuthGate.tsx').includes('{children(user, () => mayLeave(() => void handleSignOut()))}'), 'Sign out asks about typed words first');
+  // After one Back, iPhone Safari answers confirm() with no, unseen, for as long as the page lives.
+  for (const f of ['../shared/overlayBack.ts', '../public/askBeforeLeaving.ts', '../public/components/PlannedAbsence.tsx']) assert(!src(f).includes('window.confirm('), `${f} asks with the Hub's own box`);
 
   // The public forms, through the one blocker in the layout.
   const pub = (p: string) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');

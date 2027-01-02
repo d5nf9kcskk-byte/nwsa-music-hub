@@ -12,6 +12,7 @@ import { ORG } from '../../org';
 import './plannedAbsence.css';
 import { backdropClose } from '../../shared/backdropClose';
 import { EmailText } from '../../shared/EmailText';
+import { askDiscard } from '../askBeforeLeaving';
 
 /**
  * Planned-absence pre-report (#27): a student/parent tells the director ahead
@@ -27,7 +28,7 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
   const [error, setError] = useState('');
 
   const typed = state !== 'done' && !!reason.trim();
-  const leave = () => { if (!typed || window.confirm(t('misc.discard'))) setOpen(false); };
+  const leave = () => { if (!typed) setOpen(false); else void askDiscard().then(yes => { if (yes) setOpen(false); }); };
 
   async function submit() {
     // A cleared date input submits '' — rules require a real YYYY-MM-DD.

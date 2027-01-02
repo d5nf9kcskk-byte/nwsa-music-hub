@@ -539,7 +539,7 @@ export function MyLessonsView() {
         <div style={{ padding: '8px 16px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             className="dir-tool-btn"
-            onClick={() => { if (mayLeave()) closeSheet(); }}
+            onClick={() => mayLeave(closeSheet)}
           >
             <ChevronLeft size={14} /> All students
           </button>
@@ -553,7 +553,7 @@ export function MyLessonsView() {
           student={sheetStudent}
           term={activeTerm}
           termOptions={termOptions}
-          onTermChange={t => { if (mayLeave()) setActiveTerm(t); }}
+          onTermChange={t => mayLeave(() => setActiveTerm(t))}
         />
         <div className="dir-page-hint" style={{ marginTop: 0 }}>
           {termSummary
@@ -607,7 +607,7 @@ export function MyLessonsView() {
                     lesson={l}
                     today={today}
                     confirming={confirmDeleteLesson === l.id}
-                    onEdit={() => { if (mayLeave()) setEditingLesson(l); }}
+                    onEdit={() => mayLeave(() => setEditingLesson(l))}
                     onMail={() => void sendLogMail(l)}
                     onCancel={() => void handleCancelLesson(l)}
                     onDeleteRequest={() => setConfirmDeleteLesson(l.id)}
@@ -623,7 +623,7 @@ export function MyLessonsView() {
         )}
 
         <div style={{ padding: '4px 16px 8px' }}>
-          <button className="dir-btn dir-btn-primary" onClick={() => { if (mayLeave()) setEditingLesson('new'); }}>
+          <button className="dir-btn dir-btn-primary" onClick={() => mayLeave(() => setEditingLesson('new'))}>
             <Plus size={14} /> Add lesson
           </button>
         </div>

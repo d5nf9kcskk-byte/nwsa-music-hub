@@ -573,6 +573,8 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
 
   // ── Misc ────────────────────────────────────────────────────────────────
   'misc.discard':        { en: 'Discard changes?',   es: '¿Descartar los cambios?' },
+  'misc.discardYes':     { en: 'Discard',            es: 'Descartar' },
+  'misc.discardNo':      { en: 'Keep editing',       es: 'Seguir editando' },
   'misc.loading':        { en: 'Loading…',           es: 'Cargando…' },
   'misc.showMoreDays':   { en: 'Show more days',     es: 'Ver más días' },
   'misc.addToCalendar':  { en: 'Add to my calendar', es: 'Agregar a mi calendario' },

@@ -84,17 +84,47 @@ export function registerOverlayClose(close: Close): () => void {
 }
 
 /**
- * Close an editing form, unless it holds changes and the answer to "Discard
- * changes?" is no (the Event form, both orgs; the announcement form only when
- * there is no signed-in address to keep its draft under, #drafts). Back
- * has already used the form's history entry by then, so keeping the form open
- * puts one back: a no-op overlay registered and dropped makes `sync` push the
- * entry again for the form still open (and does nothing when it is still there).
+ * The Hub's own question, in place of the browser's confirm() (#own-question). After ONE press of Back, Safari on an iPhone
+ * answers every confirm() on the page with no, unseen, until the page is loaded again: a typed form then stayed shut in, and
+ * its own Cancel did nothing. This box is a part of the page, so it always shows. Back and Escape answer no, and so does a
+ * question asked while another is up. `back` is false only where the router itself moves history under the question
+ * (askBeforeLeaving.ts).
  */
+export function ask(words: string, yes = 'OK', no = 'Cancel', back = true): Promise<boolean> {
+  if (document.querySelector('.hub-ask')) return Promise.resolve(false);
+  // The page on top, for its colours: the office's Player view is a second one over the first.
+  const page = [...document.querySelectorAll('.dir-app, .pub-app')].pop() ?? document.body;
+  const [keep, go] = page.matches('.pub-app') ? ['pub-confirm-no', 'pub-confirm-yes'] : ['dir-btn dir-btn-ghost', 'dir-btn dir-btn-primary'];
+  const box = document.createElement('dialog'), opened = performance.now();
+  box.className = 'hub-ask';
+  box.setAttribute('aria-label', words);
+  box.innerHTML = `<form method="dialog"><p></p><div><button class="${keep}"></button><button class="${go}" value="yes"></button></div></form>`;
+  box.querySelectorAll('p, button').forEach((e, i) => { e.textContent = [words, no, yes][i]; });
+  // The form under it hears no key or tap of this one: Escape would ask about that form again.
+  for (const e of ['keydown', 'pointerdown', 'click']) box.addEventListener(e, x => x.stopPropagation());
+  // The second tap of a double tap on what opened it is no answer.
+  box.addEventListener('submit', e => { if (e.submitter?.getAttribute('value') && performance.now() - opened < 400) e.preventDefault(); });
+  page.append(box);
+  box.showModal();
+  return new Promise(answer => {
+    const away = () => box.close();
+    // Over an open form Back is that form's, and it gets its history entry back. Over a plain page Back leaves it, as ever.
+    const off = back && stack.length ? registerOverlayClose(away) : undefined;
+    if (back && !off) window.addEventListener('popstate', away);
+    box.addEventListener('close', () => {
+      off?.();
+      window.removeEventListener('popstate', away);
+      box.remove();
+      answer(box.returnValue === 'yes');
+    });
+  });
+}
+
+/** Close an editing form, or ask first when it holds changes (an announcement only when it has no address to keep a draft under, #drafts). */
 export function askToClose(changed: boolean, close: () => void): void {
-  if (!changed || window.confirm('Discard changes?')) close();
-  else registerOverlayClose(() => {})();
+  if (!changed) close();
+  else void ask('Discard changes?', 'Discard', 'Keep editing').then(yes => { if (yes) close(); });
 }
 
 /** Before a menu, a tab or search takes the page away: an open form that holds typed words has `data-typed` on its root. */
-export const mayLeave = (): boolean => !document.querySelector('[data-typed]') || window.confirm('Discard changes?');
+export const mayLeave = (go: () => void): void => askToClose(!!document.querySelector('[data-typed]'), go);

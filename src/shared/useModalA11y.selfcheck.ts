@@ -18,7 +18,8 @@ function check(ok: boolean, msg: string): void {
 }
 
 const panel = {} as HTMLElement;
-const escape = () => ({ key: 'Escape', stopPropagation() {} }) as unknown as KeyboardEvent;
+const escape = () => ({ key: 'Escape', stopPropagation() {}, preventDefault() { used++; } }) as unknown as KeyboardEvent;
+let used = 0;
 
 // The manager opens, then the preview over it.
 const manager = {}, preview = {};
@@ -45,6 +46,7 @@ closed.length = 0;
 e = escape();
 onManager(e);
 check(closed.join() === 'manager', 'once the preview is closed, Escape closes the manager');
+check(used === 3, 'an Escape an overlay answered goes no further: the browser would close the question it opened with the same key');
 
 if (failed) {
   console.error(`useModalA11y.selfcheck: ${failed} failure(s)`);

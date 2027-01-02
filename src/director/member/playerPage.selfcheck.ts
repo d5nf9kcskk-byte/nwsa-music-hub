@@ -561,7 +561,7 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   check(form.includes('useModalA11y<HTMLDivElement>(() => closeOrAsk(), true')
     && form.split('closeOrAsk}').length - 1 === 2 && form.includes('{...backdropClose(closeOrAsk)}')
     && form.includes('function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }')
-    && /if \(!changed \|\| window\.confirm\('Discard changes\?'\)\) close\(\);\s*else registerOverlayClose\(\(\) => \{\}\)\(\);/.test(back),
+    && /if \(!changed\) close\(\);\s*else void ask\('Discard changes\?', 'Discard', 'Keep editing'\)\.then\(yes => \{ if \(yes\) close\(\); \}\);/.test(back),
     'Escape, Back, × and Cancel ask "Discard changes?" on a changed form, and Back is armed again when the answer is no');
   check(!/__ORG_PERSONNEL__\s*\?\s*'[^']*—/.test(form) && !/__ORG_PERSONNEL__\s*\?\s*"[^"]*—/.test(form),
     'no long dash in the Event form\'s personnel words');

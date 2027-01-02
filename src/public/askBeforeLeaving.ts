@@ -1,6 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 import { t } from '../shared/i18n';
+import { ask } from '../shared/overlayBack';
+
+/** "Discard changes?" in the page's language. */
+export const askDiscard = (back?: boolean) => ask(t('misc.discard'), t('misc.discardYes'), t('misc.discardNo'), back);
 
 /**
  * A public form asks before Back, a link or the menu takes the page away with typed words on it. The form's root carries
@@ -14,6 +18,13 @@ export function useAskBeforeLeaving() {
     return () => document.removeEventListener('input', mark);
   }, []);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname
-    && !!document.querySelector('.pub-content [data-typed]') && !window.confirm(t('misc.discard')));
-  useEffect(() => { if (blocker.state === 'blocked') blocker.reset(); }, [blocker]);
+    && !!document.querySelector('.pub-content [data-typed]'));
+  // Back pressed again while it asks is stopped too: one question, and the last way out gets its answer.
+  const now = useRef(blocker), asking = useRef(false);
+  useEffect(() => {
+    now.current = blocker;
+    if (blocker.state !== 'blocked' || asking.current) return;
+    asking.current = true;
+    void askDiscard(false).then(yes => { asking.current = false; now.current[yes ? 'proceed' : 'reset']?.(); });
+  }, [blocker]);
 }
