@@ -263,6 +263,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   const w = bookWords({});
   check(w.name === 'All my music' && w.open === 'Open all my music' && w.order === 'concert order' && /^Every piece you play on this concert, in concert order, as one book/.test(w.line),
     'a player\'s whole book is "All my music", opened by "Open all my music", every piece in concert order');
+  check(w.save === 'Save all my parts as one PDF' && bookWords({ scores: true }).save === 'Save all my scores as one PDF', 'one button saves the whole concert, and says it is one PDF (#save-all)');
   check(bookWords({ scores: true }).open === 'Open all my scores' && !/rehearsal/.test(String(bookWords)),
     'a conductor\'s book is their scores, and there is no book in rehearsal order (Grant, 2026-12-19: "Don\'t put that up for the rehearsals")');
   const entries = [
@@ -308,7 +309,8 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   check(at('{music.sections.map(({ concert, list, book }) => (') > 0
     && at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })} rows={rowsOf(book.parts)}') > at('{music.sections.map(')
     && at('{book && concertDownload(concert, book.parts, true)}') > at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })}')
-    && at('<ol className="dir-member-pieces"') > at('{book && concertDownload(concert, book.parts, true)}')
+    && at('{book && saves && rowsOf(book.parts).filter(r => r.state !== \'tacet\').length > 1 && (') > at('{book && concertDownload(concert, book.parts, true)}')
+    && at('<ol className="dir-member-pieces"') > at('{book && saves && ')
     && /\{list\.map\(p => pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id, someMissing\(book\?\.parts\)\)\)\}/.test(parts)
     && /\{music\.other\.map\(\(\{ piece, parts, scores \}\) => pieceRow\(piece, parts, scores, music\.rowIds\.get\(`\|\$\{piece\.id\}`\)\)\)\}/.test(parts)
     && !/One piece at a time|Saved on this device/.test(parts) && !/<BookCard|m-program|PROGRAM_CHIP|Your part is up/.test(page)
@@ -703,15 +705,15 @@ check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-
   'the phone\'s menu strip is near solid under the look');
 // Grant, 2026-12-19: the header and the strip ran to the screen's edges. The
 // header stands on the cards' gutter (--m-edge-*, built from --m-gutter), the
-// layout and the strip on the same gutter, and the strip's ends fade on a phone.
+// layout and the strip on the same gutter, and nothing in the strip slides off it (#short-menu).
 {
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   check(/:root \.dir-app\.dir-member > \.dir-header\.dir-header \{\s*margin: 12px var\(--m-edge-r\) 4px var\(--m-edge-l\);/.test(css)
     && /--m-edge-l: max\(calc\(var\(--m-gutter\) \+ env\(safe-area-inset-left\)\)/.test(css)
     && /\.dir-member-layout \{[^}]*padding: 0 var\(--m-gutter\) 40px;/.test(css)
     && /\.dir-member-nav \{[^}]*padding: 12px calc\(var\(--m-gutter\) \+ env\(safe-area-inset-right\)\)/.test(css)
-    && /@media \(max-width: 1023\.98px\) \{\s*\.dir-member-nav \{\s*--m-fade: linear-gradient[^}]*mask-image: var\(--m-fade\);/.test(css),
-  'the header, the cards and the menu strip share one gutter, and the strip\'s ends fade on a phone');
+    && /\.dir-member-nav \{ flex-wrap: wrap; gap: 4px; \}/.test(css) && !/\.dir-member-nav \{[^}]*overflow/.test(css),
+  'the header, the cards and the menu strip share one gutter, and on a phone what does not fit takes a second line: nothing slides past the edge');
 }
 
 // ── A refused part says why (memberPart's own words); only a request that
@@ -778,10 +780,10 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
     && /\{posts\.length > 0 && \(\s*<section className="dir-member-news" aria-labelledby="m-news">\s*<h2 id="m-news"><Megaphone size=\{16\} aria-hidden \/> Announcements<\/h2>/.test(app),
     'Announcements is a top section (h2, no group) headed "Announcements", in the menu exactly when it shows, and nothing at all when there are no posts');
   // Each menu entry is on exactly when its section renders.
-  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\), group: 'Office' \}/.test(app)
+  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!view && !error\) \|\| \(!!view && !!personnelId\), group: 'Office' \}/.test(app)
     && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)
     && /\{ id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId, group: 'Office' \}/.test(app)
-    && /\{view && personnelId && \(\s*<MemberRequests /.test(app), 'Messages and Requests are in the menu exactly when their sections show');
+    && /\{view && personnelId && \(\s*<MemberRequests /.test(app), 'Messages and Requests are in the menu exactly when their sections show, and Messages keeps its place while the page loads: the phone\'s strip does not grow under the thumb');
   check(/<h2 id="m-pay" className="dir-member-group-title">Contract and pay<\/h2>/.test(app), 'the heading is the menu\'s word');
   // The groups (#player-groups): a heading outside the panels for each, the
   // panels in it one heading level down, and the menu grouped the same way.
@@ -794,12 +796,29 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
     'each group has its heading, and the panels in a group are one level down');
   check(/const menuGroups = sections\.reduce/.test(app) && /\{name && items\.length > 1 && <span className="dir-member-nav-label" aria-hidden="true">\{name\}<\/span>\}/.test(app),
     'the menu is in the page\'s groups, each named when it holds more than one entry');
+  // On a phone: four places and More (#short-menu). Every other section is in More, by the same list, and lights it.
+  check(app.includes("const MENU_MAIN = ['m-next', 'm-parts', 'm-office', 'm-pay'];")
+    && app.includes('{sections.filter(s => !MENU_MAIN.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.label}</option>)}')
+    && app.includes("aria-current={MENU_MAIN.includes(litId) ? undefined : 'location'}")
+    && app.includes("className={MENU_MAIN.includes(id) ? 'dir-member-nav-main' : undefined} href=")
+    && app.includes("onChange={e => (e.target.value === '/' ? navigate('/') : goTo(e.target.value))}>")
+    && app.includes('{!preview && <option value="/">Calendar and news</option>}')
+    && sheetG.includes('.dir-member-nav a[aria-current], .dir-member-nav .dir-member-nav-more:has([aria-current]) { background:')
+    && sheetG.includes('.dir-member-nav :is(a[aria-current], .dir-member-nav-more:has([aria-current])) { background:')
+    && /\.dir-member-nav \.dir-member-nav-more \{ display: none; \}\s*@media \(max-width: 1023\.98px\) \{/.test(sheetG)
+    && /\.dir-member-nav a:not\(\.dir-member-nav-main\), \.dir-member-nav a svg \{ display: none; \}/.test(sheetG),
+    'a phone\'s strip is four places and More; More lists every other section and is lit for them; the laptop lists them all');
+  // On Windows an arrow takes a closed list's first choice at once: More would jump, "Add a section" would add one.
+  const pick = readFileSync(new URL('../../shared/Pick.tsx', import.meta.url), 'utf8');
+  check(pick.includes('<select {...(__ORG_PERSONNEL__ ? { onKeyDown: arrowOpens } : {})} {...props} ref={ref}')
+    && /if \(e\.currentTarget\.value \|\| !\/\^\(Arrow\|Page\|Home\$\|End\$\)\/\.test\(e\.key\) \|\| !\('showPicker' in e\.currentTarget\)\) return;\s*e\.preventDefault\(\);\s*e\.currentTarget\.showPicker\(\);/.test(pick),
+    'with nothing chosen yet, an arrow opens a list and takes nothing from it');
   // Every section is a panel by structure, grouped or not; the landing motion reaches them all.
-  check(/\.dir-member-main section \{\s*scroll-margin-top: 76px;/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
+  check(/\.dir-member-main section \{\s*scroll-margin-top: calc\(var\(--m-strip, 69px\) \+ 7px\);/.test(sheetG) && /setProperty\('--m-strip', `\$\{pinned \? strip\.offsetHeight : 0\}px`\)/.test(app) && /toggleAttribute\('data-tall', strip\.offsetHeight > innerHeight \/ 4\)/.test(app) && /\.dir-member-main \{ --m-strip: 21px; \}/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
     && /querySelectorAll<HTMLElement>\('\.dir-member-main section'\)/.test(readFileSync(new URL('./liquidTap.ts', import.meta.url), 'utf8')),
     'every section in the main column is a panel, inside a group too, and lands with the rest');
   // Close inside a group, far between groups.
-  check(/\.dir-member-group \{ margin-top: 44px; \}/.test(sheetG) && /\.dir-member-group > section \{ margin-bottom: 12px; \}/.test(sheetG), 'panels in a group sit close; groups stand apart');
+  check(/\.dir-member-group \{ margin-top: 44px; \}/.test(sheetG) && /\.dir-member-group > :is\(section, \.dir-member-more\) \{ margin-bottom: 12px; \}/.test(sheetG), 'panels in a group sit close; groups stand apart');
   // The Next rehearsal is one call: the calls after it, the contract reminder and the calendar link live elsewhere.
   const hero = app.slice(app.indexOf('aria-labelledby="m-next"'), app.indexOf('<PlayerTodo '));
   check(!hero.includes('aria-label="After that"') && !hero.includes('dir-member-rehearsal-sign') && hero.indexOf('className="dir-member-rehearsal-music"') < hero.indexOf('className="dir-member-rehearsal-extra"'),
@@ -887,9 +906,13 @@ check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(read
 check(/const retry = \(\) => \{ if \(failed === 'app'\) location\.reload\(\); else \{ setFailed\(null\); setAttempt\(n => n \+ 1\); \} \};/.test(reader)
   && /\{failed === 'app' \? 'Try again reloads the app, then open the part again\.' : 'Try again\.'\}/.test(reader) && /\}, \[bytes, attempt\]\);/.test(reader),
   'Try again reloads the app when pdf.js did not load, says so, and otherwise loads the part again');
-check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>]*onClick=\{\(\) => \{ void savePart\(asFile\(bytes, fileName\)\); \}\}>[^]*?\) : !doc/.test(reader)
+check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>]*onClick=\{\(\) => \{ void hand\(savePart\); \}\}>[^]*?\) : !doc/.test(reader)
   && /\{saves && ' Or save it and open it in Files or forScore\.'\}/.test(reader),
   'a part that will not open offers Try again, and Save only where Save can work');
+check(/if \(!marks\) return plain;\s*\/\/[^\n]*\n\s*if \(!pages\) \{ setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && !/savePart\(asFile/.test(reader),
+  'saved before it has opened, or when it will not open, a part goes without its marks only with a word about it');
+check(/const hand = async \([^\n]*\n\s*setInkNote\(n => \(\[MARKS_LEFT_OUT, PICTURE_LEFT_OUT\]\.includes\(n\) \? '' : n\)\);/.test(reader),
+  'what was said of the last copy is not left standing over the next one');
 // Save on a phone or tablet is the share sheet and nothing else: no share
 // sheet for files, no Save button, and never an <a download> on a touch
 // screen (WebKit 290847). A computer downloads.
@@ -1648,12 +1671,28 @@ check(/if \(onSheet\.current\) h\+\+;/.test(reader) && /onSheet\.current = on; i
 check(/store\.current\.set\(ref\.path, new Map\(pages\)\.set\(doc, \{ \.\.\.was, sha256: ref\.sha256, strokes: applyPatch\(/.test(reader),
   'a new mark is among the kept ones at once, so no redraw takes it off the screen while the Hub\'s listener has yet to answer');
 check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length\) return plain;/.test(reader)
-  && /catch \{ setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
+  && /catch \{ copy\.current = \{ at, file: plain, short: MARKS_LEFT_OUT \}; setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
   'a part with no marks, or set to go without them, is handed over as posted; one that cannot take them says so; pdf-lib loads only then');
-check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\) return 'again';/.test(reader) && /if \(\(await go\(await markedCopy\(\)\)\) === 'again'\) setInkNote\(TAP_AGAIN\);/.test(reader)
-  && /if \(copy\.current\?\.at === at\) return copy\.current\.file;/.test(reader) && /copy\.current = at === changed\.current && !missing \? \{ at, file \} : null;/.test(reader)
-  && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && !/copy\.current = null;/.test(reader),
-  'when making the copy outlasts the tap, the copy is kept and the next tap hands it over; any change to marks, layers or settings (and nothing else: not a repaint) makes a new one, and a copy that a change overtook is not kept');
+check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\) return 'again';/.test(reader) && /if \(\(await go\(await markedCopy\(\)\)\) === 'again'\) \{ setInkNote\(n => \(n\.endsWith\(TAP_AGAIN\) \? n : \[MARKS_LEFT_OUT, PICTURE_LEFT_OUT\]\.includes\(n\) \? `\$\{n\} \$\{TAP_AGAIN\}` : TAP_AGAIN\)\); return; \}\s*if \(copy\.current\?\.short\) copy\.current = null;/.test(reader)
+  && /if \(copy\.current\?\.at === at\) \{\s*const \{ file, short \} = copy\.current;\s*if \(short\) setInkNote\(n => \(n\.endsWith\(TAP_AGAIN\) \? n : short\)\);[^\n]*\n\s*return file;\s*\}/.test(reader)
+  && /copy\.current = at === changed\.current \? \{ at, file, short: missing \? PICTURE_LEFT_OUT : '' \} : null;/.test(reader)
+  && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && (reader.match(/copy\.current = null;/g) ?? []).length === 1,
+  'when making the copy outlasts the tap, the copy is kept and the next tap hands it over; any change to marks, layers or settings (and nothing else: not a repaint) makes a new one, and a copy that a change overtook is not kept; one that lacks a picture or the marks is kept for that next tap only, and says so');
+// "Save all my parts" (#save-all): the concert's own book, through the reader's own Save, so the marks are drawn by the one code that draws them.
+check(/const \[saves\] = useState\(\(\) => READS && canSave\(\)\);/.test(app) && /openBook\(\{ \.\.\.concert, front: frontOf\(concert\), saveAll: true \}, book\.parts, 'list', e\.currentTarget\)/.test(app)
+  && /saveAll=\{reading\.saveAll\}/.test(app) && !/saveAll/.test(app.slice(app.indexOf('place: { kind, call: {'), app.indexOf('startPage: back?.page'))),
+  'Save all my parts is the whole book with a flag on it, offered only where a file can be saved, and a book opened again after the app was closed does not save itself again');
+check(/marks\.parts\.every\(\(\{ path \}\) => store\.current\.has\(path\) && \(!draftOn\(path\) \|\| store\.current\.has\(draftOn\(path\)\)\)\s*&& prefs\.has\(path\) && \(layers\.has\(path\) \|\| refused\.current\.has\(path\)\) && \(owns\.has\(path\) \|\| bmKnown\.has\(path\)\)\)/.test(reader)
+  && /marksAsked\(marks!\.ownerId, await markKey\(p\), draftOn\(p\) && await markKey\(draftOn\(p\)\)\)/.test(reader)
+  && /void askHub\(\)\.then\(all => \{ if \(all\.every\(Boolean\)\) heard = true; else left = 1; \}, \(\) => \{ left = 1; \}\);/.test(reader) && /const at = heard \? marksIn\(\) : -1;/.test(reader)
+  && /if \(again \|\| !marks\.handed\) refused\.current\.add\(path\);/.test(reader) && /else refused\.current\.add\(path\); \}, \(\) => \{ refused\.current\.add\(path\); \}\);/.test(reader)
+  && /ownSpaces\.split\('\\n'\)\.every\(at => !at \|\| store\.current\.has\(at\)\)/.test(reader)
+  && /if \(still < 3 && --left\) return;\s*clearInterval\(wait\);\s*if \(still < 3\) setInkNote\(MARKS_LATE\); else saveNow\(\);/.test(reader),
+  'it waits for the Hub\'s own answer on every part, its marks, layers, draft and settings, and until they have stopped coming; a part with no settings and layers it may not have hold nothing up; after eight seconds, or with no signal, it says some marks may be missing, and waits for a tap');
+check(/saves && \(inkNote\.endsWith\(TAP_AGAIN\) \|\| inkNote === MARKS_LATE\) && <>\{' '\}<button type="button" onClick=\{\(\) => \{ panel\.current\?\.focus\(\{ preventScroll: true \}\); if \(inkNote === MARKS_LATE\) setInkNote\(SAVING_ALL\); void hand\(savePart\); \}\}>Save or share<\/button><\/>/.test(reader)
+  && /!\(failed && inkNote === SAVING_ALL\) && !liesOver\(inkNote\) && <p/.test(reader)
+  && /setInkNote\(n => \(n\.endsWith\(TAP_AGAIN\) \|\| \[SAVING_ALL, MARKS_LATE\]\.includes\(n\) \? '' : n\)\);/.test(reader),
+  'a copy that is ready has its button in the note that says so; pressed, it says what it is doing, keeps the keyboard in the reader, and goes once the copy is handed over; a part that will not open is not said to be saved');
 const copyMaker = readFileSync(new URL('./markedPdf.ts', import.meta.url), 'utf8');
 check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.getCropBox\(\), page\.getMediaBox\(\)\);\s*\/\/[^\n]*\n\s*if \(!box\) throw new Error\('page box'\);/.test(copyMaker)
   && /return width > 0 && height > 0 \? \{ x, y, width, height \} : null;/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8'))
@@ -1687,14 +1726,14 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'the eraser takes ink on a picture without the picture, and a Select tap takes the ink before the picture under it');
   check(/useEffect\(\(\) => \{ const stop = onPictures\(\(\) => onInk\(\)\); return \(\) => \{ stop\(\); clearPictures\(\); \}; \}, \[\]\);/.test(reader),
     'the decoded pictures are let go when the reader closes');
-  check(/const noteSaid = \(n: string, pencil: boolean\) => \(pencil \? n\.replace\('Tap the music where', 'Tap the music with the Pencil where'\) : n\);/.test(reader) && ['PHOTO_READY', 'SNIPPED'].every(k => new RegExp(`const ${k} = '[^']*Tap the music where you want it`).test(reader)) && /!liesOver\(inkNote\) && <p className="dir-part-reader-note" role="alert">\{noteSaid\(inkNote, pencil\)\}<\/p>/.test(reader), 'once a Pencil has been on the page, a photo and a snippet ask for the Pencil: a finger there is not asked where to paste');
+  check(/const noteSaid = \(n: string, pencil: boolean\) => \(pencil \? n\.replace\('Tap the music where', 'Tap the music with the Pencil where'\) : n\);/.test(reader) && ['PHOTO_READY', 'SNIPPED'].every(k => new RegExp(`const ${k} = '[^']*Tap the music where you want it`).test(reader)) && /!liesOver\(inkNote\) && <p className="dir-part-reader-note" role="alert">\{noteSaid\(inkNote, pencil\)\}/.test(reader), 'once a Pencil has been on the page, a photo and a snippet ask for the Pencil: a finger there is not asked where to paste');
   check(/if \(marking\.current\) pick\('sel'\);/.test(reader) && /if \(!marking\.current\) \{ keepNow\.current\(g, \[s\]\); return; \}\s*keepClip\(g, \[s\]\);\s*setHasClip\(true\);\s*pick\('sel'\);\s*setHeld\(null\);[^\n]*\s*setInkNote\(PHOTO_READY\);/.test(reader)
     && /useEffect\(\(\) => \{ marking\.current = draw; return \(\) => \{ marking\.current = false; \}; \}, \[draw\]\);/.test(reader),
     'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select, and a photo that finishes after the reader is closed is on its page');
   check(/Math\.min\(x1 - x0, y1 - y0\) < MIN_PICTURE\) \{ setInkNote\(SNIP_SMALL\); return; \}/.test(reader) && /createImageBitmap\(file, \{ imageOrientation: 'from-image' \}\)/.test(reader),
     'a snippet too small to keep is refused before anything is made, and a photo is turned the way the camera says');
-  check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /&& !missing \?/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
-    'Save and Print wait for every picture, and a copy that lacks one is never kept for next time');
+  check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /short: missing \? PICTURE_LEFT_OUT : '' \}/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
+    'Save and Print wait for every picture, and a copy that lacks one is never kept once it is handed over');
 }
 
 // ── Newzik's bars and menu (#reader-newzik; Grant, 2026-12-20: "Match Newzik exactly, but keep Save and Print at top").
@@ -2512,7 +2551,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/const menuReady = !!view \|\| !!error;/.test(app)
     && /if \(!url \|\| !user\) \{ if \(!gone\) setError\('Your details did not load\. Try again in a moment\.'\); return; \}/.test(app)
     && !/if \(!url \|\| !user\) return;/.test(app)
-    && /<nav ref=\{navRef\} className="dir-member-nav no-print" aria-label="On this page" aria-busy=\{!menuReady\}>/.test(app)
+    && /<nav ref=\{stripHeight\} className="dir-member-nav no-print" aria-label="On this page" aria-busy=\{!menuReady\}>/.test(app)
     && /\.dir-member-nav\[aria-busy="true"\] > \* \{ visibility: hidden; \}/.test(sheet)
     && !/from the first render,\s*\/\/ so the strip does not jump/.test(app),
     'the menu strip keeps its height with its entries hidden until memberHome answers or fails, and memberHome with nowhere to ask fails rather than waits');
@@ -2618,7 +2657,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !draw && <button className="dir-part-reader-icon" ref=\{changesBtn\} aria-expanded=\{sheet === 'file'\}/.test(reader)
     && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<Row Icon=\{Share\}/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
-    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 2
+    // The Save button, Export, the screen of a part that will not open, and "Save all my parts" with the note's own button
+    // (#save-all): each asks `saves` or `viewOnly` first.
+    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 5 && /if \(!saveAll \|\| !saves \|\| !doc\) return;/.test(reader) && /\{saves && \(inkNote\.endsWith\(TAP_AGAIN\) \|\| inkNote === MARKS_LATE\) && /.test(reader)
     && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => \{ if \(!\(e\.target as Element\)\.closest\('input, textarea'\)\) e\.preventDefault\(\); \} : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),

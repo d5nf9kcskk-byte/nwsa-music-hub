@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry, ARRANGE, nameFound, CONTRACT_ORDER, PAY_ORDER, arranged } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, comesOff, nextSeat, rosterSeat, contractFor, rowStatus, rowNeeds, SHOW_EVERYONE, inView, viewCount, viewLine, countPeople, orchestraPart, showChoices, pickerYear, playerIs, shownSections, sheetSays, type PlayerFacts, type SectionCard, type SeatRow, type PersonnelView, type ShowOnly, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry, ARRANGE, nameFound, CONTRACT_ORDER, PAY_ORDER, arranged } from './concertRoster.ts';
 import { tickState, withTicks, selectedWords } from './ticks.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell, joinName, nameRefusal } from './importPlan.ts';
@@ -43,6 +43,18 @@ assert(!isOpen(cards[4]), 'the unsectioned card has no chairs');
 const fresh = sectionCards([], undefined, ['Violin 1', 'Flute', 'violin 1 ']);
 assert(fresh.map(c => c.name.toLowerCase()).join('|') === 'flute|violin 1', `fresh: ${fresh.map(c => c.name).join('|')}`);
 assert(sectionCards([], [{ name: 'Harp' }], ['Flute']).length === 1, 'stored sections replace the roster default');
+// 2b. Only an empty section with no chair count comes off a concert, and never the last one (#empty-section).
+{
+  const list = sectionCards([p('a', 'Flute', 1)], [{ name: 'Flute' }, { name: 'Viola', needed: 6 }, { name: 'Orchestra' }], []);
+  assert(list.filter(c => comesOff(c, list)).map(c => c.name).join() === 'Orchestra', 'a seated section and a typed chair count stay');
+  const last = sectionCards([], [{ name: 'Orchestra' }], ['Flute']);
+  assert(!comesOff(last[0], last), 'the last section stays: an empty list brings the roster sections back');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const off = mgr.slice(mgr.indexOf('function takeSectionOff('), mgr.indexOf('async function saveContract('));
+  assert(/!loading && !setupLoading && !copyFrom && comesOff\(card, cards\)/.test(mgr) && off.split('saveSections(').length === 3
+    && mgr.includes('? () => takeSectionOff(card) : undefined}') && off.includes('cards.filter(c => c.name && c !== card)') && off.includes('[...now.slice(0, gone.at), { name: gone.name }, ...now.slice(gone.at)]') && !/setPrincipal|setConcertChair|saveDoubles|savePartHolder|Contract\(/.test(off),
+    'offered only once everything has loaded; taking it off and putting it back write the section list alone');
+}
 
 // 3. Seats.
 assert(nextSeat([]) === 1 && nextSeat([p('a', 'V', 3), p('b', 'V', 1)]) === 4, 'next seat');
@@ -153,7 +165,7 @@ assert(['No contract', 'Not sent', 'Sent', 'Void', 'Unpaid', 'Part paid', 'No to
   assert(/return playerIs\(f, \{ contract: c, payments: c \? paymentsByContract\[c\.id\] \?\? \[\] : \[\], saidYes: saidYes\.has\(p\.id\), contact: contacts\[p\.id\], signIns: /.test(src), 'and asks them about this concert\'s contract');
   assert(/const says = sheetSays\(status, quiet\);\s*return says \? <p className=/.test(src), 'with its box shut the sheet says what sheetSays says');
   assert(/waiting\.every\(/.test(src) && /emailsToConfirm > 0 && !waitingShown && \(/.test(outside) && /setView\(\{ \.\.\.SHOW_EVERYONE, show: \['confirm'\] \}\)/.test(outside), 'emails to confirm stay said until every one of those players is what is shown');
-  assert((src.match(/focusOn\('View'\)/g) ?? []).length === 4 && (src.match(/focusOn\('More'\)/g) ?? []).length === 1 && (src.match(/onClose=\{shutBox\}/g) ?? []).length === 2, 'a button that goes away when pressed hands the focus to View or More');
+  assert((src.match(/focusOn\('View'\)/g) ?? []).length === 5 && (src.match(/focusOn\('More'\)/g) ?? []).length === 1 && (src.match(/onClose=\{shutBox\}/g) ?? []).length === 2, 'a button that goes away when pressed hands the focus to View or More');
 }
 
 // 4e. First name and Last name boxes, and the search (#two-names).

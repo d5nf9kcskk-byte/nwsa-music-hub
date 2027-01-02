@@ -13,8 +13,9 @@ const roomAt = (b: HTMLElement, up?: boolean) => {
  * or MenuAction. A tick keeps the menu open, anything else closes it.
  * Escape, or a tap outside, closes it and gives the focus back to the button.
  * `up`: the card stands over its button (the bar at the foot of the screen).
+ * `on`: what is open on the page is one of its choices, so the button looks chosen. `badge`: a count after its word.
  */
-export function PersonnelMenu({ icon, label, up, children }: { icon: ReactNode; label: string; up?: boolean; children: ReactNode }) {
+export function PersonnelMenu({ icon, label, up, on, badge, children }: { icon: ReactNode; label: string; up?: boolean; on?: boolean; badge?: ReactNode; children: ReactNode }) {
   /** Open: how tall the card may be (from under the button to the foot of the screen), and whether it hangs from the
    *  button's left edge, where the buttons have wrapped and there is no room for it to the left. */
   const [room, setRoom] = useState<{ tall: number; left: boolean } | null>(null);
@@ -74,10 +75,10 @@ export function PersonnelMenu({ icon, label, up, children }: { icon: ReactNode; 
     // behind, and the menu would close before the tap counts.
     <div className="dir-fm pm-menuwrap" tabIndex={-1} ref={root} onBlur={e => { if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setRoom(null); }}>
       <button
-        ref={button} type="button" className="dir-tool-btn" aria-haspopup="menu" aria-expanded={open}
+        ref={button} type="button" className={`dir-tool-btn${on ? ' active' : ''}`} aria-haspopup="menu" aria-expanded={open}
         onClick={e => (open ? close() : openIt(e.currentTarget))}
       >
-        {icon} {label}
+        {icon} {label}{badge}
       </button>
       {open && (
         <div

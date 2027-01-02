@@ -248,17 +248,31 @@ export function writeOwn(ownerId: string, key: string, partPath: string, patch: 
 /**
  * Read a part's marks once, so the app's own offline copy (firestoreCache.ts)
  * has them before the hall: the settings, which name the player's own layers
- * (#reader-own-layers), and the marks on each of those.
+ * (#reader-own-layers), and the marks on each of those. Hands back whether the Hub answered for all of it.
  */
-export async function primeMarks(ownerId: string, key: string): Promise<void> {
-  if (!db) return;
+export async function primeMarks(ownerId: string, key: string): Promise<boolean> {
+  if (!db) return true;
   const store = db;
   const read = (k: string) => getDocs(collection(store, pagesPath(ownerId, k)));
   const [part, marks] = await Promise.all([getDoc(doc(store, `markings/${ownerId}/parts`, key)), read(key)]);
   const path: unknown = part.get('path');
   const own = typeof path === 'string' ? await Promise.all(liveOwn(readOwn(part.get('prefs.own'))).filter(l => l.id !== FIRST).map(async l => read(await markKey(ownPath(path, l.id))))) : [];
   // Last, and only when the Hub answered for all of it: a list of marks that came from here, empty, would never be asked for again.
-  if ([part, marks, ...own].every(s => !s.metadata.fromCache)) wasRead(ownerId, key, true);
+  const heard = [part, marks, ...own].every(s => !s.metadata.fromCache);
+  if (heard) wasRead(ownerId, key, true);
+  return heard;
+}
+
+/**
+ * For a copy to keep (#save-all): waits for the Hub's own answer on all the marks of a part, the player's, what others have sent on it
+ * and, for a writer, their draft. A listener is told of this device's older copy first, and cannot say so. False with no signal.
+ */
+export async function marksAsked(ownerId: string, key: string, draftKey: string): Promise<boolean> {
+  if (!db) return true;
+  const store = db;
+  const fresh = (path: string) => getDocs(collection(store, path)).then(s => !s.metadata.fromCache);
+  // Shared layers refused (PartReader's `handed`) are an answer too.
+  return (await Promise.all([primeMarks(ownerId, key), fresh(layerPagesPath(key)).catch(() => true), !draftKey || fresh(pagesPath(ownerId, draftKey))])).every(Boolean);
 }
 
 /**

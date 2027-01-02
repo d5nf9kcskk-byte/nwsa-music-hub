@@ -44,7 +44,7 @@ import { useFixtureWrites } from './fixtureWrites';
 import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
 import { watchFetches } from '../member/markStore';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, rowNeeds, SHOW_EVERYONE, ORCHESTRA_PARTS, showChoices, orchestraPart, playerIs, shownSections, sheetSays, nameFound, viewCount, viewLine, countPeople, pickerYear, arranged, ARRANGE, type Arrange, type ArrangedCard, type PersonnelView, type ShowOnly, type RowStatus, type SectionCard } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, comesOff, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, rowStatus, rowNeeds, SHOW_EVERYONE, ORCHESTRA_PARTS, showChoices, orchestraPart, playerIs, shownSections, sheetSays, nameFound, viewCount, viewLine, countPeople, pickerYear, arranged, ARRANGE, type Arrange, type ArrangedCard, type PersonnelView, type ShowOnly, type RowStatus, type SectionCard } from './concertRoster';
 import { PersonnelMenu, MenuGroup, MenuTick, MenuRound, MenuAction } from './PersonnelMenu';
 import { TickAll } from './TickAll';
 import { withTicks } from './ticks';
@@ -119,7 +119,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
   const { directors: staffList } = useDirectors();
-  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolder, setPrincipal, setConcertChair, copySetup, linkSheet } = useConcertPersonnel();
+  const { concertDocs, loading: setupLoading, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolder, setPrincipal, setConcertChair, copySetup, linkSheet } = useConcertPersonnel();
   /** Owner or Admin. The Personnel role may not invite, see sign-ins or link
    *  the sheet (firestore.rules), so none of that is offered to it. */
   const me = useCurrentDirector();
@@ -180,6 +180,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [reportsOpen, setReportsOpen] = useDissolvedState(false);
   /** The bar's typed subject. It goes with the ticks. */
   const [message, setMessage] = useState('');
+  /** The empty section just taken off a concert, for Put it back (#empty-section). */
+  const [gone, setGone] = useState<{ concertId: string; name: string; at: number } | null>(null);
+  const justOff = useRef(false); // "Put it back" takes the focus once, for the press that drew it, and not each time it is drawn again
   /** What More opened on the page itself: the Google Sheet's own box, or what the words mean. */
   const [box, setBox] = useState<'sheet' | 'words' | null>(null);
   const [attendanceOpen, setAttendanceOpen] = useState(edits && Boolean(initialEventId) && !partsAsked);
@@ -254,6 +257,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const statusFor = (id: string) => { const c = concertContract(id); return rowStatus(c, c ? paymentsByContract[c.id] ?? [] : [], saidYes.has(id)); };
   const how = concert || !ARRANGE.find(a => a.id === arrange)?.on ? arrange : 'section';
   const groups = arranged(how, shownCards, cards, statusFor);
+  /** A section just taken off (#empty-section): its line stands where its card stood, so nothing on the page moves. */
+  const offLine = gone && gone.concertId === concert?.id && !sectionNames.includes(gone.name) && (
+    <p key="off" className="pm-notice"><span role="status">{gone.name} is off this concert.</span> <button onClick={putSectionBack}
+      ref={b => { if (b && justOff.current) { justOff.current = false; b.focus({ preventScroll: true }); } }}>Put it back</button></p>
+  );
+  const offAt = gone ? groups.findIndex(g => cards.indexOf(g.card) >= gone.at) : -1;
   const tick = (ids: string[], on: boolean) => setSelected(s => withTicks(s, ids, on));
   /** The ticked people, once each and A to Z, so the names a question gives can be checked. One deleted since is nobody. */
   const chosen = personnel.filter(p => selected.has(p.id)).sort((a, b) => byLastName(a.name, b.name));
@@ -381,6 +390,22 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   async function saveNeeded(card: SectionCard, needed: number | undefined) {
     if (!concert) return;
     await saveSections(concert.id, cards.filter(c => c.name).map(c => ({ name: c.name, needed: c.name === card.name ? needed : c.needed })));
+  }
+
+  /** An empty section off this concert, and back (#empty-section). Only the section list is written: never a chair, a principal or a part.
+   *  ponytail: the list is written whole, as the chairs needed are; two people editing it in the same second can still lose one edit. */
+  function takeSectionOff(card: SectionCard) {
+    if (!concert) return;
+    setGone({ concertId: concert.id, name: card.name, at: cards.indexOf(card) });
+    justOff.current = true;
+    void saveSections(concert.id, cards.filter(c => c.name && c !== card));
+  }
+  function putSectionBack() {
+    if (!concert || !gone) return;
+    const now = cdoc?.sections ?? [];
+    setGone(null);
+    focusOn('View');
+    void saveSections(concert.id, [...now.slice(0, gone.at), { name: gone.name }, ...now.slice(gone.at)]);
   }
 
   async function saveContract(data: ContractDraftData) {
@@ -645,7 +670,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
       {!onParts && groups.length > 0 && (
         <div className="pm-grid">
-          {groups.map(({ title, card, rows }) => (
+          {groups.flatMap(({ title, card, rows }, i) => [i === offAt && offLine, (
             <SectionCardView
               key={`${how} ${title}`} title={title} how={how} card={card} rows={rows} concert={concert} narrowed={narrowed}
               contacts={contacts} rollTag={rollTag} selected={selected} openId={openId}
@@ -656,9 +681,11 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
               onOpen={(id, tab = 'info') => { setOpenTab(tab); setOpenId(id); }}
               onTick={tick}
               onNeeded={n => saveNeeded(card, n)}
+              onOff={edits && concert && !loading && !setupLoading && !copyFrom && comesOff(card, cards) ? () => takeSectionOff(card) : undefined}
               onAdd={(name, email, cents) => addPlayer(card, name, email, cents)}
             />
-          ))}
+          )])}
+          {offAt < 0 && offLine}
         </div>
       )}
 
@@ -916,7 +943,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   );
 }
 
-function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, rollTag, selected, openId, usualFeeCents, statusFor, edits, names, onOpen, onTick, onNeeded, onAdd }: ArrangedCard & {
+function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, rollTag, selected, openId, usualFeeCents, statusFor, edits, names, onOpen, onTick, onNeeded, onOff, onAdd }: ArrangedCard & {
   how: Arrange;
   /** View or the search is hiding someone, so its heading's tick says "shown". */
   narrowed: boolean;
@@ -931,6 +958,8 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
   names: string[];
   onOpen: (id: string, tab?: CardTab) => void; onTick: (ids: string[], on: boolean) => void;
   onNeeded: (n: number | undefined) => Promise<void>;
+  /** Take this empty section off the concert; absent when it may not go (comesOff). */
+  onOff?: () => void;
   onAdd: (name: string, email: string, cents: number | null) => Promise<string>;
 }) {
   const [adding, setAdding] = useState(false);
@@ -996,6 +1025,7 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
       {card.name && edits && (adding
         ? <AddRow concert={concert} section={card.name} usualFeeCents={usualFeeCents} names={names} onAdd={onAdd} onDone={() => setAdding(false)} />
         : !full && <button className="pm-add" onClick={() => setAdding(true)}>+ Add player</button>)}
+      {onOff && !adding && !editNeeded && <button className="pm-add" onClick={onOff} aria-label={`Take off this concert: ${card.name}`}>Take off this concert</button>}
     </article>
   );
 }

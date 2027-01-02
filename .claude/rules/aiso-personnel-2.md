@@ -157,6 +157,12 @@ paramount."
 - **"+ Add player" goes away only when a section is known to be full**; the
   count at the right of the heading opens the chairs needed, with "Add player"
   beside it.
+- **An empty section comes off a concert with "Take off this concert"** on its
+  card (#empty-section, Jan 2027; `comesOff()`): nobody seated, no chair count
+  typed, and never the last section. It writes `sections` alone, and "Put it
+  back", where the card stood, undoes it. On a sheet tab laid out in blocks
+  (AISO's is the merged layout, which has none) a count still in the block's
+  heading brings the section back at the next pass: clear it there too.
 
 Pinned in `concertRoster.selfcheck.ts` 4a to 4c and `directorRoles.selfcheck.ts`.
 
