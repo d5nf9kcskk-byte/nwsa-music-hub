@@ -38,6 +38,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Page turns that follow a recording (#reader-follow). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-follow',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'In a part: pages that turn with your recording',
+    audience: 'both' as const,
+    expires: '2027-02-01',
+    bullets: [
+      'Play a recording of the piece, tap the sliders button beside Play, then Remember my page turns. Turn the pages as you listen. Next time they turn by themselves, at any speed.',
+      'Each turn is a line on the timeline. Move one or delete it in the same place. A turn you make yourself always counts first.',
+      'It works for a recording you added, one shared with you, and one you made of yourself. Only you have these turns.',
+    ],
+  }] : []),
   // A player changes their own contact details (#my-profile). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-my-profile',

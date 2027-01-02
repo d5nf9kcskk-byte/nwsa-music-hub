@@ -218,7 +218,7 @@ const wasRead = (ownerId: string, key: string, now?: boolean): boolean => {
  * not known to be empty, and saving over it would lose every one on the part. "Nothing unsent" is no proof: a
  * setting sent from a device that never read the part leaves a copy here with that one setting in it and nothing unsent.
  */
-export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop' | 'btn' | 'hs' | 'ord', ready: () => void): () => void {
+export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop' | 'btn' | 'hs' | 'ord' | 'fol', ready: () => void): () => void {
   if (!db) { ready(); return () => {}; }
   const ref = doc(db, `markings/${ownerId}/parts`, key);
   // No copy here any more: forget the part, or one this device makes after this would be trusted next time.
@@ -229,8 +229,8 @@ export function whenKnown(ownerId: string, key: string, field: 'bm' | 'crop' | '
   }, () => {});
 }
 
-/** The settings placed by hand: the player's own layers, bookmarks, crops and turns, jumps and smart buttons, half turn lines, the order of the pages. */
-const PLACED = ['own', 'bm', 'crop', 'pc', 'turn', 'btn', 'hs', 'ord'];
+/** The settings placed by hand: the player's own layers, bookmarks, crops and turns, jumps and smart buttons, half turn lines, turns that follow a recording, the order of the pages. */
+const PLACED = ['own', 'bm', 'crop', 'pc', 'turn', 'btn', 'hs', 'fol', 'ord'];
 /** Merge settings into that doc. A setting that did not save is not worth a word to the player; what they placed by hand is (`failed`). */
 export function writePrefs(ownerId: string, key: string, partPath: string, prefs: Record<string, unknown>, failed: () => void = () => {}): void {
   const path = `markings/${ownerId}/parts`;

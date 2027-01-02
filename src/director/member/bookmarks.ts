@@ -27,12 +27,12 @@ export const SENT_MS = 5000;
  * before then would be built on the old list and undo the first. Not for good: a refused save, or a newer list from
  * another device, takes over again.
  */
-export function listToBuildOn(sent: { bm: readonly Bookmark[]; at: number } | undefined, stored: readonly Bookmark[], now = Date.now()): readonly Bookmark[] {
+export function listToBuildOn<T>(sent: { bm: readonly T[]; at: number } | undefined, stored: readonly T[], now = Date.now()): readonly T[] {
   return sent && now - sent.at < SENT_MS ? sent.bm : stored;
 }
 
 /** A list on its way to the store, with when it went. */
-export const asSent = (bm: readonly Bookmark[]) => ({ bm, at: Date.now() });
+export const asSent = <T>(bm: readonly T[]) => ({ bm, at: Date.now() });
 
 /** "Bookmark 1", "Bookmark 2": the first number no bookmark on the list has. */
 export function suggestedName(list: readonly { n: string }[]): string {
