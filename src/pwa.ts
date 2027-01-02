@@ -6,7 +6,6 @@ import { ask } from './shared/overlayBack';
 // SHA, or 'dev' for a local build. Deterministic per commit, so it never
 // perturbs the precache hash across the deploy cron's 4-hourly rebuilds.
 declare const __BUILD_ID__: string;
-declare const __ORG_PERSONNEL__: boolean;
 
 /** Short SHA of the build this tab is RUNNING (not the one on the server). */
 export const BUILD_ID: string = __BUILD_ID__;
@@ -15,8 +14,8 @@ export const BUILD_ID: string = __BUILD_ID__;
 // without waiting for a cold start.
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
-// The last field anyone typed in, for Refresh's question below. Once its screen closes (saved or cancelled) it leaves the page and
-// no longer counts.
+// The last field anyone typed in, for Refresh's question below. Once its
+// screen closes (saved or cancelled) it leaves the page and no longer counts.
 let typedIn: EventTarget | null = null;
 document.addEventListener('input', e => { typedIn = e.target; }, true);
 

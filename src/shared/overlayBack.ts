@@ -99,8 +99,9 @@ export function registerOverlayClose(close: Close): () => void {
  */
 let up: Promise<string | null> | null = null; // the one on screen
 function show(words: string, yes: string, no: string, back = true, text?: string): Promise<string | null> {
-  // The page on top, for its colours: the office's Player view is a second one over the first.
-  const page = [...document.querySelectorAll('.dir-app, .pub-app')].pop() ?? document.body;
+  // The page on top, for its colours: the office's Player view is a second one over the first. The sign-in screen is in none, so the box brings one.
+  const found = [...document.querySelectorAll('.dir-app, .pub-app')].pop();
+  const page = found ?? document.body.appendChild(Object.assign(document.createElement('div'), { className: 'dir-app', style: 'display: contents' }));
   const [keep, go] = page.matches('.pub-app') ? ['pub-confirm-no', 'pub-confirm-yes'] : ['dir-btn dir-btn-ghost', 'dir-btn dir-btn-primary'];
   const box = document.createElement('dialog'), opened = performance.now();
   box.className = 'hub-ask';
@@ -129,7 +130,7 @@ function show(words: string, yes: string, no: string, back = true, text?: string
       gone.disconnect();
       off?.();
       window.removeEventListener('popstate', away);
-      box.remove();
+      (found ? box : page).remove();
       up = null;
       answer(box.returnValue === 'yes' ? field?.value ?? '' : null);
     };

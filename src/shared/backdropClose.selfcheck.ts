@@ -73,7 +73,7 @@ assert(closed === 1, 'a click with no press before it must not close');
   Object.assign(globalThis, {
     window: { addEventListener: (_: string, f: () => void) => { heard.push(f); }, removeEventListener: (_: string, f: () => void) => { if (heard.includes(f)) heard.splice(heard.indexOf(f), 1); },
       history: { get state() { return entries[at]; }, pushState: (s: object) => { entries.splice(++at, entries.length, s); }, go, back: () => go(-1) } },
-    document: { createElement: node, body: node(), querySelectorAll: () => [], querySelector: () => null },
+    document: { createElement: node, body: { ...node(), appendChild: (x: unknown) => x }, querySelectorAll: () => [], querySelector: () => null },
     MutationObserver: class { constructor(f: () => void) { pageChanged = f; } observe() {} disconnect() { pageChanged = () => {}; } },
   });
   const settle = () => new Promise(r => { setTimeout(r, 5); });
@@ -185,6 +185,8 @@ assert(closed === 1, 'a click with no press before it must not close');
     read++;
     const own = src(`../${f}`).split('\n').find(l => !/^\s*(\*|\/[/*])/.test(l) && /(?<![\w.$])(window\.)?(confirm|alert|prompt)\((?!\))/.test(l));
     assert(!own, `${f} uses the browser's own box; use ask(), tell() or askText() (overlayBack.ts): ${own?.trim().slice(0, 120)}`);
+    // A question not waited for is a promise, which counts as yes, and the types do not catch it.
+    if (/\bask(Text)?\b[^}]*\} from '[^']*overlayBack'/.test(src(`../${f}`))) assert(!/(\bif \(|&&|\|\||!)\s*\(?ask(Text)?\(/.test(src(`../${f}`)), `${f}: a question in a condition is awaited`);
   }
   assert(read > 400, `only ${read} files read`);
 
