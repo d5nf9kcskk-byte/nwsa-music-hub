@@ -323,7 +323,8 @@ function useMemberView(preview?: MemberView) {
     if (!res.ok || !data?.ok) throw new Error(data?.message ?? 'Not saved. Try again.');
     reload();
   }, [reload]);
-  return { view, error, ended, reload, markSigned, assignChair };
+  // The Player view's rows come in after the page opens: always the newest, never the first copy.
+  return { view: preview ?? view, error, ended, reload, markSigned, assignChair };
 }
 
 /** "Ana Ruiz" from "Ruiz, Ana" or "Ruiz,Ana" (the app's one name parser). */
@@ -357,8 +358,10 @@ function CallMarks({ e }: { e: CalendarEvent }) {
  * message read stamps (Messages is left out), no parts kept on this device,
  * and the exit button goes back to the Admin Panel without clearing anything.
  */
-export default function MemberApp({ user, signOut, preview, staff }: {
+export default function MemberApp({ user, signOut, preview, previewLoading, staff }: {
   user: User; signOut: () => void; preview?: MemberView;
+  /** Player view only: the contracts or the concert records have not answered, so nothing here is "none" yet. */
+  previewLoading?: boolean;
   /** Player view only (#one-destination): the office member's own marks (staff:<uid>, the Music Library's) and, if
    *  they write it, the Orchestra layer. A part there opens with the same tools as everywhere, and writes nothing of the player's. */
   staff?: { owner: string; seat?: LayerSeat };
@@ -396,7 +399,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const forms = useMemo(() => playerForms(allForms, today, tick), [allForms, today, tick]);
   // "No calls" and "No parts" are answers, so they wait for the calendar and
   // the library as well as memberHome; until then the skeleton shows.
-  const callsReady = !!view && !eventsLoading;
+  const callsReady = !!view && !previewLoading && !eventsLoading;
   const partsReady = callsReady && !piecesLoading;
   const [opening, setOpening] = useState('');
   // The share of the part downloaded so far, while it comes in (readPart).
@@ -1682,7 +1685,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             <div className="dir-member-group">
             <h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>
             <section aria-labelledby="m-pay">
-              {!view ? null : contracts.length === 0 ? (
+              {!view || previewLoading ? null : contracts.length === 0 ? (
                 <p style={muted}>No contract yet. The office will send it.</p>
               ) : contractOrder(contracts, events).map(c => {
                 const mine = payments.filter(p => p.contractId === c.id);
