@@ -38,7 +38,7 @@ declare const __ORG_YOUTUBE__: boolean;
 export type SoundCard = '' | 'list' | 'tune';
 export interface VideoWith {
   /** Opens a video in its window and gives back the way to drive it; null: the person said not now. The window says its own troubles, and `closed` when its own button shut it. */
-  open: (video: string, tell: (v: PlayerView & { closed?: true }) => void) => Promise<Player | null>;
+  open: (video: string, tell: (v: PlayerView & { closed?: true }) => void, name: string) => Promise<Player | null>;
   /** Opens the search for one, to add to this piece. */
   search: () => void;
   /** Who hears of a video that was not added when its window and its sheet are gone: the list says it. */
@@ -194,7 +194,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
           if (mine !== turn.current) return;
           if (v.closed) { live.current = null; stop(); } else tell({ ...v, trouble: '' });
         };
-        made = opens ? opens(hear) : await video.open(film.video, hear);
+        made = opens ? opens(hear) : await video.open(film.video, hear, r.name);
         if (!made) { if (mine === turn.current) stop(); return; }
         made = withBeat(made, true);
       } else {

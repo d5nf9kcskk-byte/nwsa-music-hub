@@ -807,6 +807,10 @@ const sizeOf = async (w, h) => {
     const gone = await g.ev(`!!document.querySelector('.dir-reader-tube-tab')`);
     await score(); const there = await listed(); await g.ev('sent.length = 0'); await g.tap('Play'); await sleep(400);
     const back = await box(); await sane('brought back by Play over the open list', back);
+    // A line: paused before it is one, and Play goes on in the same frame.
+    await sleep(450); await g.ev('sent.length = 0'); await g.tap('Minimize to a line'); await sleep(450); const quiet = await g.ev('sent.at(-1)'), hidden = await g.ev(`getComputedStyle(document.querySelector('.dir-reader-tube-box[data-away="line"] > iframe')).visibility`);
+    await g.ev('sent.length = 0'); await g.tap('Play, and bring the video back'); await sleep(450);
+    check(/pauseVideo/.test(quiet) && hidden === 'hidden' && await g.ev(`/playVideo/.test(sent.at(-1)) && !sent.some(m => /loadVideoById|cueVideoById/.test(m))`) && (await box()).big, `${name}: made a line it is paused, and Play brings it back and goes on from there (${quiet})`);
     check(gone && there && back.big && !await g.ev(HAS('Close Recordings')) && await g.ev(`/playVideo/.test(sent.at(-1))`), `${name}: put away beside a score, and Play pressed once the score is gone: the large one is back, it plays, and the list goes`);
     check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); return g.done();
   }
@@ -838,7 +842,7 @@ const sizeOf = async (w, h) => {
   await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(150);
   await g.until(`!document.querySelector('.dir-reader-tube-word')`, 12_000);
   const strip = await g.ev(`(() => { const words = [...document.querySelectorAll('.dir-reader-tube-strip > :is(button, a)')].filter(b => b.offsetWidth).map(b => [b.getAttribute('aria-label'), b.offsetWidth, b.offsetHeight]); return words; })()`);
-  check(strip.length === 4 && strip.every(([l, bw, bh]) => l && bw >= 44 && bh >= 28) && /^Move/.test(strip[0][0]) && strip[1][0] === 'Open in YouTube' && /^Close/.test(strip[3][0]), `${name}: on the smallest there is a grip, YouTube's mark, Larger and Close, each with a name ${JSON.stringify(strip)}`);
+  check(strip.length === 5 && strip.every(([l, bw, bh]) => l && bw >= 40 && bh >= 28) && /^Move/.test(strip[0][0]) && strip[1][0] === 'Open in YouTube' && /^Minimize/.test(strip[2][0]) && /^Close/.test(strip[4][0]), `${name}: on the smallest there is a grip, YouTube's mark, Minimize, Larger and Close, each with a name ${JSON.stringify(strip)}`);
   check(await page() === under, `${name}: and the page under it is as it was`);
   // A finger that lands on YouTube's mark and drags, or is one of two: YouTube is not opened.
   const link = mid(await g.ev(`(() => { const r = document.querySelector('.dir-reader-tube-go').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`)), by = mid(small.edge), far3 = [by[0] + (small.at[1] === 'r' ? -40 : 40), by[1]];
@@ -950,6 +954,33 @@ const sizeOf = async (w, h) => {
   // Closed, and the whole Hub opened afresh: as it was left.
   const left = (await box()).w; await g.send('Page.reload'); await sleep(800); await begin();
   check((await box()).w === left, `${name}: opened again on this device, it is as wide as it was left (${left})`);
+
+  // A line with its name (#reader-tube-line): by two fingers from the smallest, by its button, by a key.
+  const line = () => g.ev(`(() => { const b = document.querySelector('.dir-reader-tube-box[data-away="line"]'); if (!b) return null; const q = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, f = b.querySelector('iframe'), t = b.querySelector('.dir-reader-tube-grip > span'), r = b.getBoundingClientRect();
+    const under = [...document.querySelectorAll('.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-arrow, .dir-part-reader-float > *, .dir-part-reader-tools, .dir-part-reader-sheet, .dir-reader-piano')].filter(e => { const o = e.getBoundingClientRect(); return o.width && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[data-closing]') && o.x < r.right - 1 && r.x < o.right - 1 && o.y < r.bottom - 1 && r.y < o.bottom - 1; }).map(e => e.className);
+    return { ...q(b), at: b.dataset.at, out: b.hasAttribute('data-out'), grip: q(b.querySelector('.dir-reader-tube-grip')), says: t.textContent, whole: t.scrollWidth <= t.clientWidth + 1 && t.getBoundingClientRect().bottom <= r.bottom, seen: getComputedStyle(f).visibility, same: f === theFrame && !loads, has: [...b.querySelectorAll('button, a')].filter(e => e.offsetWidth).map(e => e.getAttribute('aria-label')), under }; })()`);
+  const fine = async (what, l) => check(l && !l.out && l.h >= 44 && l.h < 140 && l.x >= 0 && l.x + l.w <= w && l.y >= 0 && l.y + l.h <= h && l.whole && l.says === 'A sample video that plays' && l.seen === 'hidden' && l.same && l.has.length === 3 && !l.under.length, `${name}, ${what}: one line, its whole name, Play and Close, no picture, over nothing of the reader's, its frame not loaded again (${JSON.stringify(l)})`);
+  await stepTo(b => b.w === 202); await bars(); await sleep(450);
+  const before = await box(), had = await kept('wide'), gl = [before.grip.x + 12, before.grip.y + 14], gr = [before.x + before.w - 12, before.grip.y + 14];
+  await two([gl, gr], [[gl[0] + 15, gl[1]], [gr[0] - 15, gr[1]]]); check(!await line() && (await box()).w === 202, `${name}: fingers that close a little on the smallest leave it`); await sleep(450);
+  await two([gl, gr], [[gl[0] + 60, gl[1]], [gr[0] - 60, gr[1]]]); await sleep(450); await bars();
+  const l1 = await line(); await fine('pinched in from the smallest', l1); await g.shot(`line-${w}x${h}`); check(await kept('wide') === had, `${name}: and its size is kept (${had})`);
+  await g.ev(`document.documentElement.dataset.mSize = 'largest'`); await sleep(300); await fine('the largest words', await line()); await g.shot(`line-words-${w}x${h}`); await g.ev(`delete document.documentElement.dataset.mSize`); await sleep(300);
+  if (l1) {
+    const p = mid(l1.grip), to = [p[0], l1.at[0] === 'b' ? h * 0.25 : h * 0.75];
+    await touch('touchStart', [p]); for (let n = 1; n <= 6; n++) { await touch('touchMove', [[p[0], p[1] + (to[1] - p[1]) * n / 6]]); await sleep(16); } await touch('touchEnd', []); await sleep(600); await bars();
+    const l2 = await line(); await fine('dragged to the other end', l2); check(l2 && l2.at[0] !== l1.at[0], `${name}: and it stays there, a line (${l1.at} to ${l2?.at})`);
+    const q = mid(l2.grip), pg = await page(); await two([[q[0] - 40, q[1]], [q[0] + 40, q[1]]], [[q[0] - 90, q[1]], [q[0] + 90, q[1]]]); await sleep(450);
+    const b2 = await box(); check(!await line() && b2.w === 202 && b2.at === l2.at && await page() === pg, `${name}: two fingers apart on it, and the window is back as large as it was, the page untouched (${b2.w}, ${b2.at})`); await sane('back from a line', b2);
+  }
+  await g.ev(`document.querySelector('.dir-reader-tube-edge').focus()`); await g.key('ArrowDown'); await sleep(450);
+  check(!!await line() && await g.ev(`document.activeElement.getAttribute('aria-label')`) === 'Play, and bring the video back', `${name}: a key past the smallest makes the line, and the keys go to its Play`);
+  await g.ev(`document.activeElement.click()`); await sleep(450); check((await box()).w === 202 && !await line() && await g.ev(`document.activeElement.className`) === 'dir-reader-tube-grip', `${name}: Play by a key, and the keys go to the window`);
+  await stepTo(b => b.big); await sleep(450); const pb = await page(); await g.tap('Minimize to a line'); await sleep(600); await bars(); await fine('the large one, minimized', await line()); check(await page() !== pb, `${name}: and the page has its room again`);
+  if (w > 700) { await g.tap('More'); await sleep(700); const l3 = await line(); check(l3 && (l3.out || !l3.under.length), `${name}: a menu open, the line is not in its way (${JSON.stringify(l3?.under)})`); await g.key('Escape'); await sleep(700); await bars(); }
+  await g.tap('Mark this part'); await g.until(`document.querySelector('.dir-part-reader-tools')`); await sleep(600); const l4 = await line(); await g.shot(`line-marking-${w}x${h}`); check(l4 && !l4.out && !l4.under.length, `${name}: marking, the line stands clear of the tools (${JSON.stringify(l4?.under)})`);
+  await g.ev(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Done' || b.getAttribute('aria-label') === 'Done').click()`); await sleep(600); await bars();
+  await g.tap('Play, and bring the video back'); await sleep(450); check((await box()).big, `${name}: Play brings the large one back large`);
 
   // Marking: nothing it does leaves a mark, and it never lies over the tools.
   await stepTo(b => b.w === 202);

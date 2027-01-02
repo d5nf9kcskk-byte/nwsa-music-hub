@@ -665,6 +665,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // YouTube in the reader (#reader-youtube). AISO only.
   ...(__ORG_YOUTUBE__ ? [{
+    id: '2027-01-02-reader-youtube-line',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Shrink the YouTube window to one line',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap the minus above the video, and it becomes a slim line with its title. Or make it the smallest, then pinch once more.',
+      'The video pauses while it is a line. YouTube does not allow its sound without its picture.',
+      'Tap Play on the line, and the video is back at the size it had and goes on.',
+    ],
+  }, {
     id: '2027-01-02-reader-youtube-size',
     personnel: true,
     date: '2027-01-02',

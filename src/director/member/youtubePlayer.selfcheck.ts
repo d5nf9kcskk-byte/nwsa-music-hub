@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import { videoPage } from '../../shared/youtube.ts';
-import { BESIDE, CARD_LEAST, LEAST, LOAD_MS, MIDDLE, SMALL, STRIP, TUBE, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, stripOf, widest, wideOf, type Corner, type TubeView } from './youtubePlayer.ts';
+import { BESIDE, CARD_LEAST, LEAST, LOAD_MS, MIDDLE, SMALL, STRIP, TUBE, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, stripOf, widest, wideOf, asksLine, type Corner, type TubeView } from './youtubePlayer.ts';
 
 // ── Where it lands ──
 const page = { w: 834, h: 1194 }, size = { w: 400, h: 270 }, still = { x: 0, y: 0 };
@@ -58,6 +58,10 @@ assert.equal(widest(700, clear([{ x: 0, y: 0, w: 834, h: 1194 }])), 0, 'with no 
 assert.deepEqual(keptSize('{"wide":310,"big":true,"tall":500}'), { wide: 310, big: true, tall: 500 });
 for (const bad of [null, '', 'x', '4', '[]', '{}', '{"wide":"9","big":1,"tall":null}', '{"wide":-5,"tall":-1}']) assert.deepEqual(keptSize(bad), { wide: MIDDLE, big: false, tall: 0 }, `what is not ours is the middle size (${bad})`);
 assert.equal(keptSize('{"wide":10}').wide, SMALL);
+// A line with its name (#reader-tube-line).
+assert.ok(asksLine(SMALL, 0.5) && asksLine(222, 0.6), 'closed once more from the smallest, it is a line');
+assert.ok(!asksLine(SMALL, 0.8), 'not for a twitch');
+for (const by of [0.9, 0.5, 0.1]) assert.ok(!asksLine(MIDDLE, by), 'and a larger one brought down stops at the smallest, however close the fingers come');
 assert.equal(keptSize('{"wide":222}').wide, SMALL, 'left at the smallest there was before, it is the smallest');
 
 // ── The player ──
@@ -201,6 +205,9 @@ mock.timers.tick(LOAD_MS);
 const windowSrc = readFileSync(new URL('./ReaderYouTube.tsx', import.meta.url), 'utf8');
 assert.match(windowSrc, /const play = \(\) => \{ clearTheWay\(\);/, 'on a phone the list of recordings goes before a video is asked to play, or it is hidden and silent');
 assert.match(windowSrc, /clearTheWay\(\); rest\(corner, ''\); back\(\);/, 'and before a video put away is brought back');
+assert.match(windowSrc, /const toLine = \(byKey: boolean\) => \{ putAway\(\); rest\(corner, 'line'\);/, 'a line is paused before it is drawn: YouTube allows no sound without its picture');
+assert.equal(windowSrc.match(/<iframe /g)?.length, 1, 'and its frame stays the one it is, where it is');
+assert.match(windowSrc, /if \(!e\.repeat\) toLine\(true\)/, 'a key held down stops at the smallest');
 assert.match(windowSrc, /const back = \(\) => \{ flushSync\(\(\) => setAway\(''\)\); if \(outNow\.current\) clearTheWay\(\);/, 'a large one that was put away is drawn before it is asked whether it has a place');
 assert.match(windowSrc, /if \(!outNow\.current && \(reader\.clientHeight >= TALL/, 'nor does a tablet keep the list where the window has no place: a large one on an iPad on its side');
 assert.match(windowSrc, /if \(e\.pointerType === 'pen'\) \{ pen\.current = Infinity; fingers\.current\.clear\(\);.*\n\s+if \(layer\.current\?\.contains/, 'a resting hand counts no more once the Pencil is down, on the page or on the window');
@@ -216,7 +223,7 @@ assert.match(windowSrc, /const on = fingers\.current\.size;\n\s+if \(on\) finger
 assert.ok(!/scale\(|zoom:/.test(windowSrc + readFileSync(new URL('./readerYouTube.css', import.meta.url), 'utf8')), 'a smaller window is a smaller video, never a full one drawn small: YouTube counts what is seen');
 assert.match(windowSrc, /if \(!reader \|\| !el \|\| held\.current \|\| edge\.current \|\| pinch\.current\) return;/, 'nothing is laid out anew under a hand: a large one\'s page moves when it is let go');
 
-assert.match(windowSrc, /bar\.current\(\{ id: v\.id, title: v\.title \}, to => drive\(v\.id, to\)\); if \(piece\.key && !kept\) add\(v, piece\);/, 'a tap on a result plays before it adds: YouTube starts only inside the tap, and plays even when adding fails');
+assert.match(windowSrc, /bar\.current\(\{ id: v\.id, title: v\.title \}, to => drive\(v\.id, to, v\.title\)\); if \(piece\.key && !kept\) add\(v, piece\);/, 'a tap on a result plays before it adds: YouTube starts only inside the tap, and plays even when adding fails');
 assert.ok(!/<form className|MAX_RECORDING_NAME|window\.prompt/.test(windowSrc), 'no name is asked for');
 assert.equal(windowSrc.match(/\{(?:now|adding)\.step === 'added' && <button/g)?.length, 2, 'Undo is offered for what was added now, never for what the piece had before: it would delete it');
 assert.match(windowSrc, /else if \(then\.step === 'wrong'\) missed\(/, 'a video not added is told of though its window or its sheet is gone');
