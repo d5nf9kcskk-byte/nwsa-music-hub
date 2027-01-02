@@ -977,6 +977,12 @@ runs:
       run: node --experimental-strip-types src/director/member/pageCurl.selfcheck.ts
       shell: bash
 
+    # Page turns that follow a recording (#reader-follow): what is kept, when a
+    # page turns, and that remembering a stretch leaves the rest alone.
+    - name: Check the page turns that follow a recording
+      run: node --experimental-strip-types src/director/member/follow.selfcheck.ts
+      shell: bash
+
     # Jumps and smart buttons (#reader-jumps): what is kept of a stored list,
     # and that saving one kind leaves the other alone.
     - name: Check the reader's jumps and smart buttons

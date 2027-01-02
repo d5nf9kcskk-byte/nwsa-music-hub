@@ -89,6 +89,14 @@ export function placeOf(order: Order | null, raw: number, near = 1): number {
   order.rows.forEach((r, i) => { if (r.raw === raw && (!best || Math.abs(i + 1 - near) < Math.abs(best - near))) best = i + 1; });
   return best;
 }
+/** Which copy of its page a reader's page is (1: the first, or the only one), */
+export const nthCopy = (order: Order | null, n: number): number => (order ? order.rows.slice(0, n).filter(r => r.raw === order.rows[n - 1]?.raw).length : 1);
+/** and the reader's page that shows that copy: the last one where there are fewer now, 0 where the page is taken out. */
+export const copyAt = (order: Order | null, raw: number, c = 1): number => {
+  if (!order) return raw;
+  const there = order.rows.flatMap((r, i) => (r.raw === raw ? [i + 1] : []));
+  return there[Math.min(c, there.length) - 1] ?? 0;
+};
 /** The step Undo takes next, or -1: the last one that changed a page which is shown. One on a page that is taken out would change it
  *  unseen: it waits for the page to come back, and so does every step before it that reached the same page, or the two would be
  *  undone the wrong way round. `path`: a part's own, or one of its layers'. `parts`: as posted. */
