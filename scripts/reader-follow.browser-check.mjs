@@ -130,7 +130,7 @@ async function waits() {
 /** In the reader: a sound added by hand, turns remembered with the keys a pedal sends, and the pages put in another order. */
 async function inReader(w, h) {
   const at = `reader ${w} by ${h}`, ID = '0123456789abcdef0123';
-  const g = await open('/director?role=member', `[...document.querySelectorAll('button')].some(b => b.textContent.trim().startsWith('Open all my music'))`, w, h, `try { for (const k of ['hinted', 'markTip']) localStorage.setItem('hub.partReader.' + k, '1'); localStorage.setItem('hub.partReader.metro', '{"lead":false,"bars":1,"bpm":120}'); } catch { /* no storage here */ }
+  const g = await open('/director?role=member', `[...document.querySelectorAll('button')].some(b => b.textContent.trim().startsWith('Open all my music'))`, w, h, `try { for (const k of ['hinted', 'markTip']) localStorage.setItem('hub.partReader.' + k, '1'); if (!localStorage.getItem('hub.partReader.metro')) localStorage.setItem('hub.partReader.metro', '{"lead":false,"bars":1,"bpm":120}'); } catch { /* no storage here */ }
     { const any = crypto.randomUUID.bind(crypto); crypto.randomUUID = () => (window.fixed ? '${ID}-0000-0000-000000000000' : any()); }`);
   const label = () => g.ev(`document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label') ?? ''`), no = async () => Number((await label()).match(/page (\d+) of/)?.[1]);
   const key = async k => { await g.ev(`document.querySelector('.dir-part-reader').focus()`); for (const type of ['keyDown', 'keyUp']) await g.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: k === 'ArrowRight' ? 39 : 37 }); await sleep(700); };
@@ -183,6 +183,15 @@ async function inReader(w, h) {
   // The turns are of another copy of the part: a note says so, and nothing turns.
   await laid([{ n: 3 }, { p: 2 }, { p: 1 }], [{ s: 0, p: 2 }, { s: 20, p: 1 }], 'another'); check(await g.until(`/page turns of this recording on another copy/.test(document.querySelector('.dir-part-reader').textContent)`), `${at}: turns of another copy are told of`); const stays = await no(); await seek(25); check(await no() === stays, `${at}: and turn nothing`);
   if (w > 800) await take();
+  // With the card open the count before a recording still covers it, and without the page strip the metronome's switch is still there.
+  const over = (what, top) => g.ev(`(() => { const r = document.querySelector('${what}').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e?.closest('${top}'); })()`);
+  for (const minis of [true, false]) {
+    await g.ev(`localStorage.setItem('hub.partReader.settings', '${JSON.stringify({ autoHide: false })}'.replace('}', ',"minis":${minis}}')); localStorage.setItem('hub.partReader.metro', '{"lead":true,"bars":1,"bpm":60}'); 0`);
+    await laid([], got[0].l, got[0].of); await card(); const how = minis ? 'with the page strip' : 'without it';
+    check(await g.ev(`!!document.querySelector('.dir-part-reader-scrub')`) === minis && await g.ev(`!!document.querySelector('.dir-reader-turn-knobs')`), `${at}: the card and its knobs, ${how}`);
+    check(await over('.dir-part-reader-footright [role=switch]', '[role=switch]'), `${at}: the metronome's switch is not covered, ${how}`);
+    await tap('Play'); check(await g.until(`document.querySelector('.dir-reader-count')`, 2000) && await over('.dir-part-reader-changes-at[data-tool=sounds]', '.dir-reader-count'), `${at}: a count lies over the card, ${how}`); await g.shot(`reader-count-${w}-${minis}`);
+  }
   await g.done();
   /** One's own recording: its turns are kept with it on this device, and not with the part's settings. */
   async function take() {
