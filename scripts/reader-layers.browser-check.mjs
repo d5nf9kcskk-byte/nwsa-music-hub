@@ -250,7 +250,8 @@ const own = async (w, h, shot) => {
   /** Marks kept and not erased: on the first layer, and on each other one by its id. */
   const spaces = async () => { const n = {}; for (const [k, d] of Object.entries(JSON.parse(await g.ev(`localStorage.getItem('hub.fixture.marks') ?? '{}'`)))) if (k.startsWith('markings/') && k.endsWith('/pages')) for (const p of Object.values(d)) { const id = p.path?.split('#m')[1] ?? 'my'; n[id] = (n[id] ?? 0) + Object.values(p.strokes ?? {}).filter(q => q && !q.x).length; } return n; };
   /** No browser box names or deletes a layer (#reader-swipe): `asked` holds whatever one was shown for. */
-  const stub = () => g.ev(`window.asked = ''; window.prompt = t => { window.asked = t; return null; }; window.confirm = t => { window.asked = t; return true; }`);
+  const stub = () => g.ev(`window.asked = ''; window.prompt = t => { window.asked = t; return null; }; window.confirm = t => { window.asked = t; return true; };
+    new MutationObserver(() => { const d = document.querySelector('dialog.rd-ask'); if (d) window.asked = d.textContent; }).observe(document, { subtree: true, childList: true }); 0`);
   /** "+", the name typed on the new layer's page, Add. Full, the card says so and no page opens. */
   const make = async name => { await g.tap('New layer'); await sleep(350); if (!await g.ev(`!!document.querySelector('.dir-layers[data-page] [aria-label="Name of the new layer"]')`)) return; await g.type('[aria-label="Name of the new layer"]', name); await g.tap('Add this layer'); await sleep(350); };
   const undoLine = () => g.ev(`document.querySelector('.dir-layers .rd-undo > span')?.innerText ?? ''`);

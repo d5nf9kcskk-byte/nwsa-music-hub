@@ -362,7 +362,8 @@ const around = async () => {
 const onePart = async () => {
   const c = await chrome('one-part'), p = await c.open(`http://localhost:${port}/director?role=member`, 'document.body');
   try {
-    const btn = n => `[...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`, tap = async n => { if (!await p.until(btn(n), 30_000)) throw new Error(`no button ${n}`); await p.ev(`${btn(n)}.click()`); };
+    // The reader's own button first: the page under it has buttons of the same names (Metronome, Tuner).
+    const btn = n => `[...document.querySelectorAll('.dir-part-reader button'), ...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(n)}))`, tap = async n => { if (!await p.until(btn(n), 30_000)) throw new Error(`no button ${n}`); await p.ev(`${btn(n)}.click()`); };
     await p.until(btn('Open all my music'), 30_000);
     await p.ev(`document.querySelectorAll('details').forEach(d => { d.open = true; }); document.querySelector('details .dir-line-item').click(); 1`);
     await tap('Recordings of this piece'); await p.until(`document.querySelector('[data-tool=sounds] [aria-label=Record]')`); await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`);

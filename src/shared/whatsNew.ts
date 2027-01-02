@@ -64,6 +64,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The score book and the Music Library now show every piece in concert order, tacet pieces too.',
       'A musician\u2019s book has a TACET page for each piece they are not in.',
       'A file you add with the name Score is now treated as the score.',
+      'On slow internet, a score on an iPad or a computer no longer stays blank while its page pictures load.',
     ],
   }] : []),
   // The marking bar is its own handle (#reader-bar-grab). Personnel orgs only.

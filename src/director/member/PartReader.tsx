@@ -31,7 +31,7 @@ import { PageScrubber } from './PageScrubber';
 import BookmarksPanel from './BookmarksPanel';
 import { asSent, listToBuildOn, placedBookmarks, putBookmark, suggestedName } from './bookmarks';
 import { drawPicture } from './pagePicture';
-import { HELD_PAGES, letGoUnlessHeld } from './heldPages';
+import { HELD_PAGES, inTime, letGoUnlessHeld } from './heldPages';
 import { pageSizeFor, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { CropMode, type CropChange, type CropPage } from './CropMode';
 import MusicSpots, { type Landing } from './MusicSpots';
@@ -1512,6 +1512,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   useLayoutEffect(() => { pageImagesRef.current = pageImages; });
   /** Pages in view whose decoded images pdf.js keeps (#reader-speed). */
   const heldPages = useRef(new Map<number, PDFPageProxy>());
+  /** Part copies whose page pictures did not come in time (#reader-slow-net). */
+  const latePictures = useRef(new Set<string>());
   const landAt = useRef<'top' | 'bottom' | null>(null);
   /** Somebody, or automatic turns, turned (`turnTo`, `turn`): the next paint may curl. Not a page drawn another way: another layout, the half turn switched off. */
   const turning = useRef(false);
@@ -2668,11 +2670,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // Turned about the middle of what shows (#reader-straighten), as `toPagePoints` turns the marks.
       const turn = cut ? turnOf({ size: cut, r: cut.r }, k) : undefined;
       const pics = pageImagesRef.current;
-      let img = ref && pics ? (await pics(ref.path, ref.sha256, sizeNow).catch(() => null))?.[ref.page - 1] : undefined;
+      // The part is already here, so a slow connection never leaves the page blank for its picture (#reader-slow-net). A phone
+      // does wait: pdf.js decoding a big scan closed iPhone Safari (#reader-phone-memory).
+      const ask = async (size: PageSize) => {
+        if (!ref || !pics) return undefined;
+        const asked = pics(ref.path, ref.sha256, size);
+        return (await (PHONE ? asked.catch(() => null) : inTime(asked, ref.sha256, latePictures.current)))?.[ref.page - 1];
+      };
+      let img = await ask(sizeNow);
       // A long score has no full-size pictures (its bundle passes MAX_BUNDLE_BYTES): the phone size, a little soft,
       // rather than pdf.js decoding a big scan whole, which closed iPhone Safari (#reader-phone-memory).
       const soft = !img && sizeNow === 'full' && !!ref && !!pics;
-      if (soft) img = (await pics(ref.path, ref.sha256, 'phone').catch(() => null))?.[ref.page - 1];
+      if (soft) img = await ask('phone');
       if (dead) return;
       const fits = img && (soft || img.w >= whole.width * k * 0.9) && Math.abs(img.w / img.h - whole.width / whole.height) < 0.02;
       const bm = fits && img ? await createImageBitmap(new Blob([img.bytes as BlobPart])).catch(() => null) : null;
