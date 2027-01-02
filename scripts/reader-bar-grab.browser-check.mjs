@@ -134,6 +134,15 @@ const size = async (w, h) => {
   await fling(() => mid('Undo'), -far);
   { const was = await top(), g = await mid('Move the marking tools'); await touch('touchStart', g); await sleep(30); for (let i = 1; i <= 5; i++) { await touch('touchMove', [g[0], g[1] + i]); await sleep(30); } const on = await top(); await sleep(120); await touch('touchEnd'); await sleep(200); const at = await top();
     say(was > edge + 3 && was < edge + 80 && near(on, was + 5, 2.5) && near(at, was + 5, 2.5), `caught ${Math.round(was - edge)} points from the edge it slides to, it is under the finger and stays where it is let go (${Math.round(on - was)}, ${Math.round(at - was)})`); start = await home(); }
+  // Thrown by the Pencil, and a finger lands on a button as it slides by: not pressed, for all that a tap just after the Pencil is the button's. Home but for a hair, it is.
+  for (const ms of [60, 345]) {
+    await sleep(600); await ev(`(${named('Red pen')}).scrollIntoView({ inline: 'center', block: 'nearest' })`); await ev(`document.querySelector('.dir-part-reader-tools').addEventListener('transitionrun', e => { const a = e.target.getAnimations()[0]; a.pause(); a.currentTime = ${ms}; }, { once: true })`);
+    const [x, y] = await mid('Undo'), t = Date.now() / 1000 - 0.1, go = (type, i) => mouse(type, x, y - far * Math.min(i, 5) / 5, { pointerType: 'pen', timestamp: t + i * 0.012 });
+    await go('mousePressed', 0); for (let i = 1; i <= 5; i++) await go('mouseMoved', i); await go('mouseReleased', 6);
+    await ev(`new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)))`);
+    const by = await ev(`document.querySelector('.dir-part-reader-tools').hasAttribute('data-glide')`), b = await mid('Red pen'); await touch('touchStart', b); await sleep(40); await touch('touchEnd'); await sleep(150); const got = await pressed();
+    say(by && (ms === 60 ? !got : /^Red pen[^|]*$/.test(got)), ms === 60 ? `a finger on a button of the bar the Pencil has just thrown, while it slides, presses nothing (${by}, ${got})` : `and once it looks at rest, the button is pressed (${by}, ${got})`);
+    start = await home(); if (got) await press('Black pen'); await pressed(); }
   const [gx, gy] = await mid('Move the marking tools'); await touch('touchStart', [gx, gy]); await sleep(40); await touch('touchEnd'); await sleep(200);
   say(await ev(`(${named('Move the marking tools')}).getAttribute('aria-expanded') === 'true' && document.querySelectorAll('[aria-label="Move the marking tools"]').length === 2`), 'a tap on the grip opens its menu');
   await press('Move the marking tools'); await sleep(100); await pressed();

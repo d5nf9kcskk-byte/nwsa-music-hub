@@ -1187,7 +1187,8 @@ such strip: the page has that room, and the page number is on the bar.
   there, the one that moves has it, whichever came first. When Done (or concert mode) ends marking in the middle of a drag,
   the place is not kept. A touch while the Pencil writes, or while it rests on the
   bar, neither moves the bar nor presses a button on it. Just after it (`PALM_MS`)
-  a touch does not move the bar, but a tap presses its button. A stamp let go on
+  a touch does not move the bar, but a tap presses its button, unless the bar the
+  Pencil threw is still on its way. A stamp let go on
   the bar is not put on the page under it.
   While it is being moved, another touch on the page does nothing. While it
   slides, a finger that reached for it and missed leaves no mark; the Pencil

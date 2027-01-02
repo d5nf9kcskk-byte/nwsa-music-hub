@@ -1233,7 +1233,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (held?.moved && barDrag.current === held && held.id !== e.pointerId && held.by.hasPointerCapture(held.id)) { palms.current.add(e.pointerId); return; }
     if (ink || e.button !== 0 || !el) return;
     // Just after the Pencil a touch moves nothing (a palm), but a tap is the button's: a wrong line, and at once the other hand on Undo.
-    if (touch && e.timeStamp - lastPen.current < PALM_MS) return;
+    // Not while the tools the Pencil threw still have a way to slide: the button only passes under the finger.
+    if (touch && e.timeStamp - lastPen.current < PALM_MS) { if (Math.abs(new DOMMatrix(getComputedStyle(el).transform).f) > BAR_LIFT) palms.current.add(e.pointerId); return; }
     // Caught mid-slide, the tools stop under the finger: where they are on screen is read before the slide is ended. On a button the
     // last few points of a slide are no catch: the tools are home, and the press is the button's.
     const slid = el.hasAttribute('data-glide'), oy = el.getBoundingClientRect().top;
