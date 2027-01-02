@@ -713,7 +713,7 @@ const ReaderYouTube = __ORG_YOUTUBE__ ? lazy(() => import('./ReaderYouTube').cat
 const PlaceMode = lazy(() => import('./PlaceMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./PlaceMode').default })));
 const SmartMode = lazy(() => import('./SmartMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./SmartMode').default })));
 /** The Rearrange screen (#reader-rearrange): the same. */
-const RearrangeMode = lazy(() => import('./RearrangeMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./RearrangeMode').default })));
+const RearrangeMode = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('not here')) : import('./RearrangeMode').catch(() => ({ default: (({ onCancel }) => <ToolsUnavailable tool="metro" onClose={onCancel} />) as typeof import('./RearrangeMode').default })));
 /** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
@@ -5324,7 +5324,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
       <span className="dir-sr" style={SR} role="status">{said}</span>
       {/* The layer the pen is on, for VoiceOver, as Mark opens and whenever it changes. The bar shows it to the eye. */}
-      <span className="dir-sr" style={SR} role="status">{!barOn ? '' : onPart ? `Writing on ${penName}${book ? `, ${partSaid}` : ''}. ${pen === 'mine' ? 'Only you see it.' : 'Everyone with this part sees it once you send it.'}` : onFront ? FRONT_NOTE : TACET_NOTE}</span>
+      <span className="dir-sr" style={SR} role="status">{!barOn ? '' : onPart ? `Writing on ${penName}${book ? `, ${partSaid}` : ''}. ${pen === 'mine' ? 'Only you see it.' : 'Everyone with this part sees it once you send it.'}` : noMarks}</span>
       <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${pc >= 0 && page === pFirst ? `${pieces[pc].title}. ` : ''}${lastOn > page ? `Pages ${page - pFirst + 1} and ${lastOn - pFirst + 1}` : `Page ${page - pFirst + 1}`} of ${pCount}${halfOn ? ', with the top of the next page' : ''}` : ''}</span>
       {/* Newzik's one miniatures bar (#reader-newzik): the scrubber, the only strip of pages; Settings → Display → Show miniatures bar. */}
       {cropping && eyeDoc && (

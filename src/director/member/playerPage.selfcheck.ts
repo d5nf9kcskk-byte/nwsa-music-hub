@@ -1700,7 +1700,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /const busy = \[recording, draw, concert, cropping \|\| !!placing \|\| !!arranging,/.test(reader) && /const quiet = rs\.autoHide && !noFinger && !placing && !arranging/.test(reader),
     'the Jump screen is loaded when asked, and the reader under it takes no key, hides no bar and lets no part in');
   // The player's own page order (#reader-rearrange): what is kept goes by the posted page, and an order not read yet is never saved over.
-  check(/const RearrangeMode = lazy\(\(\) => import\('\.\/RearrangeMode'\)/.test(reader) && !/^import .*'\.\/RearrangeMode'/m.test(reader)
+  check(/const RearrangeMode = lazy\(\(\) => __ORG_STANDALONE__ \? Promise\.reject\(new Error\('not here'\)\) : import\('\.\/RearrangeMode'\)/.test(reader) && !/^import .*'\.\/RearrangeMode'/m.test(reader)
     && /\{WRITES && !viewOnly && !__ORG_STANDALONE__ && prefs\.has\(partHere\) && <Row Icon=\{LayoutGrid\} word="Rearrange" go onClick=\{openOrder\} \/>\}/.test(menu), 'Rearrange is in Edition, loaded when asked, and not in the standalone reader or a score to look at');
   check(/if \(recording\) \{ setInkNote\(STOP_FIRST\); return; \}\s*if \(!ordKnown\.has\(partHere\)\) \{ setInkNote\([^\n]*\); return; \}\s*setAuto\(false\); setLanding\(null\); stillPage\(\); setArranging\(partHere\);/.test(reader) && /whenKnown\(marks\.ownerId, key, 'ord', /.test(reader)
     && reader.match(/setArranging\(partHere\)/g)?.length === 1, 'Rearrange waits for the saved order, or its Done would write over it');
