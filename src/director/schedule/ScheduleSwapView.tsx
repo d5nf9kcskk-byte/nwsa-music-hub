@@ -480,7 +480,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
         </div>
         <div className="dir-ens-sub">
           {formatTimeRange(e.startTime, e.endTime) || 'No time set'}
-          {e.location ? ` · ${e.location}` : ''}
+          {e.location ? `\u00a0· ${e.location}` : ''}
           {e.changeNote ? ` · ⚠ ${e.changeNote}` : ''}
         </div>
       </div>
@@ -805,7 +805,7 @@ function SwapList({ events, ensembleMap, onPick }: {
                 <span className="dir-cal-dot" style={{ display: 'inline-block', background: e.type === 'Concert' ? CONCERT_COLOR : ensembleColor(ensembleMap[e.ensembleIds[0]]), marginRight: 6 }} />
                 {e.title || e.ensembleIds.map(id => ensembleMap[id]?.name).filter(Boolean).join(' + ') || e.type}
                 {'\u00a0· '}{formatTimeRange(e.startTime, e.endTime) || 'No time set'}
-                {e.status === 'Cancelled' ? ' · Cancelled' : ''}
+                {e.status === 'Cancelled' ? '\u00a0· Cancelled' : ''}
                 {e.changeNote ? ` · ⚠ ${e.changeNote}` : ''}
               </div>
             ))}
@@ -1036,8 +1036,8 @@ function MiniBoard({ events, labelOf, baseline }: {
             : cols[p].map(e => (
               <div key={e.id} className={`dir-plan-mini-row ${base && base[e.id] !== sig(e) ? 'changed' : ''}`}>
                 <strong>{labelOf(e)}</strong>
-                {' '}{formatTimeRange(e.startTime, e.endTime)}{e.location ? ` · ${e.location}` : ''}
-                {e.status === 'Cancelled' ? ' · Cancelled' : ''}
+                {' '}{formatTimeRange(e.startTime, e.endTime)}{e.location ? `\u00a0· ${e.location}` : ''}
+                {e.status === 'Cancelled' ? '\u00a0· Cancelled' : ''}
               </div>
             ))}
         </div>
