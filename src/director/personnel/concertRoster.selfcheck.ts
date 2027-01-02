@@ -618,7 +618,7 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   const cp = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
   const set = cp.slice(cp.indexOf('async function setConcertChair'), cp.indexOf('async function copySetup'));
   assert(/if \(navigator\.onLine === false\) throw new Error\(CHAIR_NOT_SAVED\);\s*await confirmedSave\(\(\) => runTransaction\(dbRef, async tx => \{\s*const stored = \(await tx\.get\(ref\)\)\.data\(\) as ConcertPersonnel \| undefined;\s*tx\.set\(ref, \{ chairs: next\(stored\?\.chairs\), \.\.\.stamps\(\) \}, \{ merge: true \}\);\s*\}\), PART_SAVE_MS, CHAIR_NOT_SAVED\);\s*return true;/.test(set)
-    && /catch \(e\) \{\s*reportWriteError\(e instanceof Error \? e\.message : CHAIR_NOT_SAVED\);\s*return false;/.test(set)
+    && /catch \(e\) \{\s*reportWriteError\(plainError\(e, CHAIR_NOT_SAVED\)\);\s*return false;/.test(set)
     && !/trackWrite|savePartChange|setDoc|onScreen/.test(set),
     'setConcertChair changes one entry of the stored list in a transaction, is refused offline, never writes from the screen, and says whether it saved');
 }

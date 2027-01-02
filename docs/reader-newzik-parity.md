@@ -117,7 +117,7 @@ marks. The Hub has it (File, Erased, 30 days, `ReaderErased.tsx`).
 
 | Newzik feature | Status | Where in the Hub | Source |
 |---|---|---|---|
-| Several layers per part, made with "+", one active | Partial | Three fixed layers: the player's own, Orchestra and Section, chosen while marking with "Only me" or "Everyone with this part" (`docs/reader-layers.md`). Missing: a person making more layers. | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
+| Several layers per part, made with "+", one active | Partial | Three fixed layers: the player's own, Orchestra and Section, chosen from the layer's name on the marking bar (`docs/reader-layers.md`). Missing: a person making more layers. | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
 | Hide or show a layer | Have | View group, a switch per shared layer, kept per part (`prefs.hide`). | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
 | Rename, delete or duplicate a layer | Missing | Layers are fixed. A writer clears their shared page by sending it empty; whole pages are deleted only in the Firebase console. | https://support.newzik.com/en/support/solutions/articles/77000152066-using-annotation-layers |
 | Copy layers into another piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000573482-newzik-ios-7-6-3-release-notes |

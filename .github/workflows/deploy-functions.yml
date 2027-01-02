@@ -27,6 +27,7 @@ on:
       # these changes a deployed function even though nothing under
       # functions/ moved.
       - 'src/shared/signupBooking.ts'
+      - 'src/shared/formKind.ts'
       - 'src/shared/signupSlots.ts'
       - 'src/shared/signupAppointments.ts'
       # Bundled into staffFeed — the SHARED view filter and the SHARED

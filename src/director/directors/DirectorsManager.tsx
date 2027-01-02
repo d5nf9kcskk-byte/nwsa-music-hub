@@ -33,6 +33,7 @@ import { auth } from '../firebaseAuth';
 import { ownerSendPasswordLink } from '../passwordSetupClient';
 import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, type ScopedRole } from '../scopedRoles';
 import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 // Build-time literal (vite.config.ts `define`): an adult orchestra has no
 // teachers, classes or student assistants, so it is offered Director alone.
@@ -652,7 +653,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         phone: phone.trim() || undefined,
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     } finally {
       setSaving(false);
     }
@@ -674,7 +675,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         {!director && (
           <div className="dir-field">
             <label className="dir-label">{PASSWORD_SIGN_IN ? 'Sign-in email' : 'Google sign-in email'}</label>
-            <input className="dir-input" type="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
+            <LineBox className="dir-input" inputMode="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
           </div>
         )}
         <div className="dir-field">
@@ -683,7 +684,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         </div>
         <div className="dir-field">
           <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
-          <input className="dir-input" type="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
+          <LineBox className="dir-input" inputMode="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
           <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'For the office. It is not the email used to sign in.' : 'Shown on ensemble and class pages — not the Gmail used to sign in.'}</div>
         </div>
         <div className="dir-field">

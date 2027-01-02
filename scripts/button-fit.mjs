@@ -17,7 +17,8 @@
  * deep places listed in DEEP. --text 130 draws every word at 130% in boxes of the same size. --names gives the made-up
  * people and concerts long real-world names. --long puts a much longer label into one of each kind of button.
  * A preview (cut-words.mjs) may end in "…". An email address may turn only after its @ or a dot (EmailText).
- * --notes needs a --dist folder of its own. It says at the end which messages no screen of the walk showed.
+ * --notes needs a --dist folder of its own. After the walk it opens the shut-in messages one at a time (notes.vite.mjs),
+ * then lists every message that no screen showed, and why.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -188,7 +189,7 @@ function measure(previews, wide) {
   const clippedBox = el => { if (getComputedStyle(el).position === 'fixed') return null; for (let e = el.parentElement; e; e = e.parentElement) { const s = getComputedStyle(e); if (/(hidden|clip|auto|scroll)/.test(s.overflowX)) return { e, s }; if (s.position === 'fixed') return null; } return null; };
   const canvas = document.createElement('canvas').getContext('2d');
   const SKIP = '[inert], .dir-sr, .sr-only, .off-sr, .pub-sr, .visually-hidden, svg, script, style, noscript, option';
-  const named = (el, kind, words, numbers) => out.push({ kind, where: `${el.tagName.toLowerCase()}.${(typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).join('.')}`, words: words.trim().replace(/\s+/g, ' ').slice(0, 60), numbers });
+  const named = (el, kind, words, numbers) => out.push({ kind, where: `${el.tagName.toLowerCase()}.${(typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).join('.')}`, words: words.trim().replace(/\s+/g, ' ').slice(0, 60), numbers, note: el.closest('[data-note]')?.dataset.note });
   // What hides or holds an element, from the inside out: the boxes that cut, up to the first that scrolls that way.
   const holders = new Map();
   const held = el => {
@@ -257,7 +258,7 @@ function measure(previews, wide) {
     if (cut > 0 && !(previews && el.closest(previews))) { const key = el; if (!seenCut.has(key)) { seenCut.add(key); named(el, 'cut', n.data, `${px(cut)} hidden`); } }
     if (off > 1.5) named(el, 'past edge', n.data, `${px(off)} off the screen`);
     if (side > 1 && !h.scrollX.matches('.gb-scroll')) { // the gradebook is a sheet of columns: it scrolls on purpose
-      const end = h.scrollX.getBoundingClientRect().right + 1, wider = [...h.scrollX.querySelectorAll('*')].filter(e => e.checkVisibility() && e.getBoundingClientRect().right + h.scrollX.scrollLeft > end).at(-1);
+      const end = h.scrollX.getBoundingClientRect().right + 1, wider = [...h.scrollX.querySelectorAll('*')].filter(e => !e.closest('svg, [aria-hidden="true"]') && e.checkVisibility() && e.getBoundingClientRect().right + h.scrollX.scrollLeft > end).at(-1);
       named(h.scrollX, 'sideways', n.data, `the page is ${px(side)} wider than the screen${wider ? `, for ${wider.tagName.toLowerCase()}.${wider.getAttribute('class') ?? ''} "${wider.textContent.trim().slice(0, 30)}"` : ''}`);
     }
     if (split) named(el, 'broken', n.data, `"${split}" is split over two lines`);
@@ -306,7 +307,7 @@ function measure(previews, wide) {
     const words = (tag === 'SELECT' ? el.selectedOptions[0]?.textContent : el.textContent).trim().replace(/\s+/g, ' ').slice(0, 60);
     if (!words) continue;
     const where = `${tag.toLowerCase()}.${cls.trim().split(/\s+/).join('.')}`;
-    const add = (kind, numbers) => out.push({ kind, where, words, numbers: `${numbers}; box ${px(r.width)}x${px(r.height)}` });
+    const add = (kind, numbers) => out.push({ kind, where, words, numbers: `${numbers}; box ${px(r.width)}x${px(r.height)}`, note: el.closest('[data-note]')?.dataset.note });
     if (tag === 'SELECT') {
       canvas.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
       const need = canvas.measureText(el.selectedOptions[0]?.textContent ?? '').width;
@@ -377,9 +378,12 @@ function wordy() {
   for (const el of document.querySelectorAll('[data-note]:not(.dir-save-cue)')) { // "Saved" and "Saving" are all that one ever says
     if (el.closest('[inert]') || !el.checkVisibility() || el.getBoundingClientRect().width < 4) continue;
     seen.push(el.dataset.note);
+    if (el.closest('button, a, [class*="pill"], [class*="-tag"], [class*="badge"]')) continue; // a label: these few words are all it ever says
+    if (el.dataset.long) continue;
+    el.dataset.long = '1';
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), words = 'Hernández-Montenegro de la Vega, Isabella Guadalupe: that did not reach the Hub, so nothing was changed. Check the internet, then try again.';
     let first = null;
-    for (let n; !first && (n = walk.nextNode());) if (n.data.trim() && !n.parentElement.closest('button, a, .dir-sr, .dir-tray, .app-status-strip')) first = n;
+    for (let n; !first && (n = walk.nextNode());) if (n.data.trim().length > 2 && !n.parentElement.closest('button, a, [aria-hidden=true], .dir-sr, .dir-tray, .app-status-strip')) first = n;
     if (first) first.data += ` ${words}`; else if (!el.children.length) el.append(words);
   }
   return seen;
@@ -477,7 +481,7 @@ async function tab() {
       let was = -1, same = 0;
       for (let t = 0; t < 40_000 && same < 4; t += 150) {
         await sleep(150);
-        const n = await ev(`document.readyState === 'complete' && document.getElementById('root')?.innerText.length > 20 && !/Loading[^\\n]{0,30}…/.test(document.body.innerText) ? document.body.innerHTML.length : -1`).catch(() => -1);
+        const n = await ev(`document.readyState === 'complete' && document.getElementById('root')?.innerText.length > 20 && !/Loading[^\\n]{0,30}…/.test(${NOTES ? `[...document.querySelectorAll('body *')].filter(e => !e.children.length && !e.closest('[data-note]')).map(e => e.textContent).join('\\n')` : 'document.body.innerText'}) ? document.body.innerHTML.length : -1`).catch(() => -1);
         same = n > 0 && n === was ? same + 1 : 0; was = n;
       }
       await ev('document.fonts.ready.then(() => 1)');
@@ -558,12 +562,17 @@ async function sweep() {
   // --again: only the places a run before this one found at fault.
   const again = arg('again') && [...new Map(JSON.parse(readFileSync(arg('again'), 'utf8')).map(f => [JSON.stringify(f.at), f.at])).values()];
   const queue = again ? visits.flatMap(ws => again.map(a => ({ ws, base: a.label ? signIn : base, ...a, press: a.press ?? null }))) : visits.flatMap(ws => [...pages.map(p => ({ ws, base, p })), ...(signIn ? SIGN_IN.map(p => ({ ws, base: signIn, p, label: ['sign in', ...p].join(' > ') })) : [])]);
-  const found = new Map(), skipped = new Set(), shown = new Set();
+  const found = new Map(), skipped = new Set(), shown = new Set(), met = new Map(), crashed = new Map();
   let done = 0, broke = 0, busy = 0;
   const look = async (t, ws, screen, at) => {
     if (await t.ev(`/This page could not open|Something went wrong/.test(document.body.innerText)`)) throw new Error('the page did not open');
     await t.ev(OPEN_FOLDS);
-    if (NOTES) for (const n of await t.ev(`(${wordy})()`)) shown.add(n);
+    if (NOTES) {
+      for (const n of await t.ev(`(${wordy})()`)) shown.add(n);
+      const said = await t.ev('({ met: Object.keys(window.__noteMet ?? {}), broke: window.__noteBroke ?? {} })');
+      for (const n of said.met) if (!met.has(n)) met.set(n, at);
+      for (const [n, why] of Object.entries(said.broke)) crashed.set(n, why);
+    }
     if (LONG) await t.ev(`(${longer})()`);
     for (const w of ws) {
       await t.size(w);
@@ -579,11 +588,13 @@ async function sweep() {
       }
     }
   };
-  const visit = async (t, { ws, base: at, p, label, press }) => {
+  const visit = async (t, { ws, base: at, p, label, press, force }) => {
     const [route, ...rest] = p, each = rest.at(-1) === '*', steps = each ? rest.slice(0, -1) : rest;
     let screen = label ?? [route, ...steps].join(' > ');
     await t.size(ws[0]);
+    const forced = force && await t.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__noteForce = ${JSON.stringify(force)};` });
     await t.go(at + route);
+    if (forced) await t.send('Page.removeScriptToEvaluateOnNewDocument', forced);
     for (const s of steps) {
       if (each) await t.ev(`document.querySelectorAll('button, summary, [role=tab]').forEach(b => { if (b.checkVisibility()) b.dataset.was = ''; })`);
       const maybe = s.startsWith('?');
@@ -605,35 +616,45 @@ async function sweep() {
       await sleep(400);
       screen = `${screen} > "${words}"`;
     }
-    await look(t, ws, screen, { p, press, label });
+    await look(t, ws, force ? `${force} on ${screen}` : screen, { p, press, label });
   };
-  await Promise.all(Array.from({ length: JOBS }, async () => {
-    const t = await tab();
+  const walk = () => Promise.all(Array.from({ length: JOBS }, async () => {
+    let t = await tab();
     for (;;) {
       const job = queue.shift();
       if (!job) { if (!busy) break; await sleep(200); continue; }
       busy++;
-      try { await visit(t, job); }
-      catch (e) { broke++; console.error(`! ${job.p.join(' > ')} at ${job.ws}: ${e.message.split('\n')[0]}`); }
+      let late;
+      try { await Promise.race([visit(t, job), new Promise((_, no) => { late = setTimeout(() => no(new Error('still busy after 90 seconds')), 90_000); })]); }
+      catch (e) { broke++; console.error(`! ${job.force ? `${job.force} on ` : ''}${job.p.join(' > ')} at ${job.ws}: ${e.message.split('\n')[0]}`); if (/still busy/.test(e.message)) t = await tab(); }
+      clearTimeout(late);
       busy--;
       if (++done % 50 === 0) console.error(`${done} done, ${queue.length} to go, ${found.size} faults`);
     }
   }));
+  await walk();
+  // The messages behind something shut, each opened where the walk came past it.
+  if (NOTES) { queue.push(...visits.flatMap(ws => [...met].filter(([n]) => !shown.has(n)).map(([force, a]) => ({ ws, base: a.label ? signIn : base, ...a, press: a.press ?? null, force })))); await walk(); }
   const list = [...found.values()];
   // One line per button: the widths it fails at, and the first screen it was seen on.
   const lines = new Map();
   for (const f of list) {
-    const key = `${f.kind}|${f.where}|${f.words}`;
+    const key = `${f.kind}|${f.where}|${f.kind === 'sideways' ? '' : f.words}`;
     const line = lines.get(key) ?? { ...f, widths: [] };
     line.widths.push(f.width); lines.set(key, line);
   }
   for (const l of [...lines.values()].sort((a, b) => a.where.localeCompare(b.where))) {
-    console.log(`${l.kind.padEnd(9)} ${l.screen}  [${[...new Set(l.widths)].sort((a, b) => a - b)}]  ${l.where}  "${l.words}"  ${l.numbers}`);
+    console.log(`${l.kind.padEnd(9)} ${l.screen}  [${[...new Set(l.widths)].sort((a, b) => a - b)}]  ${l.where}  "${l.words}"  ${l.numbers}${l.note ? `  (message ${l.note})` : ''}`);
   }
   if (skipped.size) console.error(`Not reached (no such button at some width):\n  ${[...skipped].join('\n  ')}`);
   console.log(`${lines.size} places do not hold their words${DARK ? ' (dark)' : ''}${LONG ? ' (with longer labels)' : ''}${NAMES ? ' (with long names)' : ''}${TEXT === 100 ? '' : ` (text at ${TEXT}%)`}`);
-  if (NOTES) console.log(`Messages shown (${shown.size}):\n  ${[...shown].sort().join('\n  ')}`);
+  if (NOTES) {
+    const every = new Map(['site', 'sign-in'].map(d => join(arg('dist'), d, 'notes.json')).filter(existsSync).flatMap(f => JSON.parse(readFileSync(f, 'utf8'))).map(m => [m.id, m]));
+    const left = [...every.values()].filter(m => !shown.has(m.id));
+    console.log(`Messages shown: ${shown.size} of ${every.size}. Not shown:\n  ${left.map(m => `${m.id}  [${m.when}]  ${crashed.get(m.id) ? `broke: ${crashed.get(m.id)}` : met.has(m.id) ? 'opened, and still not there' : 'its screen was not open'}`).join('\n  ')}`);
+  }
   if (arg('json')) writeFileSync(arg('json'), JSON.stringify(list, null, 1));
+  if (arg('json') && NOTES) writeFileSync(`${arg('json')}.shown`, [...shown].join('\n'));
   if (skipped.size || broke) console.log(`${skipped.size + broke} screens were not checked`);
   return lines.size + skipped.size + broke;
 }

@@ -21,6 +21,7 @@ import type {
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
 import { linkAttrs } from '../../shared/richTextParse';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -88,7 +89,7 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
       onClose();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 

@@ -16,6 +16,7 @@ import {
 } from '../readAloudBoard';
 import type { AnnouncementLink } from '../types';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import { plainError } from '../../shared/plainError';
 
 /**
  * The Read-Aloud board (#read-aloud): what a Student Assistant says to their
@@ -274,7 +275,7 @@ function AddPointForm({
       });
     } catch (e) {
       setSaving(false);
-      setError(e instanceof Error ? e.message : 'Could not save, try again.');
+      setError(plainError(e, 'Could not save. Try again.'));
     }
   }
 

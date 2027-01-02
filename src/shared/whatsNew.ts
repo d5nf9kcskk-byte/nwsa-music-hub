@@ -66,6 +66,24 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Open a rehearsal or a concert and go back: your page is where you left it.',
     ],
   }] : []),
+  // The layer's name on the marking bar alone (#reader-layer-name). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-layer-name',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'More room for the music while you mark',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['The row about layers at the top of the page is gone. The marking bar names the layer you are writing on. Tap the name to change it. A layer everyone sees fills the button with its color.'],
+  }] : []),
+  {
+    id: '2027-01-01-sign-on-phone',
+    date: '2027-01-01',
+    title: 'Field trip forms: signing works again, and long answers fit their lines',
+    audience: 'staff',
+    expires: '2027-01-15',
+    bullets: ['The box to sign in now opens in the middle of the screen.'],
+  },
   {
     id: '2027-01-01-gradebook-sideways',
     date: '2027-01-01',
@@ -99,7 +117,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Long email addresses are easier to read',
     audience: 'staff' as const,
     expires: '2027-01-15',
-    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address.'],
+    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address. A box you type one in does the same, where it fits.'],
   }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
@@ -1396,7 +1414,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part. While you write, the top line names the part.',
+      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part.',
       'A mark made in the book is on that part when you open it by itself, and the other way round.',
     ],
   }] : []),

@@ -7,6 +7,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import type { ProgressNote, Student } from '../types';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
+import { plainError } from '../../shared/plainError';
 
 interface Props {
   note: ProgressNote | null;
@@ -59,7 +60,7 @@ export function NoteForm({ note, students, defaultStudentId, onSave, onDelete, o
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setSaveError(plainError(e, 'Could not save. Try again.'));
     }
   }
 
@@ -72,7 +73,7 @@ export function NoteForm({ note, students, defaultStudentId, onSave, onDelete, o
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not delete — try again.');
+      setSaveError(plainError(e, 'Could not delete. Try again.'));
     }
   }
 

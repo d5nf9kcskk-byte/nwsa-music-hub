@@ -387,9 +387,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   copy is offered wherever a writer opens a part, alone or in a book
   (Repertoire, the office "My library" via `LibrarySheet` `layerFor`, a
   player's "My library", the concert's part book, setlists, score books). A score book opens ONE score at a time (#reader-phone-memory; Grant, 2026-12-20: a whole concert in one book closed iPhone Safari); the reader's Setlist and foot arrows open the concert's others (`setlist` on the `Book`). Never build every score into one book again.
-  With Mark on, a row at the top of the page holds both choices side by side,
-  "Only me" and "Everyone with this part", and a standing line in the
-  layer's colour; never go back to one button that flips. The seat is the
+  The marking bar names the layer the pen is on, and its card is where it is
+  chosen (#reader-layer-name, `aiso-reader-layers.md`); never a button that
+  flips, and no row at the top of the page. The seat is the
   seat of the part ON THE PAGE (`ReaderMarks.layerFor(path)`; `layer` is the
   one-seat form Repertoire still passes, and `RepertoireManager.tsx` is in
   the school bundle, so leave it): turning to a part with no such seat puts

@@ -378,7 +378,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
               ))}
             </div>
           </div>
-          <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.{layerFor ? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, then choose “Everyone with this part” at the top. It is a draft until you send it.' : ''}</p>
+          <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.{layerFor ? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, tap the layer’s name on the marking bar, then choose the Orchestra or Section layer. It is a draft until you send it.' : ''}</p>
           {shelf.length > 0 && shelved.length === 0 && ready.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
           {(az ? shelfGroups(shelved, NO_PROGRAMS) : shelfGroups(shelved, programs)).map(g => (
             <div key={g.program?.id ?? ''}>

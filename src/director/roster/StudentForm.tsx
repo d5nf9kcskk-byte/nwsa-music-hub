@@ -8,6 +8,7 @@ import { isAdultStudent, musicEnsembles } from '../utils';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
+import { plainError } from '../../shared/plainError';
 
 /** Editable contact: the student's own email and phone, plus an unlimited list
  *  of guardians and any extra columns carried over from the spreadsheet
@@ -155,7 +156,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setSaveError(plainError(e, 'Could not save. Try again.'));
     }
   }
 
@@ -168,7 +169,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not delete — try again.');
+      setSaveError(plainError(e, 'Could not delete. Try again.'));
     }
   }
 
@@ -269,7 +270,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
 
           <div className="dir-field">
             <label className="dir-label">Student Email</label>
-            <input className="dir-input" type="email" inputMode="email" autoComplete="email" value={contactForm.email} onChange={e => setContactForm(f => ({ ...f, email: e.target.value }))} placeholder="optional" />
+            <LineBox className="dir-input" inputMode="email" autoComplete="email" value={contactForm.email} onChange={e => setContactForm(f => ({ ...f, email: e.target.value }))} placeholder="optional" />
           </div>
 
           <div className="dir-field">
@@ -319,7 +320,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
                 <div className="dir-field-row">
                   <div className="dir-field">
                     <label className="dir-label">Email</label>
-                    <input className="dir-input" type="email" inputMode="email" value={g.email ?? ''} onChange={e => setGuardian(i, 'email', e.target.value)} placeholder="optional" />
+                    <LineBox className="dir-input" inputMode="email" value={g.email ?? ''} onChange={e => setGuardian(i, 'email', e.target.value)} placeholder="optional" />
                   </div>
                   <div className="dir-field">
                     <label className="dir-label">Phone</label>

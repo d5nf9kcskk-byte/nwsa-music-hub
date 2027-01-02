@@ -12,3 +12,4 @@
    its native look is switched off. */
 .pub-absence-input[type="date"] { -webkit-appearance: none; appearance: none; background: var(--pub-surface); color: inherit; }
 .pub-absence-error { margin-top: 8px; font-size: 13px; color: #b91c1c; }
+[data-pub-theme='dark'] .pub-absence-error { color: #fca5a5; }

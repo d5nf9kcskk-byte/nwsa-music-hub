@@ -15,6 +15,7 @@ import { formatCents } from './contractMoney';
 import { usableEmail } from './concertRoster';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { EmailText } from '../../shared/EmailText';
+import { plainError } from '../../shared/plainError';
 
 /**
  * Bring a spreadsheet of players in (#personnel): personnel doc, private
@@ -59,6 +60,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
   async function readFile(f: File | undefined) {
     if (!f) return;
     const t = await f.text();
+    if (!t.trim()) { setError('That file is empty. Choose another one.'); return; }
     if (looksBinary(t)) { setError('That looks like an Excel or Numbers file. Export it as CSV first.'); return; }
     setError('');
     setText(t);
@@ -72,7 +74,10 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
     setError('');
     const stamp = { updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() };
     try {
-      await writeImport(dbRef, plan.people, ensembleId, concert, stamp, batch => trackWrite('Roster import', () => batch.commit()));
+      await writeImport(dbRef, plan.people, ensembleId, concert, stamp, async batch => {
+        // trackWrite tells the tray of a failure and goes on: here it stops, or the rest would read as imported.
+        if (!await trackWrite('Roster import', () => batch.commit().then(() => true))) throw new TypeError('not saved');
+      });
       const n = plan.people.length;
       const rosterOnly = n - drafts;
       setDone(`Imported ${n} ${n === 1 ? 'person' : 'people'}${drafts ? ` and ${drafts} draft ${drafts === 1 ? 'contract' : 'contracts'}` : ''}.`
@@ -81,7 +86,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
           : ` ${rosterOnly} with no draft contract (no fee, or archived) ${rosterOnly === 1 ? 'is' : 'are'} on the roster only, on no concert yet. “Whole roster” lists them.`));
       setText('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import failed, nothing more was written.');
+      setError(plainError(e, 'The import stopped. Press Import again: anyone already added is left out.'));
     } finally {
       setBusy(false);
     }

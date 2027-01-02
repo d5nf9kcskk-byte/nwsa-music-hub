@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { Type, PenLine, CalendarDays, ZoomIn, ZoomOut, X, Minus, Plus, Move } from 'lucide-react';
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { fitTextSize, LINE_HEIGHT, type InkMark, type PdfMark, type TextMark } from '../../shared/pdfStamp';
+import { fitText, LINE_GAP, LINE_HEIGHT, markWidth, type InkMark, type PdfMark, type TextMark } from '../../shared/pdfStamp';
 import { t, useLang } from '../../shared/i18n';
 import './pdfSigner.css';
 
@@ -27,6 +27,8 @@ interface PageSize { w: number; h: number }
 
 const TEXT_SIZE = 9;
 const ZOOMS = [1, 1.5, 2, 3];
+/** The four buttons over a mark (pdfSigner.css), which stay on the paper. */
+const MARK_BAR = 146;
 /** iOS refuses canvases much past ~16M pixels; stay well under. */
 const MAX_CANVAS_EDGE = 4096;
 
@@ -67,6 +69,7 @@ export default function PdfSigner({ bytes, marks, onMarks, fixed = [] }: {
   const [justSigned, setJustSigned] = useState(false);
   /** Where a new signature goes once the pad is done. */
   const [padAt, setPadAt] = useState<{ page: number; x: number; y: number } | null>(null);
+  const padClosed = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
 
@@ -133,6 +136,9 @@ export default function PdfSigner({ bytes, marks, onMarks, fixed = [] }: {
 
   function tapPage(e: React.MouseEvent<HTMLDivElement>, page: number) {
     if (e.target !== e.currentTarget) return;
+    // The second half of a double tap on the pad's button lands here, and
+    // wrote a stray date on the paper under it.
+    if (Date.now() - padClosed.current < 500) return;
     // A tap on empty paper while something is selected just puts it down —
     // otherwise every "I'm done with that box" would plant a new one. An
     // empty text box is dropped on the way.
@@ -143,8 +149,11 @@ export default function PdfSigner({ bytes, marks, onMarks, fixed = [] }: {
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / scale;
-    const y = (e.clientY - rect.top) / scale;
+    // Measured from the paper itself, not `scale`: the Aa menu's larger text
+    // zooms the whole page, and a tap comes in zoomed pixels (TextSize.tsx).
+    const perPoint = rect.width / sizes[page].w;
+    const x = (e.clientX - rect.left) / perPoint;
+    const y = (e.clientY - rect.top) / perPoint;
     if (tool === 'sign') { setPadAt({ page, x, y }); return; }
     const m: TextMark = {
       kind: 'text', id: newId(), page, size: TEXT_SIZE,
@@ -159,10 +168,13 @@ export default function PdfSigner({ bytes, marks, onMarks, fixed = [] }: {
 
   function placeSignature(png: string, aspect: number) {
     if (!padAt) return;
-    let w = 150;
+    // Small enough to sit on its own line, clear of the words above and the
+    // DATE beside it; Bigger is one tap away.
+    let w = 110;
     let h = w * aspect;
-    if (h > 42) { h = 42; w = h / aspect; }
+    if (h > 22) { h = 22; w = h / aspect; }
     // The tap is the signature LINE: the ink sits on it, not centred over it.
+    padClosed.current = Date.now();
     const m: InkMark = { kind: 'ink', id: newId(), page: padAt.page, x: padAt.x, y: padAt.y + 4 - h, w, h, png };
     onMarks([...marks, m]);
     // Signature first, then its date (director's order, 2026-10-01): hand
@@ -180,7 +192,8 @@ export default function PdfSigner({ bytes, marks, onMarks, fixed = [] }: {
     e.stopPropagation();
     setSelected(m.id);
     const sx = e.clientX, sy = e.clientY, ox = m.x, oy = m.y;
-    const move = (ev: PointerEvent) => update(m.id, { x: ox + (ev.clientX - sx) / scale, y: oy + (ev.clientY - sy) / scale });
+    const perPoint = e.currentTarget.closest('.pub-pdf-layer')!.getBoundingClientRect().width / sizes[m.page].w;
+    const move = (ev: PointerEvent) => update(m.id, { x: ox + (ev.clientX - sx) / perPoint, y: oy + (ev.clientY - sy) / perPoint });
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -229,16 +242,19 @@ export default function PdfSigner({ bytes, marks, onMarks, fixed = [] }: {
           <div key={i} className="pub-pdf-page" style={{ width: s.w * scale, height: s.h * scale }}>
             <canvas ref={el => { canvases.current[i] = el; }} className="pub-pdf-canvas" aria-label={t('pdf.page', { n: i + 1 })} />
             <div className="pub-pdf-layer" onClick={e => tapPage(e, i)}>
-              {fixed.filter(m => m.page === i && m.kind === 'text').map(m => (
-                <span key={m.id} className="pub-pdf-fixed" style={{
-                  left: m.x * scale, top: m.y * scale,
-                  // Shrunk on screen exactly as the stamp will shrink it.
-                  fontSize: fitTextSize((m as TextMark).text, (m as TextMark).size, (m as TextMark).maxWidth, measure) * scale,
-                  lineHeight: `${(m as TextMark).size * LINE_HEIGHT * scale}px`,
-                }}>{(m as TextMark).text}</span>
-              ))}
+              {fixed.filter((m): m is TextMark => m.page === i && m.kind === 'text').map(m => {
+                // Shrunk and turned on screen exactly as the stamp will do it.
+                const { size, lines } = fitText(m.text, m.size, markWidth(m, s.w), measure);
+                return lines.map((line, n) => (
+                  <span key={`${m.id}-${n}`} className="pub-pdf-fixed" style={{
+                    left: m.x * scale, top: (m.y - (lines.length - 1 - n) * size * LINE_GAP) * scale,
+                    fontSize: size * scale,
+                    lineHeight: `${m.size * LINE_HEIGHT * scale}px`,
+                  }}>{line}</span>
+                ));
+              })}
               {marks.filter(m => m.page === i).map(m => (
-                <MarkView key={m.id} mark={m} scale={scale} selected={selected === m.id}
+                <MarkView key={m.id} mark={m} scale={scale} pageWidth={s.w} selected={selected === m.id}
                   onSelect={() => setSelected(m.id)}
                   onText={text => update(m.id, { text })}
                   onDrag={e => startDrag(e, m)}
@@ -250,22 +266,23 @@ export default function PdfSigner({ bytes, marks, onMarks, fixed = [] }: {
         ))}
       </div>
 
-      {padAt && <SignaturePad onCancel={() => setPadAt(null)} onDone={placeSignature} />}
+      {padAt && <SignaturePad onCancel={() => { padClosed.current = Date.now(); setPadAt(null); }} onDone={placeSignature} />}
     </div>
   );
 }
 
-function MarkView({ mark: m, scale, selected, onSelect, onText, onDrag, onResize, onRemove }: {
-  mark: PdfMark; scale: number; selected: boolean;
+function MarkView({ mark: m, scale, pageWidth, selected, onSelect, onText, onDrag, onResize, onRemove }: {
+  mark: PdfMark; scale: number; pageWidth: number; selected: boolean;
   onSelect: () => void; onText: (t: string) => void; onDrag: (e: ReactPointerEvent) => void;
   onResize: (factor: number) => void; onRemove: () => void;
 }) {
   useLang(); // re-render when the EN|ES toggle flips
   const style = { left: m.x * scale, top: m.y * scale };
+  const size = m.kind === 'text' ? fitText(m.text, m.size, markWidth(m, pageWidth), measure).size : 0;
   return (
     <div className={`pub-pdf-mark ${selected ? 'selected' : ''}`} style={style}>
       {selected && (
-        <div className="pub-pdf-mark-bar" onClick={e => e.stopPropagation()}>
+        <div className="pub-pdf-mark-bar" style={{ left: Math.min(0, (pageWidth - m.x) * scale - MARK_BAR) }} onClick={e => e.stopPropagation()}>
           <button type="button" aria-label={t('pdf.move')} className="pub-pdf-mark-btn pub-pdf-move" onPointerDown={onDrag}><Move size={14} /></button>
           <button type="button" aria-label={t('pdf.smaller')} className="pub-pdf-mark-btn" onClick={() => onResize(0.85)}><Minus size={14} /></button>
           <button type="button" aria-label={t('pdf.bigger')} className="pub-pdf-mark-btn" onClick={() => onResize(1.18)}><Plus size={14} /></button>
@@ -277,17 +294,18 @@ function MarkView({ mark: m, scale, selected, onSelect, onText, onDrag, onResize
           className="pub-pdf-text"
           value={m.text}
           autoFocus={selected && !m.text}
-          maxLength={200}
+          maxLength={100}
           onFocus={onSelect}
           onChange={e => onText(e.target.value)}
           aria-label={t('pdf.textAria')}
           style={{
-            fontSize: m.size * scale,
+            fontSize: size * scale,
             height: m.size * LINE_HEIGHT * scale,
             lineHeight: `${m.size * LINE_HEIGHT * scale}px`,
             // Helvetica runs ~0.55em a letter, capitals wider; err roomy so
             // the last letter is never clipped while it is being typed.
             width: `${Math.max(3, m.text.length * 0.62 + 1.2)}em`,
+            maxWidth: (pageWidth - m.x) * scale,
           }}
         />
       ) : (
@@ -299,15 +317,28 @@ function MarkView({ mark: m, scale, selected, onSelect, onText, onDrag, onResize
   );
 }
 
-/** A finger (or mouse) signature, trimmed to the ink. */
+/** Where a finger is on the pad, in the pad's own pixels (the Aa menu zooms the page, not them). */
+function penAt(e: ReactPointerEvent<HTMLCanvasElement>): [number, number] {
+  const c = e.currentTarget, r = c.getBoundingClientRect(), zoom = r.width / c.offsetWidth;
+  return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom];
+}
+
+/**
+ * A finger (or mouse) signature, trimmed to the ink. A <dialog> opened with
+ * showModal(), so it lies over the whole screen: the cards are glass
+ * (backdrop-filter), and inside one `position: fixed` means "fixed to the
+ * card", which opened the pad far off the screen.
+ */
 function SignaturePad({ onCancel, onDone }: { onCancel: () => void; onDone: (png: string, aspect: number) => void }) {
   useLang(); // re-render when the EN|ES toggle flips
+  const box = useRef<HTMLDialogElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
   const [inked, setInked] = useState(false);
 
   useLayoutEffect(() => {
     const c = ref.current;
     if (!c) return;
+    if (!box.current!.open) box.current!.showModal(); // first: the pad has no size until it shows
     const dpr = window.devicePixelRatio || 1;
     c.width = c.clientWidth * dpr;
     c.height = c.clientHeight * dpr;
@@ -323,18 +354,17 @@ function SignaturePad({ onCancel, onDone }: { onCancel: () => void; onDone: (png
     const c = e.currentTarget;
     c.setPointerCapture(e.pointerId);
     const ctx = c.getContext('2d')!;
-    const r = c.getBoundingClientRect();
+    const [x, y] = penAt(e);
     ctx.beginPath();
-    ctx.moveTo(e.clientX - r.left, e.clientY - r.top);
-    ctx.lineTo(e.clientX - r.left + 0.1, e.clientY - r.top + 0.1);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 0.1, y + 0.1);
     ctx.stroke();
     setInked(true);
   }
   function move(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const ctx = e.currentTarget.getContext('2d')!;
-    const r = e.currentTarget.getBoundingClientRect();
-    ctx.lineTo(e.clientX - r.left, e.clientY - r.top);
+    ctx.lineTo(...penAt(e));
     ctx.stroke();
   }
   function clear() {
@@ -367,7 +397,7 @@ function SignaturePad({ onCancel, onDone }: { onCancel: () => void; onDone: (png
   }
 
   return (
-    <div className="pub-pdf-pad-back" role="dialog" aria-modal="true" aria-label={t('pdf.padAria')}>
+    <dialog ref={box} className="pub-pdf-pad-back" aria-label={t('pdf.padAria')} onCancel={onCancel}>
       <div className="pub-pdf-pad">
         <div className="pub-pdf-pad-title">{t('pdf.padTitle')}</div>
         <canvas ref={ref} className="pub-pdf-pad-canvas"
@@ -379,6 +409,6 @@ function SignaturePad({ onCancel, onDone }: { onCancel: () => void; onDone: (png
           <button type="button" className="pub-pdf-btn primary" onClick={done} disabled={!inked}>{t('pdf.use')}</button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

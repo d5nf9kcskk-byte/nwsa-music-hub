@@ -51,6 +51,7 @@ import { schoolTally } from '../../shared/equipmentRoster';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { richTextToPlain } from '../../shared/richTextParse';
 import { Fold, SchoolFold } from '../quiet/Fold';
+import { plainError } from '../../shared/plainError';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
 // must sit in the audience, whether a concert counts for the semester, and
@@ -589,7 +590,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       onClose();
     } catch (err) {
       setSaving(false);
-      setSaveError(err instanceof Error ? err.message : 'Save failed');
+      setSaveError(plainError(err, 'Not saved. Check your connection, then try again.'));
     }
   }
 

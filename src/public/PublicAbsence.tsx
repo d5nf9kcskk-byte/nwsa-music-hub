@@ -201,9 +201,9 @@ export function PublicAbsence() {
           <h1>{t('abs.done.title')}</h1>
           <p><strong>{student?.name}</strong> — {t('abs.done.reportedFor')} <strong>{fmtLongDateInline(date)}</strong>.</p>
           <p className="pub-muted">
-            {email.trim()
+            <EmailText>{email.trim()
               ? t('abs.done.willEmail', { email: email.trim() })
-              : t('abs.done.willAnswer')}
+              : t('abs.done.willAnswer')}</EmailText>
           </p>
           <Link className="pub-signup-send" to="/">{t('abs.done.back')}</Link>
         </div>

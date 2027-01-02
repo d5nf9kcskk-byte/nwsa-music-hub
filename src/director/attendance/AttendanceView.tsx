@@ -29,6 +29,7 @@ import { recordActivity } from '../hooks/useActivityLog';
 import type { AttendanceStatus, Student, StudentContact, Ensemble, CalendarEvent, RosterOverride } from '../types';
 import { ATTENDANCE_STATUS_LABEL, isAbsentMark, isRollException } from '../attendanceStatus';
 import { backdropClose } from '../../shared/backdropClose';
+import { plainError } from '../../shared/plainError';
 
 interface Period {
   event: CalendarEvent | null;   // null = ad-hoc roll (no scheduled rehearsal)
@@ -507,7 +508,7 @@ function RollPeriod({ date, period, ensemble, onBack, onNavigate, assistantMode 
       minutesLate = Math.max(0, now.getHours() * 60 + now.getMinutes() - (h * 60 + m));
     }
     try { await toggleAttendance(studentId, status, minutesLate ? { minutesLate } : undefined); }
-    catch (e) { setToggleError(e instanceof Error ? e.message : 'Could not save — try again.'); }
+    catch (e) { setToggleError(plainError(e, 'Could not save. Try again.')); }
   }
 
   async function handleLessonTap(student: Student) {
@@ -517,7 +518,7 @@ function RollPeriod({ date, period, ensemble, onBack, onNavigate, assistantMode 
       if (!window.confirm(`Remove ${student.name}'s lesson pull-out${win}? They'll be expected for the full rehearsal.`)) return;
       setToggleError('');
       try { await deleteOverride(existing.id); }
-      catch (e) { setToggleError(e instanceof Error ? e.message : 'Could not remove the lesson.'); }
+      catch (e) { setToggleError(plainError(e, 'Could not remove the lesson. Try again.')); }
       return;
     }
     if (recordMap[student.id]?.status === 'Lesson') { await handleToggle(student.id, 'Lesson'); return; }
@@ -535,7 +536,7 @@ function RollPeriod({ date, period, ensemble, onBack, onNavigate, assistantMode 
         kind: 'lesson', reason: note.trim() || undefined,
       });
       setLessonStudent(null);
-    } catch (e) { setToggleError(e instanceof Error ? e.message : 'Could not save the lesson.'); }
+    } catch (e) { setToggleError(plainError(e, 'Could not save the lesson. Try again.')); }
   }
 
   return (

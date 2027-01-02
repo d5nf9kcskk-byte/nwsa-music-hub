@@ -38,6 +38,7 @@ import { forSections, postSections } from '../../shared/postAudience';
 import {
   deviceElsewhere, endOfNextDay, fmtWhen, momentOf, tomorrowMorning, wallClock,
 } from '../../shared/whenPick';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -613,13 +614,13 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       const checked = !!announcement && !shouldProposeWrites()
         && checksWithServer(announcement.updatedAt ?? null, deviceOnline());
       if (await whenQueued(save, checked ? CHECK_MS + 2500 : undefined) === 'queued') {
-        void save.catch(e => reportWriteError(e instanceof Error ? e.message : 'An announcement did not save.'));
+        void save.catch(e => reportWriteError(plainError(e, 'An announcement did not save.')));
       }
       dropDraft('announcement', owner, draftId);
       onBack();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not post — try again.');
+      setSaveError(plainError(e, 'Could not post. Try again.'));
     }
   }
 
@@ -635,7 +636,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not delete — try again.');
+      setSaveError(plainError(e, 'Could not delete. Try again.'));
     }
   }
 
@@ -649,7 +650,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       onBack();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not archive — try again.');
+      setSaveError(plainError(e, 'Could not archive. Try again.'));
     }
   }
 
@@ -662,7 +663,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
       onBack();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not restore — try again.');
+      setSaveError(plainError(e, 'Could not restore. Try again.'));
     }
   }
 

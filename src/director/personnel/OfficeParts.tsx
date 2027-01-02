@@ -1,3 +1,4 @@
+import { plainError } from '../../shared/plainError';
 import { Pick } from '../../shared/Pick';
 import './personnel.css';
 import { useEffect, useMemo, useState } from 'react';
@@ -58,7 +59,7 @@ export default function OfficeParts({ path }: { path: string | undefined }) {
     let live = true;
     call<{ players: Call[] }>('calls', { eventId: concertId })
       .then(a => { if (live) setCalls({ id: concertId, players: a.players }); })
-      .catch(e => { if (live) setCalls({ id: concertId, error: e instanceof Error && e.message && !/^memberLibrary|signed out/.test(e.message) ? e.message : 'The Hub did not answer. Check your connection and try again.' }); });
+      .catch(e => { if (live) setCalls({ id: concertId, error: plainError(e instanceof Error && /^memberLibrary|signed out/.test(e.message) ? null : e, 'The Hub did not answer. Check your connection and try again.') }); });
     return () => { live = false; };
   }, [payroll, concertId]);
   useEffect(() => {

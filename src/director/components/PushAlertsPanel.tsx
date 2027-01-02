@@ -12,6 +12,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import type { PushScope } from '../../shared/pushAlerts';
 import type * as PushClient from '../../shared/pushClient';
+import { plainError } from '../../shared/plainError';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -119,7 +120,7 @@ export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
       setMsg({ ok: true, text: 'Alerts are on for this device. Send a test alert to be sure.' });
     } catch (err) {
       const key = err instanceof Error ? err.message : '';
-      setMsg({ ok: false, text: ERROR_TEXT[key] ?? `Could not turn alerts on: ${key || 'unknown error'}` });
+      setMsg({ ok: false, text: ERROR_TEXT[key] ?? plainError(err, 'Could not turn alerts on. Check your connection, then try again.') });
     } finally {
       setBusy(false);
     }
@@ -133,7 +134,7 @@ export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
       setState(null);
       setMsg({ ok: true, text: 'Alerts are off for this device.' });
     } catch (err) {
-      setMsg({ ok: false, text: `Could not turn alerts off: ${err instanceof Error ? err.message : 'unknown error'}` });
+      setMsg({ ok: false, text: plainError(err, 'Could not turn alerts off. Check your connection, then try again.') });
     } finally {
       setBusy(false);
     }
@@ -166,7 +167,7 @@ export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
     try {
       await setDoc(doc(db, 'pushSettings', 'global'), { familiesOpen: next, updatedAt: Date.now(), updatedBy: me.email });
     } catch (err) {
-      setMsg({ ok: false, text: `Could not change the ${__ORG_PERSONNEL__ ? 'member' : 'family'} switch: ${err instanceof Error ? err.message : 'unknown error'}` });
+      setMsg({ ok: false, text: plainError(err, `Could not change the ${__ORG_PERSONNEL__ ? 'member' : 'family'} switch. Check your connection, then try again.`) });
     } finally {
       setBusy(false);
     }

@@ -43,6 +43,8 @@
 }
 .pub-checkin-hint { font-size: .85rem; color: var(--pub-muted, #6b7280); margin: .4rem 0 .8rem; }
 .pub-checkin-hint.warn { color: #a32020; font-weight: 600; }
+/* The check-in page is dark in both themes. */
+:root[data-hub2="on"] .pub-checkin .pub-checkin-hint.warn { color: #fca5a5; }
 
 .pub-checkin-who {
   display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
@@ -172,7 +174,7 @@
 .pub-tally-ask { display: flex; gap: .5rem; flex-wrap: wrap; }
 .pub-tally-ask .pub-input { flex: 1 1 12rem; padding: .7rem; font: inherit;
   border: 1px solid var(--pub-border, #d3d9dd); border-radius: .6rem;
-  background: var(--pub-card, #fff); color: inherit; }
+  background: var(--pub-surface, #fff); color: inherit; }
 .pub-tally-ask .pub-btn {
   display: inline-flex; align-items: center; padding: .7rem 1rem; border: 0;
   border-radius: .6rem; font: inherit; font-weight: 600; cursor: pointer;

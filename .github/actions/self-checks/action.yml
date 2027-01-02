@@ -1305,3 +1305,8 @@ runs:
     - name: History self-check
       run: npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/history.selfcheck.ts
       shell: bash
+
+    # A failed save says so in the Hub's words, never a service's own.
+    - name: Plain error self-check
+      run: npx tsx src/shared/plainError.selfcheck.ts
+      shell: bash

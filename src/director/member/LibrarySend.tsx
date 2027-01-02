@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
+import { LineBox } from '../../shared/LineBox';
 import { Check, Send, X } from 'lucide-react';
 import { mb, sendable, type LibraryFile, type LibraryOffer } from '../../shared/library';
 import { LibraryRefused, acceptOffer, declineOffer, sendFile } from './libraryStore';
@@ -84,6 +85,8 @@ export function SendForm({ file, muted }: { file: LibraryFile; muted: CSSPropert
   async function send(e: FormEvent) {
     e.preventDefault();
     setNote(null);
+    // The box is a LineBox, so the browser no longer checks the shape of the address.
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setNote({ text: 'Type their whole email address.', bad: true }); return; }
     setBusy(true);
     try {
       const { message } = await sendFile(file.id, email.trim(), marks);
@@ -99,7 +102,7 @@ export function SendForm({ file, muted }: { file: LibraryFile; muted: CSSPropert
   return (
     <form className="dir-library-send" onSubmit={e => { void send(e); }}>
       <label htmlFor={id} style={muted}>Their Hub email. They choose whether to take it; nothing is sent to anyone outside the roster.</label>
-      <input id={id} className="dir-input" type="email" autoComplete="off" autoCapitalize="none" required maxLength={320} value={email} onChange={e => setEmail(e.target.value)} />
+      <LineBox id={id} className="dir-input" inputMode="email" autoComplete="off" required maxLength={320} value={email} onChange={e => setEmail(e.target.value)} />
       <label className="dir-library-tick"><input type="checkbox" className="tick" checked={marks} onChange={e => setMarks(e.target.checked)} /> Send my marks too</label>
       {marks && <p style={muted}>Hidden layers and your layers’ names are not sent.</p>}
       <div className="dir-library-actions">
