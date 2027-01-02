@@ -1,6 +1,6 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { FileText, Plus, ExternalLink, Paperclip, Clock } from 'lucide-react';
 import './documents.css';
 import { useDocuments } from '../hooks/useDocuments';
@@ -12,6 +12,7 @@ import { RichTextArea } from '../components/RichTextArea';
 import { EditedByLine } from '../components/EditedByLine';
 import { SchedulePublishField } from '../components/SchedulePublishField';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { askToClose } from '../../shared/overlayBack';
 import { musicEnsembles } from '../utils';
 import { DOC_CATEGORIES, DOC_AUDIENCES, DOC_CATEGORY_COLOR } from '../../shared/docMeta';
 import type {
@@ -50,7 +51,9 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
+  const leave = () => askToClose(!!panelRef.current?.dataset.typed, onClose);
+  const panelRef = useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? leave : onClose, true, { closeOnBack: true });
 
   // Stable folder for uploads so a file can be attached while still creating the
   // doc — the folder id is independent of the Firestore document id.
@@ -90,12 +93,12 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={document ? 'Edit Document' : 'New Document'} tabIndex={-1} ref={panelRef}>
+    <div className="dir-drawer-overlay" {...backdropClose(__ORG_PERSONNEL__ ? leave : onClose)}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={document ? 'Edit Document' : 'New Document'} tabIndex={-1} ref={panelRef} {...(__ORG_PERSONNEL__ ? { onInput: (e: FormEvent<HTMLDivElement>) => { e.currentTarget.dataset.typed = '1'; } } : {})}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{document ? 'Edit Document' : 'New Document'}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={__ORG_PERSONNEL__ ? leave : onClose} {...(__ORG_PERSONNEL__ ? { 'aria-label': 'Close' } : {})}>×</button>
         </div>
         <div className="dir-drawer-body">
           {document && <EditedByLine updatedAt={document.updatedAt} updatedBy={document.updatedBy} />}
@@ -208,7 +211,7 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? leave : onClose}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !title.trim()}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -331,11 +334,11 @@ export function DocumentsView({
                 {new Date(d.publishAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
               </div>
             )}
-            <div className="dir-doc-ens">
+            {__ORG_PERSONNEL__ && ensembles.length < 2 ? null : <div className="dir-doc-ens">
               {d.ensembleIds.length === 0
                 ? (__ORG_PERSONNEL__ ? 'Everyone' : 'General')
                 : d.ensembleIds.map(ensName).join(', ')}
-            </div>
+            </div>}
           </div>
         ))}
       </div>

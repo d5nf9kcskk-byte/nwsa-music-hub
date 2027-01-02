@@ -4,12 +4,13 @@ import { ClipboardList } from 'lucide-react';
 import { Fold } from '../quiet/Fold';
 import { useEvents } from '../hooks/useEvents';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
+import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { lastFirst } from '../../shared/personName';
 import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { todayStr, addDays, formatDate, formatTime, formatTimeRange } from '../utils';
-import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp, stillToCome } from './personnelOrder';
+import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp, stillToCome, seatedAt } from './personnelOrder';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import type { Contract, Ensemble, Personnel, ServiceAttendanceStatus } from '../types';
@@ -95,6 +96,8 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
   const [openedAt] = useState(() => new Date().toTimeString().slice(0, 5));
   const service = (picked != null ? services.find(e => e.id === picked) : undefined)
     ?? defaultService(services, today, openedAt);
+  /** A day still to come: nobody is "here" yet, and there is no roll to finish. */
+  const ahead = !!service && service.date > today;
   /** A tap that waits for a yes: one that would take away an Excused mark, or
    *  one that marks a call still to come (#roll-ahead). `clears` is which of
    *  the two was asked, so a mark changed meanwhile cannot change the question. */
@@ -123,14 +126,15 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
   // member of its ensembles, sub list included, and says so.
   const called = useMemo(() => (service ? calledIds(contracts, service, concerts) : new Set<string>()), [contracts, service, concerts]);
   const byContract = !everyone && called.size > 0;
+  const { concertDocs: seating } = useConcertPersonnel();
   const roster = useMemo(() => {
     if (!service) return [];
-    return personnel
+    return seatedAt(personnel, service, concerts, seating)
       .filter(p => p.status !== 'Inactive' && (byContract
         ? called.has(p.id)
         : p.ensembleIds?.some(id => service.ensembleIds.includes(id))))
       .sort(byScoreSectionSeat);
-  }, [personnel, service, called, byContract]);
+  }, [personnel, service, concerts, seating, called, byContract]);
 
   const n = (st: ServiceAttendanceStatus) => roster.filter(p => recordMap[p.id]?.status === st).length;
   const here = roster.filter(p => !recordMap[p.id] || recordMap[p.id].status === 'Late').length;
@@ -199,7 +203,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
                   <p className="dir-att-summary dir-svc-att-summary">
                     {/* One run of words: the row is a flex box, which would put a gap round every number. */}
                     <ClipboardList size={13} /> <span>
-                      <strong>{here}</strong> of {roster.length} here
+                      <strong>{here}</strong> of {roster.length} {ahead ? 'expected' : 'here'}
                       {ROLL_MARKS.map(({ status }) => n(status) > 0 && <span key={status}> · <strong>{n(status)}</strong> {status.toLowerCase()}</span>)}
                       {loading && ' · loading…'}
                     </span>
@@ -271,9 +275,9 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
                   {service && (
                     <div className="dir-signup-qedit-row pers-roll-stamp">
                       <span className="dir-field-hint">
-                        {stamp ? `Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${n('Absent')} absent` : canFinish ? 'Roll not finished yet.' : 'Roll not finished yet. An Owner or Admin finishes it.'}
+                        {stamp ? `Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${n('Absent')} absent` : ahead ? 'This call has not started yet.' : canFinish ? 'Roll not finished yet.' : 'Roll not finished yet. An Owner or Admin finishes it.'}
                       </span>
-                      {canFinish && (
+                      {canFinish && !ahead && (
                         <button className="dir-btn dir-btn-primary" onClick={() => void finishRoll()}>
                           {stamp ? 'Finish roll again' : 'Finish roll'}
                         </button>

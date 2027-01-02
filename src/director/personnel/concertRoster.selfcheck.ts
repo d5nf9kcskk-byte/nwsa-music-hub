@@ -19,7 +19,7 @@ import { scoreOrderRank } from '../scoreOrder.ts';
 import { instrumentFamily } from '../../shared/instrumentFamily.ts';
 import { partIsMine } from '../../shared/memberView.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
-import { nextConcert } from './personnelOrder.ts';
+import { nextConcert, seatedAt } from './personnelOrder.ts';
 import type { CalendarEvent, Contract, Personnel } from '../types.ts';
 import { readFileSync } from 'node:fs';
 
@@ -391,6 +391,14 @@ const nextCal = [
   { id: 'past', date: '2027-01-01', ensembleIds: [], type: 'Concert' as const },
 ];
 assert(nextConcert(nextCal, '2027-01-05')?.id === 'early' && nextConcert(nextCal, '2027-01-11') === undefined, 'the next concert: not cancelled, from today, earliest first');
+// The roll says the chair a player has at that call: the concert's own, and at a rehearsal the next concert's (Jan 2027, #hub-check).
+{
+  const at = (call: Parameters<typeof seatedAt>[1]) => seatedAt([{ id: 'a', section: 'Flute', seat: 1 }, { id: 'b', section: 'Flute', seat: 2 }], call,
+    [{ id: 'c', type: 'Concert', date: '2027-01-09', ensembleIds: ['o'] }], [{ id: 'c', principals: [{ section: 'Flute', personnelId: 'b' }] }]).map(p => p.seat).join();
+  assert(at({ id: 'c', type: 'Concert', date: '2027-01-09', ensembleIds: ['o'] }) === '2,1' && at({ id: 'r', type: 'Rehearsal', date: '2027-01-08', ensembleIds: ['o'] }) === '2,1'
+    && at({ id: 'r', type: 'Rehearsal', date: '2027-01-10', ensembleIds: ['o'] }) === '1,2' && at({ id: 'r', type: 'Rehearsal', date: '2027-01-08', ensembleIds: ['other'] }) === '1,2',
+  'a call seats its players as its concert does, and as the roster does when no concert follows');
+}
 assert(nextSeat(dc[1].people) === 3, 'the next Flute chair counts her');
 assert(nextDoubleN([{ personnelId: 'mia', n: 2, section: 'Flute' }, { personnelId: 'x', n: 7, section: 'Oboe' }], 'mia') === 3 && nextDoubleN([], 'mia') === 2, 'n counts per person, from 2');
 assert(seatRowId('mia', 2) === 'mia#2' && ownerOf('mia#2') === 'mia' && ownerOf('mia') === 'mia' && seatN('mia#2') === 2 && isExtraSeat('mia#2') && !isExtraSeat('mia'), 'row ids');

@@ -220,7 +220,7 @@ export function PubEventCard({
         )}
 
         {pieces.length > 0 && (
-          <div className="pub-event-pieces">
+          <div className="pub-event-pieces" {...(__ORG_PERSONNEL__ && !detailLink ? { 'data-head': t('nav.repertoire') } : {})}>
             {shownPieces.map(p => {
               const myPart = findPartForInstrument(p, studentInstrument);
               const mvts = eventPieceMovements(e, p).map(m => m.title).filter(Boolean);

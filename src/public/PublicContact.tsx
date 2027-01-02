@@ -1,6 +1,6 @@
 import { Pick } from '../shared/Pick';
 import { LineBox } from '../shared/LineBox';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mail, Send } from 'lucide-react';
 import { Link } from 'react-router';
 import { collection, addDoc } from 'firebase/firestore';
@@ -53,15 +53,20 @@ function cooledDown(): boolean {
   } catch { return true; }
 }
 
+/** AISO: what was typed and not sent yet, kept while another page is looked at (never on the device). */
+const UNSENT = { parentName: '', email: '', message: '' };
+
 export function PublicContact() {
   useLang();
-  const [parentName, setParentName] = useState('');
-  const [email, setEmail] = useState('');
+  const [parentName, setParentName] = useState(__ORG_PERSONNEL__ ? UNSENT.parentName : '');
+  const [email, setEmail] = useState(__ORG_PERSONNEL__ ? UNSENT.email : '');
   const [studentName, setStudentName] = useState('');
   const [topic, setTopic] = useState<ParentMessageTopic>('other');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(__ORG_PERSONNEL__ ? UNSENT.message : '');
   const honeypot = useHoneypot();
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useEffect(() => { Object.assign(UNSENT, { parentName, email, message: state === 'done' ? '' : message }); }, [parentName, email, message, state]);
   const [error, setError] = useState('');
 
   const valid = parentName.trim().length >= 2

@@ -1,5 +1,5 @@
 /* Messages to players (#messages). Staff Office screen and the player's thread. */
-.off-wrap { padding: 0 16px 24px; max-width: 760px; margin: 0 auto; }
+.off-wrap { padding: 0 16px 24px; max-width: 760px; }
 /* The Website form's own side space would be a second one. */
 .off-wrap .dir-messages { padding-inline: 0; }
 .off-card { background: var(--dir-surface); border: 1px solid var(--dir-border); border-radius: var(--dir-radius); padding: 14px 16px; margin-bottom: 12px; }
@@ -36,6 +36,10 @@
 /* min-width: Firefox keeps a textarea's 20-column width otherwise and pushes Send off a phone.
    It grows with what is typed like every text box (GrowTextarea, #grow-boxes). */
 .off-compose textarea { flex: 1; min-width: 0; min-height: 44px; }
+/* A form's one action is the filled button, as wide as its words (hub2Staff.css's 10px sides are for one that stretches). */
+.off-send { flex: none; margin-top: 12px; }
+.off-compose > .off-send { margin-top: 0; }
+:root[data-hub2="on"] .dir-app .off-send.dir-btn.dir-btn { padding-inline: 20px; }
 .off-badge { margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--dir-blue); color: #fff; font-family: var(--hub2-font-body); font-size: 11px; font-weight: 800; text-align: center; }
 /* The chosen tab is filled with the count's own colour: gold there, as in the menu, and level with the word. */
 .dir-tab.active .off-badge { background: var(--hub2-sun); color: var(--hub2-ink-on-sun); }

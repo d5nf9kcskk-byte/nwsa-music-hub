@@ -24,6 +24,8 @@ import { SeatingChartCard } from './components/SeatingChartCard';
 import { SubscribeButton } from './components/SubscribeButton';
 import { GradientHero } from './components/GradientHero';
 import { fmtShortDate } from '../shared/dates';
+import { isOver, orgClock } from '../shared/memberView';
+import { ORG } from '../org';
 import { t, tn, useLang, getLang } from '../shared/i18n';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import { chartPieceIds } from '../shared/concertRosters';
@@ -174,7 +176,10 @@ export function PublicEnsemble() {
   }
 
   // The one answer the hero must never bury: the next thing on the calendar.
-  const nextEvent = [...upcomingConcerts, ...upcomingRehearsals, ...upcomingClasses, ...upcomingOther]
+  // On AISO never one that is off or already over.
+  const nextEvent = (__ORG_PERSONNEL__
+    ? [...upcomingConcerts, ...upcomingRehearsals, ...upcomingOther].filter(e => e.status !== 'Cancelled' && !isOver(e, today, orgClock(ORG.timezone).now))
+    : [...upcomingConcerts, ...upcomingRehearsals, ...upcomingClasses, ...upcomingOther])
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99'))[0];
 
   // A class leads with its documents (#classes): a student opening Music Theory

@@ -10,6 +10,8 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { musicEnsembles } from '../utils';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
+import { askToClose } from '../../shared/overlayBack';
+import { formChanged } from '../schedule/formGuards';
 import { GroupPicker } from '../components/GroupPicker';
 import { displayName, parseName } from '../../shared/personName';
 import { refusedCell, looksLikeAccount, joinName, nameRefusal } from './importPlan';
@@ -130,7 +132,7 @@ function draftFromContact(contact: PersonnelContact | null): PersonnelContactDra
 }
 
 export function PersonnelForm({ person, contact, ensembles, hasContracts, sections, instruments, hasSignIn, findSame, onOpenExisting, onSave, onDelete, onClose }: Props) {
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(), true, { closeOnBack: true });
   // The drawer mounts fresh each time it opens (the manager renders it
   // conditionally), so props seed lazy initializers — no state-syncing
   // effect (react-hooks/set-state-in-effect, the same discipline as the
@@ -159,6 +161,9 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
     setContactForm(draftFromContact(contact));
   }
   const [adding, setAdding] = useState<AddingInstrument>(null);
+  const [opened] = useState(form);
+  /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
+  function leave() { askToClose(formChanged({ ...form, ...contactForm, adding: adding?.text }, { ...opened, ...draftFromContact(contact) }), onClose); }
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -232,12 +237,12 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" {...backdropClose(leave)}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={person ? 'Edit person' : 'Add a person'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{person ? 'Edit person' : 'Add a person'}</span>
-          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" aria-label="Close" onClick={leave}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field-row">
@@ -435,7 +440,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           </div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={leave}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={() => void handleSave()} disabled={saving || !joinName(form.first, form.last)}>
             {saving ? 'Saving…' : 'Save'}
           </button>

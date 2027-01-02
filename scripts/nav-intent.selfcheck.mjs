@@ -65,6 +65,12 @@ assert(!/p\.set\('create'/.test(go) && !/\bstate:/.test(go) && !intent.includes(
   '"create" must never be in the address, in history state or in intentKey: Back and reload would open the form again.');
 const kept = fields.filter(f => f !== 'create');
 
+// The menu and an open page (Jan 2027, #hub-check): a page opened over a screen holds one history entry, and a plain
+// navigate() from the menu was undone by it, so the menu seemed dead. Typed words are asked about first.
+assert(/else \{\s*(\/\/[^\n]*\s*)?if \(__ORG_PERSONNEL__\) leaveOverlays\(\);\s*navigate\(/.test(go) && go.includes('[{ replace: over }]')
+  && go.indexOf("'.dir-content [data-typed]'") > 0 && go.indexOf("'.dir-content [data-typed]'") < go.indexOf('leaveOverlays()'),
+  'go() must leave an open page through leaveOverlays() with replace, and ask about typed words before it.');
+
 for (const f of kept) {
   assert(
     go.includes(`opts?.${f}`),

@@ -24,7 +24,7 @@ import { shouldProposeWrites } from '../hooks/usePendingActions';
 import { useCurrentDirector } from '../currentDirector';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 import { backdropClose } from '../../shared/backdropClose';
-import { askToClose } from '../../shared/overlayBack';
+import { askToClose, registerOverlayClose } from '../../shared/overlayBack';
 import { ShareButton } from '../../shared/ShareButton';
 import { PostMark, PostText } from '../../shared/PostText';
 import { publicLink } from '../shareLink';
@@ -132,8 +132,9 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
   const { ensembles } = useEnsembles();
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
   // `create` is only where the screen starts, as startNew() would leave it, so closing the form never opens it again.
+  // With a draft waiting it starts on the list, where the draft is: a blank form hid it.
   // eslint-disable-next-line prefer-rest-params -- not in the braces above: an unused name there would stay in the school's bundle
-  const [editing, setEditing] = useState<Announcement | 'new' | null>(__ORG_PERSONNEL__ && (arguments[0] as Props).create ? 'new' : null);
+  const [editing, setEditing] = useState<Announcement | 'new' | null>(__ORG_PERSONNEL__ && (arguments[0] as Props).create && !listDrafts('announcement', me?.email).length ? 'new' : null);
   // The draft the open form carries on from, if any (#drafts).
   const [draft, setDraft] = useState<Draft<AnnDraft> | null>(null);
   const [, setDraftsRead] = useState(0); // re-read the Drafts list after a delete
@@ -543,6 +544,14 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
   const [opened] = useState(fields);
   const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));
   const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true });
+  if (__ORG_PERSONNEL__) {
+    /* eslint-disable react-hooks/rules-of-hooks -- a build-time constant: the same branch every render */
+    // As a page it has no dialog hook, so Back left the whole screen. It goes back to the list, as its own Back does.
+    const way = useRef(() => {});
+    useEffect(() => { way.current = () => leave(onBack); });
+    useEffect(() => (asTab ? registerOverlayClose(() => way.current()) : undefined), [asTab]);
+    /* eslint-enable react-hooks/rules-of-hooks */
+  }
 
   async function handleSave() {
     if (!title.trim()) return;
@@ -710,7 +719,7 @@ function AnnouncementForm({ announcement, draft, owner, draftStale, ensembles, o
             )}
             <button
               type="button"
-              className="dir-btn dir-btn-ghost"
+              className={__ORG_PERSONNEL__ ? 'dir-tool-btn' : 'dir-btn dir-btn-ghost'}
               style={{ marginTop: links.length ? 8 : 0 }}
               disabled={links.length >= MAX_ANNOUNCEMENT_LINKS}
               onClick={() => setPickingLink(true)}

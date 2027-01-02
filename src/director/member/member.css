@@ -36,7 +36,7 @@
 :root[data-hub2="on"] .dir-app.dir-member .dir-btn.dir-btn { padding-inline: 18px; }
 .dir-member .dir-field-hint { font-size: var(--m-13); }
 .dir-member .dir-label { font-size: var(--m-11); }
-.dir-member .dir-today-tag { font-family: var(--hub2-font-body, inherit); font-size: var(--m-11); letter-spacing: 0; }
+.dir-member .dir-today-tag { font-family: var(--hub2-font-body, inherit); font-size: var(--m-11); letter-spacing: 0; margin-left: 4px; }
 .dir-member .dir-contract-pill { font-size: var(--m-11); }
 .dir-member .dir-contract-terms { border-radius: var(--m-box); }
 .dir-member .dir-drawer-title { font-size: var(--m-18); }
@@ -154,6 +154,8 @@
 /* Ground and words together: this bar is dark in both themes, and the stock
    button's --dir-surface goes dark with the theme under dark words. */
 .dir-musician-bar > .dir-tool-btn.dir-musician-exit { min-height: 44px; font-family: inherit; background: #fff; color: #0f172a; }
+/* The ring round what has the focus is the light blue of a pale page, not seen on this bar: gold. */
+.dir-musician-bar { --dir-blue: #e2b257; }
 
 /* ── Sections: a panel with an edge, a heading that names it ──
    Grant, 2026-12-19: "not enough visible division between areas... what is
@@ -180,25 +182,9 @@
 .dir-member-main section:last-child { margin-bottom: 0; }
 .dir-member-group { margin-top: 44px; }
 .dir-member-group > section { margin-bottom: 12px; }
-/* After the panel heading's rule, which its id also matches (Contract and pay). */
-.dir-member-main h2.dir-member-group-title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  scroll-margin-top: 76px;
-  margin: 0 2px 12px;
-  font-size: var(--m-22);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -.01em;
-  color: var(--dir-text);
-}
-.dir-member-main h2.dir-member-group-title::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--dir-text) 22%, transparent); }
-.dir-member-group-title:focus { outline: none; } /* focus only marks where the menu landed */
 .dir-member-main :is(h2, h3)[id^="m-"] {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 10px;
   margin: 0 0 14px;
   font-size: var(--m-18);
@@ -216,6 +202,21 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--dir-text) 8%, transparent);
 }
+/* After the panel heading's rule, which its id also matches (Contract and pay). */
+.dir-member-main h2.dir-member-group-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  scroll-margin-top: 76px;
+  margin: 0 2px 12px;
+  font-size: var(--m-22);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -.01em;
+  color: var(--dir-text);
+}
+.dir-member-main h2.dir-member-group-title::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--dir-text) 22%, transparent); }
+.dir-member-group-title:focus { outline: none; } /* focus only marks where the menu landed */
 /* A sub-area of a panel: bold, with room above and a firmer rule under it than the rows' hairlines. */
 .dir-member-sub {
   margin: 22px 0 2px;
@@ -342,6 +343,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   color: var(--dir-text-muted);
 }
 .dir-member-rehearsal-facts > span { display: inline-flex; align-items: center; gap: 5px; }
+.dir-member-rehearsal-facts svg { flex: none; width: 1em; height: 1em; }
 /* "Open in Maps" and the day-of phone number: real links, underlined, in the
    text colour. The phone number had none of its own and took the browser's
    blue, unreadable on a dark panel (2026-12-11). */
@@ -352,7 +354,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-rehearsal-call { margin: 12px 0 0; font-size: var(--m-15); line-height: 1.5; }
 .dir-member-rehearsal-call svg { width: 1em; height: 1em; margin-right: 4px; vertical-align: -.14em; }
 .dir-member-rehearsal-call a { white-space: nowrap; }
-.dir-member-concert-dl > span > svg { width: 1em; height: 1em; margin-right: 3px; vertical-align: -.14em; }
+.dir-member-concert-dl > span > svg { flex: none; width: 1em; height: 1em; }
 /* What follows the music is the extra: a hairline over it, so the
    rehearsal and its music read first (#player-groups). */
 .dir-member-rehearsal-extra { margin-top: 16px; border-top: 1px solid var(--dir-border); }
@@ -394,11 +396,11 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-rehearsal-timeoff:empty { display: none; }
 /* A request's title (#request-rows): a link to its call or a button to its
    part, underlined with a chevron, the status pill beside it. */
-.dir-member-req-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dir-member-req-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .dir-member-req-title { font-weight: 700; font-size: var(--m-15); }
 .dir-member-req-open {
-  flex: 1 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px;
-  padding: 0; border: 0; background: none; color: var(--dir-text); font-family: inherit; text-align: left; cursor: pointer;
+  flex: 1 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; margin-block: -12px;
+  padding: 12px 0; border: 0; background: none; color: var(--dir-text); font-family: inherit; text-align: left; cursor: pointer;
 }
 .dir-member-req-open > span:first-child { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .dir-member-req-open:disabled { cursor: progress; }
@@ -411,8 +413,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-req-form > label:first-child { margin-top: 0; }
 .dir-member-req-form fieldset { margin: 14px 0 0; padding: 0; border: 0; }
 .dir-member-req-form legend { padding: 0; margin-bottom: 6px; }
+/* "Yes" and "No" at the look's 10px were circles. */
+.dir-app.dir-member .dir-member-req-form fieldset .dir-tool-btn { padding-inline: 18px; }
 /* A button under a sentence does not touch it. */
-.dir-member-main section > p + .dir-tool-btn, .dir-member-req-form > p + .dir-tool-btn { margin-top: 12px; }
+.dir-member-main section > p + .dir-tool-btn, .dir-member-req-form > p + .dir-btn { margin-top: 12px; }
 /* A contract's calls (#contract-calls), one line each. */
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }
 /* The office's posts (#office-posts): the body, then its links and files. */
@@ -471,9 +475,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    columns at Largest (Aa) need about 346px and the panel has 316 at 390 wide,
    so the money ran past the panel's edge. The printed agreement is untouched. */
 @media (max-width: 599px) {
-  .dir-member .contract-comp tr { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(5.5em, auto); }
+  .dir-member .contract-comp tr { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(4.8em, auto); }
   .dir-member .contract-comp td:first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
-  .dir-member .contract-comp td:nth-child(2) { white-space: normal; padding-left: 0; }
+  .dir-member .contract-comp td:nth-child(2) { white-space: normal; padding-inline: 0; }
   .dir-member .contract-comp tfoot tr { grid-template-columns: minmax(0, 1fr) auto; }
   .dir-member .contract-comp tfoot td:first-child { grid-column: auto; }
 }
@@ -656,6 +660,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-after:hover > :first-child, .dir-member-after:focus-visible > :first-child { text-decoration: underline; }
 .dir-member-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 10px 0 0; font-size: var(--m-15); }
 .dir-member-more .dir-btn { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 8px; }
+/* A quiet button beside a link: at 18px a side the two no longer shared a line at 390. */
+:root[data-hub2="on"] .dir-app.dir-member .dir-member-more .dir-btn.dir-btn { padding-inline: 12px; }
 .dir-member-more a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .dir-member-foot { margin: 18px 0 0; text-align: center; }
 .dir-member .dir-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -695,7 +701,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-member-nav a.dir-member-nav-out { position: relative; margin-top: 17px; }
   .dir-member-nav a.dir-member-nav-out::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; height: 1px; background: var(--dir-border); }
   .dir-member-nav-label { display: block; padding: 4px 12px 2px; font-size: var(--m-13); font-weight: 700; color: var(--dir-text-muted); }
-  .dir-member-main section, .dir-member-group-title { scroll-margin-top: 28px; }
+  .dir-member-main section, .dir-member-main h2.dir-member-group-title { scroll-margin-top: 28px; }
 }
 
 /* ═══ Under the look: glass, in the look's own tokens. `body` in each
@@ -1051,6 +1057,8 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 @media (max-width: 599px) { .dir-part-reader-arrow { width: 30px; height: 56px; margin-top: -28px; } .dir-part-reader-arrow[data-to="back"] { left: 2px; } .dir-part-reader-arrow[data-to="on"] { right: 2px; } }
 /* The surround of the page is the AISO navy (the header's colour; #reader-surround), so a sepia or cream page stands out. */
 .dir-part-reader-area { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; touch-action: none; background: var(--hub2-plum, #0e1b33); }
+/* In dark --hub2-plum is the chosen tab's dark gold (personnelLook.css), and the music stood on bright brown. */
+.dir-app[data-dir-theme="dark"] .dir-part-reader-area, :root[data-pub-theme="dark"] body > div:not(.dir-app) > .dir-part-reader .dir-part-reader-area { background: var(--rd-desk); }
 /* The page sits in the middle, and only as far down as it must to clear what stays over it (PartReader's roomOf). */
 @media screen {
   .dir-part-reader-area::before, .dir-part-reader-area::after { content: ''; flex: 1 0 0px; min-height: var(--rd-top, 0px); }

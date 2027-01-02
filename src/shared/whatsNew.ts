@@ -38,6 +38,34 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The look pass over every AISO screen (#hub-check). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-hub-check-office',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Fewer buttons in the office',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Calendar: Import and Quick Add are now under More.',
+      'Forms: New form opens at once, and a form keeps its less used buttons under More.',
+      'Contract templates: one list says what a new template starts from.',
+      'Take Roll shows the calls around today. Other dates opens the rest.',
+      'Player view: pick the player and the order from two lists. Back closes it.',
+      'On Today, New event and Post announcement open their form at once.',
+    ],
+  }, {
+    id: '2027-01-01-hub-check-players',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Your page: one list for requests, and Back keeps your place',
+    audience: 'public' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Under Requests, choose what it is about from one list.',
+      'Open a rehearsal or a concert and go back: your page is where you left it.',
+    ],
+  }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-piano-cards',

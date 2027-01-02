@@ -34,6 +34,9 @@
 
   /* The pieces, numbered as the concert runs. Tap one: its parts open under it. */
   .dir-member-pieces { counter-reset: m-piece; margin: 12px 0 0; padding: 0; list-style: none; }
+  .dir-member-pieces:has(+ .share-btn) { border-bottom: 1px solid var(--dir-border); } /* Player view has no Share, and the card's own edge is right under the last piece */
+  /* The concert's, not the last piece's. */
+  .dir-member-concert > .share-btn { margin-top: 12px; }
   .dir-member-piece { counter-increment: m-piece; border-top: 1px solid var(--dir-border); }
   .dir-member-piece > details > summary, .dir-member-piece-plain {
     display: flex;

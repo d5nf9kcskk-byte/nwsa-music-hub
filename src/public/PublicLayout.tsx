@@ -19,6 +19,7 @@ import { useLogoEgg } from '../shared/useLogoEgg';
 import { primaryStudent, onIdentityChange } from '../shared/identity';
 import { useModalA11y } from '../shared/useModalA11y';
 import { backdropClose } from '../shared/backdropClose';
+import { useKeepPlace } from '../shared/keepPlace';
 import { WhatsNewBanner } from '../shared/WhatsNewBanner';
 import '../shared/whatsNew.css';
 import '../shared/concertDayBanner.css';
@@ -225,6 +226,9 @@ export function PublicLayout() {
   useLang(); // re-render on EN/ES switch (#42)
   const location = useLocation();
   const pathname = location.pathname;
+  // On a phone the page opened part-way down, where the last one was left, and Back lost the place.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useKeepPlace(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);

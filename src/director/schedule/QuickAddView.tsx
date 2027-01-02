@@ -39,7 +39,10 @@ export function QuickAddView({ onClose, onContinue }: Props) {
 
   const draft: QuickAddDraft | null = useMemo(() => {
     if (!text.trim()) return null;
-    return parseQuickAdd(text, musicEnsembles(ensembles), locations);
+    const read = parseQuickAdd(text, musicEnsembles(ensembles), locations);
+    if (!__ORG_PERSONNEL__ || read.matchedEnsembles.length) return read;
+    const only = musicEnsembles(ensembles); // one orchestra: a call is its call, named or not
+    return only.length === 1 ? { ...read, matchedEnsembles: only, ensembleIds: [only[0].id] } : read;
   }, [text, ensembles, locations]);
 
   function handleContinue() {
@@ -61,13 +64,14 @@ export function QuickAddView({ onClose, onContinue }: Props) {
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title"><Sparkles size={16} style={{ verticalAlign: '-2px' }} /> Quick Add</span>
-          <button className="dir-drawer-close" onClick={onClose}><X size={18} /></button>
+          <button className="dir-drawer-close" onClick={onClose} {...(__ORG_PERSONNEL__ ? { 'aria-label': 'Close' } : {})}><X size={18} /></button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field">
             <label className="dir-label">Describe the event</label>
             <GrowTextarea
               className="dir-input dir-textarea"
+              {...(__ORG_PERSONNEL__ ? { 'aria-label': 'Describe the event' } : {})}
               spellCheck={false}
               rows={2}
               autoFocus
@@ -98,19 +102,19 @@ export function QuickAddView({ onClose, onContinue }: Props) {
                     <span key={e.id} className="dir-quickadd-chip dir-quickadd-chip-ens">{e.name}</span>
                   ))
                 ) : (
-                  <span className="dir-quickadd-chip dir-quickadd-chip-muted">No ensemble matched — pick one on the next screen</span>
+                  <span className="dir-quickadd-chip dir-quickadd-chip-muted">{__ORG_PERSONNEL__ ? 'No ensemble named. Pick it on the next screen.' : 'No ensemble matched — pick one on the next screen'}</span>
                 )}
                 {draft.location && <span className="dir-quickadd-chip">{draft.location}</span>}
               </div>
               {draft.title && <div className="dir-quickadd-title">Title: “{draft.title}”</div>}
               {!draft.dateFound && (
                 <div className="dir-field-hint">
-                  Couldn't find a date or time in that — defaulted to today. Add something like "tomorrow 3pm" or a specific date.
+                  {__ORG_PERSONNEL__ ? 'No date or time found, so it is set to today. Add something like "tomorrow 3pm" or a date.' : 'Couldn\'t find a date or time in that — defaulted to today. Add something like "tomorrow 3pm" or a specific date.'}
                 </div>
               )}
               {draft.matchedEnsembles.length > 1 && (
                 <div className="dir-field-hint">
-                  Several ensembles matched equally — all are pre-selected; uncheck the wrong ones on the next screen.
+                  {__ORG_PERSONNEL__ ? 'Several ensembles match, so all are picked. Take off the wrong ones on the next screen.' : 'Several ensembles matched equally — all are pre-selected; uncheck the wrong ones on the next screen.'}
                 </div>
               )}
             </div>

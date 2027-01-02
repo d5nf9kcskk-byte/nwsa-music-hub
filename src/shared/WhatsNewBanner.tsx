@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { WHATS_NEW, type WhatsNewAudience, type WhatsNewEntry } from './whatsNew';
 import { todayStr } from '../director/utils';
+import { fmtPostedDate } from './dates';
 
 function dismissKey(id: string) {
   return `whatsNew.dismissed.${id}`;
@@ -63,7 +64,7 @@ export function WhatsNewBanner({ audience }: { audience: WhatsNewAudience }) {
       </summary>
       {entries.map(e => (
         <div key={e.id} className="whats-new-item">
-          <div className="whats-new-item-date">{e.date}</div>
+          <div className="whats-new-item-date">{__ORG_PERSONNEL__ ? fmtPostedDate(e.date) : e.date}</div>
           <div className="whats-new-title">{e.title}</div>
           {e.bullets.length > 0 && (
             <ul className="whats-new-list">

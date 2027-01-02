@@ -1,5 +1,6 @@
 import { sentence, fieldWord, whoWords, type HistoryChange } from '../../shared/history';
 import { ORG } from '../../org';
+import { PAY_METHOD_LABEL, type PayMethod } from '../types';
 import { keepTimes } from '../utils';
 import type { Shown } from './useHistory';
 
@@ -11,14 +12,19 @@ const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { timeZo
 /** How many changes a row shows before the rest fold. */
 const SHOWN = 4;
 
-function Change({ c, act }: { c: HistoryChange; act: Shown['act'] }) {
+/** A payment's method is kept as the card's own key ("zelle"). */
+const word = (f: string, v: string) => (f === 'method' ? PAY_METHOD_LABEL[v as PayMethod] : undefined) ?? v;
+
+function Change({ c: { now, was, ...c }, act }: { c: HistoryChange; act: Shown['act'] }) {
+  now = word(c.f, now);
+  was = word(c.f, was);
   return (
     <li>
       <b>{fieldWord(c.f)}</b>{' '}
       {c.hushed ? 'changed. What it says is not kept here.'
-        : act === 'create' || act === 'did' ? c.now
-          : act === 'delete' ? <>was {c.was}</>
-            : <>{c.now || 'nothing'} <span>(was: {c.was || 'nothing'})</span></>}
+        : act === 'create' || act === 'did' ? now
+          : act === 'delete' ? <>was {was}</>
+            : <>{now || 'nothing'} <span>(was: {was || 'nothing'})</span></>}
     </li>
   );
 }

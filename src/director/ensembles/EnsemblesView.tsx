@@ -7,6 +7,8 @@ import { useStudents } from '../hooks/useStudents';
 import { useEvents } from '../hooks/useEvents';
 import { todayStr, parseDate, formatTimeRange, ensembleColor, highSchoolEnsembles } from '../utils';
 import type { DirNavigate } from '../types-nav';
+import { isOver, orgClock } from '../../shared/memberView';
+import { ORG } from '../../org';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra's ensembles have no student roster to count or add to
@@ -37,7 +39,7 @@ export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
   const memberCount = (id: string) =>
     students.filter(s => s.status === 'Active' && s.ensembleIds?.includes(id)).length;
   const nextRehearsal = (id: string) =>
-    events
+    (__ORG_PERSONNEL__ ? events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now)) : events)
       .filter(e => e.type === 'Rehearsal' && e.status !== 'Cancelled' && e.date >= today && e.ensembleIds.includes(id))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99'))[0];
 

@@ -9,6 +9,8 @@ import { CONTRACT_TOKENS, STARTER_TEMPLATES, resolveContractTokens } from './con
 import { useModalA11y } from '../../shared/useModalA11y';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
+import { askToClose } from '../../shared/overlayBack';
+import { formChanged } from '../schedule/formGuards';
 import { ORG } from '../../org';
 
 /**
@@ -58,10 +60,11 @@ interface Props {
 }
 
 export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onUpdate, onDelete, onClose }: Props) {
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
   // null = list; 'new' opens the starter picker; a template id opens its editor.
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [draft, setDraft] = useState<Draft>({ name: '', category: 'chair', bodyText: '' });
+  const [opened, setOpened] = useState(draft); // what the editor opened with
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -81,23 +84,19 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
     ? templates.find(t => t.id === editing) ?? null
     : null;
 
-  function openEditor(t: ContractTemplate) {
-    setDraft({ name: t.name, category: t.category, bodyText: t.bodyText });
-    setEditing(t.id);
+  function start(id: string, from: Draft) {
+    setDraft(from);
+    setOpened(from);
+    setEditing(id);
     setSaveError('');
     setConfirmDelete(false);
     caret.current = null;
   }
 
-  function startFrom(starter: Pick<ContractTemplate, 'name' | 'category' | 'bodyText'> | null) {
-    setDraft(starter
-      ? { name: starter.name, category: starter.category, bodyText: starter.bodyText }
-      : { name: '', category: 'chair', bodyText: '' });
-    setEditing('new');
-    setSaveError('');
-    setConfirmDelete(false);
-    caret.current = null;
-  }
+  const openEditor = (t: ContractTemplate) => start(t.id, { name: t.name, category: t.category, bodyText: t.bodyText });
+  const startFrom = (starter: Pick<ContractTemplate, 'name' | 'category' | 'bodyText'> | null) => start('new', starter
+    ? { name: starter.name, category: starter.category, bodyText: starter.bodyText }
+    : { name: '', category: 'chair', bodyText: '' });
 
   async function handleSave() {
     setSaving(true);
@@ -125,16 +124,18 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
   }
 
   const inEditor = editing !== null && (editing === 'new' ? true : current !== null);
+  /** Typed words are asked about before they go, as in New Event. */
+  function leave(go: () => void) { askToClose(inEditor && formChanged(draft, opened), go); }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Contract templates">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">
             {inEditor ? (current ? 'Edit template' : 'New template') : 'Contract templates'}
           </span>
-          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" aria-label="Close" onClick={() => leave(onClose)}>×</button>
         </div>
 
         {!inEditor ? (
@@ -258,7 +259,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
               <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
             )}
             <div className="dir-drawer-footer">
-              <button className="dir-btn dir-btn-ghost" onClick={() => setEditing(null)}>Back</button>
+              <button className="dir-btn dir-btn-ghost" onClick={() => leave(() => setEditing(null))}>Back</button>
               <button
                 className="dir-btn dir-btn-primary"
                 onClick={handleSave}

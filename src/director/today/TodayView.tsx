@@ -178,7 +178,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
       <span className="dir-up-dot" style={{ background: e.type === 'Concert' ? CONCERT_COLOR : ensembleColor(ensembleMap[e.ensembleIds[0]]) }} />
       <span className="dir-up-label">
         {eventLabel(e)}
-        {e.startTime ? <span className="dir-up-time">{formatTimeRange(e.startTime, e.endTime)}</span> : null}
+        {e.startTime ? <span className="dir-up-time">{formatTimeRange(e.startTime, e.endTime)}</span> : __ORG_PERSONNEL__ && (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="dir-up-time">Time TBA</span> : null}
       </span>
       <ChevronRight size={15} className="dir-up-chev" />
     </button>
@@ -474,7 +474,7 @@ function TodayCard({
           </span>
         </button>
         <div className="dir-today-meta">
-          {event.startTime && <span className="dir-today-time"><Clock size={13} /> {formatTimeRange(event.startTime, event.endTime)}</span>}
+          {(__ORG_PERSONNEL__ ? event.startTime || event.type === 'Concert' || event.type === 'Rehearsal' : event.startTime) && <span className="dir-today-time"><Clock size={13} /> {__ORG_PERSONNEL__ ? formatTimeRange(event.startTime, event.endTime) || 'Time TBA' : formatTimeRange(event.startTime, event.endTime)}</span>}
           {event.location && <span><MapPin size={13} /> {event.location}</span>}
           {!__ORG_PERSONNEL__ && expected != null && <span><Users size={13} /> {expected} expected</span>}
         </div>
@@ -522,9 +522,8 @@ function TodayCard({
         )}
         <div className="dir-today-actions">
           {rolls && !cancelled && (__ORG_PERSONNEL__ ? (
-            // Adult roll is per service, on the paid roster: this opens
-            // Personnel → Attendance already on this service.
-            <button className="dir-btn dir-btn-primary dir-today-action" onClick={() => onNavigate('personnel', { eventId: event.id })}>
+            // Adult roll is per call, on the paid roster: Take Roll opens on this call.
+            <button className="dir-btn dir-btn-primary dir-today-action" onClick={() => onNavigate('roll', { eventId: event.id, date: event.date })}>
               <ClipboardList size={15} /> Take Roll
             </button>
           ) : (

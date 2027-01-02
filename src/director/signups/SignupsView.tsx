@@ -30,7 +30,7 @@ import { useCurrentDirector } from '../currentDirector';
 import { useMinuteTick } from '../hooks/useAnnouncements';
 import { SchedulePublishField } from '../components/SchedulePublishField';
 import { FileUpload } from '../components/FileUpload';
-import { registerOverlayClose } from '../../shared/overlayBack';
+import { askToClose, registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 import { FilterMenu } from '../../shared/FilterMenu';
 import { whenQueued } from '../writeStatus';
@@ -111,6 +111,8 @@ export function SignupsView() {
   const { contacts, saveContact } = useContacts(canManageRoster);
   // A form and its editor are pages in place, so opening either melts.
   const [openId, setOpenId] = useDissolvedState<string | null>(null);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useEffect(() => (openId ? registerOverlayClose(() => setOpenId(null)) : undefined), [openId, setOpenId]);
   const [editing, setEditing] = useDissolvedState<{ form: SignupForm | null; draft: Draft } | null>(null);
   // "New form" first asks what kind (#forms); the kind picks the template.
   const [picking, setPicking] = useState(false);
@@ -315,7 +317,7 @@ export function SignupsView() {
               )}
               {f.deadline && (
                 <span className={live && f.deadline === today ? 'urgent' : undefined}>
-                  <CalendarClock size={13} /> {f.deadline === today ? 'Closes today' : formatDate(f.deadline)}
+                  <CalendarClock size={13} /> {f.deadline === today ? 'Closes today' : __ORG_PERSONNEL__ ? `${f.deadline < today ? 'Closed' : 'Closes'} ${formatDate(f.deadline)}` : formatDate(f.deadline)}
                 </span>
               )}
             </div>
@@ -571,7 +573,7 @@ function SignupDetail({
             <span><Users size={13} /> {respondedLine(form, active.length, target.length)}</span>
             {form.deadline && (
               <span className={live && form.deadline === today ? 'urgent' : undefined}>
-                <CalendarClock size={13} /> {formatDate(form.deadline)}
+                <CalendarClock size={13} /> {__ORG_PERSONNEL__ ? (form.deadline === today ? 'Closes today' : `${form.deadline < today ? 'Closed' : 'Closes'} ${formatDate(form.deadline)}`) : formatDate(form.deadline)}
               </span>
             )}
           </div>
@@ -689,7 +691,7 @@ function SignupDetail({
                   </div>
                 )}
                 <div className="dir-signup-resp-meta">
-                  <span>Sent {new Date(r.submittedAt).toLocaleString()}</span>
+                  <span>Sent {__ORG_PERSONNEL__ ? new Date(r.submittedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : new Date(r.submittedAt).toLocaleString()}</span>
                   {r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}
                   {r.phone && <span>{r.phone}</span>}
                 </div>
@@ -821,7 +823,7 @@ function SignupDetail({
                     <div className="signup-sheet-statement"><NotesText text={form.signatureStatement} /></div>
                     <div className="signup-sheet-line">
                       <span className="signup-sheet-sig">{r.signature ?? '—'}</span>
-                      <span className="signup-sheet-cap">{__ORG_PERSONNEL__ ? 'Signature' : 'Student signature'} (typed) · {new Date(r.submittedAt).toLocaleString()}</span>
+                      <span className="signup-sheet-cap">{__ORG_PERSONNEL__ ? 'Signature' : 'Student signature'} (typed) · {__ORG_PERSONNEL__ ? new Date(r.submittedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : new Date(r.submittedAt).toLocaleString()}</span>
                     </div>
                   </div>
                 )}
@@ -1137,6 +1139,12 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
   useEffect(() => registerOverlayClose(() => closeRef.current()), []);
   const me = useCurrentDirector();
   const [draft, setDraft] = useState<Draft>(initial);
+  /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
+  // Not formChanged(): importing formGuards.ts here moves it in the school's built file.
+  const typed = __ORG_PERSONNEL__ && JSON.stringify(draft) !== JSON.stringify(initial);
+  const leave = () => askToClose(typed, onClose);
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
+  if (__ORG_PERSONNEL__) useEffect(() => { closeRef.current = leave; });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [studentQuery, setStudentQuery] = useState('');
@@ -1313,8 +1321,8 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
   }
 
   return (
-    <div className="dir-tab-page">
-      <button className="dir-drawer-back" onClick={onClose}>
+    <div className="dir-tab-page" {...(__ORG_PERSONNEL__ && typed ? { 'data-typed': '1' } : {})}>
+      <button className="dir-drawer-back" onClick={__ORG_PERSONNEL__ ? leave : onClose}>
         <ChevronLeft size={16} /> {isNew ? 'All forms' : 'Back to this form'}
       </button>
       <div className="dir-signup-detail-head">
@@ -1356,7 +1364,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                 </option>
               ))}
             </Pick>
-            <div className="dir-signup-help">
+            {(!__ORG_PERSONNEL__ || draft.ownerEmail) && <div className="dir-signup-help">
               {hasTimeslots ? (
                 <>
                   Booked times sync automatically to <strong>{draft.ownerName?.trim() || 'this person'}</strong>&rsquo;s
@@ -1370,7 +1378,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                   booked times will land on this person&rsquo;s calendar too.
                 </>
               )}
-            </div>
+            </div>}
           </div>
 
           <div className="dir-field">
@@ -1406,9 +1414,8 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             {__ORG_PERSONNEL__ ? (
               openMode ? (
                 <div className="dir-signup-help">
-                  Any player with the link can fill this in. They type their own name, so
-                  nobody picks it from a list. Send them the link, for example from Messages,
-                  Write to players.
+                  Anyone with the link can fill this in. Players also find it on their own page
+                  while it is open. They type their own name, so nobody picks it from a list.
                 </div>
               ) : (
                 <div className="dir-signup-help">
@@ -1688,7 +1695,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
       <div className="dir-page-actions">
         {saveError && <div className="dir-signup-error">⚠ {saveError}</div>}
         <div className="dir-page-actions-row">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? leave : onClose}>Cancel</button>
           <button className="dir-btn dir-btn-primary" disabled={!draft.title.trim() || saving} onClick={handleSave}>
             {saving ? 'Saving…' : isNew ? 'Create form' : 'Save'}
           </button>

@@ -86,6 +86,17 @@ assert(closed === 1, 'a click with no press before it must not close');
     && form.includes('const leave = (go: () => void) => (owner ? go() : askToClose(formChanged(fields, opened), go));')
     && form.includes('const [opened] = useState(fields);'),
   'every way out of the announcement form keeps its draft (#drafts), or asks when there is no address to keep it under');
+
+  // AISO's other typed forms (Jan 2027, #hub-check): a player, a contract and a template lost what was typed on Back or a tap outside.
+  const src = (p: string) => readFileSync(new URL(`../director/${p}`, import.meta.url), 'utf8');
+  for (const [p, outs] of [['personnel/PersonnelForm.tsx', 4], ['personnel/ContractForm.tsx', 4]] as const) {
+    const t = src(p);
+    assert(/function leave\(\) \{ askToClose\(formChanged\(/.test(t) && t.includes('useModalA11y<HTMLDivElement>(() => leave(), true, { closeOnBack: true })')
+      && (t.match(/onClick=\{leave\}|backdropClose\(leave\)|\(\) => leave\(\)/g) ?? []).length === outs && !/onClick=\{onClose\}|backdropClose\(onClose\)/.test(t), `${p} asks on every way out`);
+  }
+  const tpl = src('personnel/ContractTemplatesView.tsx');
+  assert((tpl.match(/leave\(onClose\)|leave\(\(\) => setEditing\(null\)\)/g) ?? []).length === 4 && tpl.includes('askToClose(inEditor && formChanged(draft, opened), go)'), 'the template editor asks on every way out');
+  for (const p of ['documents/DocumentsView.tsx', 'repertoire/RepertoireManager.tsx', 'signups/SignupsView.tsx']) assert(/const leave = \(\) => askToClose\(/.test(src(p)), `${p} asks before typed words go`);
 }
 
 console.log('backdropClose.selfcheck: all assertions passed');

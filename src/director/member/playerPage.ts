@@ -43,9 +43,9 @@ export function callPlan(all: CalendarEvent[], today = '', now = ''): {
 }
 
 /** "Call 6:30 PM · Starts 7:30 PM" when there is a call time, so a player never
- *  has to guess which time a bare "6:30 PM" is; a plain range otherwise. */
-export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'endTime'>): string {
-  if (!e.callTime) return formatTimeRange(e.startTime, e.endTime);
+ *  has to guess which time a bare "6:30 PM" is; a plain range otherwise. A rehearsal or a concert with no time set says so. */
+export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'endTime'> & { type?: CalendarEvent['type'] }): string {
+  if (!e.callTime) return formatTimeRange(e.startTime, e.endTime) || (e.type === 'Concert' || e.type === 'Rehearsal' ? 'Time TBA' : '');
   return [`Call ${formatTime(e.callTime)}`, e.startTime ? `Starts ${formatTime(e.startTime)}` : ''].filter(Boolean).join(' · ');
 }
 

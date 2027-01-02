@@ -367,3 +367,39 @@ the design record.
   living logo) and the page dissolve (#hub2-motion), which never animates a
   backdrop-filter.
 
+
+## Small habits of AISO's screens (Jan 2027, #hub-check)
+
+From looking at every AISO screen, player, Player view and office, in one
+sitting. Each was wrong in several places at once, so it is a rule here:
+
+- **A time keeps its AM or PM.** `keepTimes()` in `src/director/utils.ts` puts
+  a space that cannot break between them. Use it on typed words as they are
+  DRAWN (notes, contract lines, History, alerts), never on words that are
+  saved, mailed or put in a feed.
+- **One orchestra is not named.** While there is a single ensemble, no filter,
+  chip, tag or heading says "Orchestra": each asks for two or more first.
+- **A button as wide as its words brings its own side room**, 18 to 20px. The
+  look's 10px (`hub2Staff.css`) is for buttons that stretch; on a short word it
+  made "Open" and "Next" circles.
+- **Red is for off or failed, amber for changed or waiting**, in words as in
+  tags. `.dir-today-alert.changed` is the amber one.
+- **A list, not a row of buttons, where one of several is chosen**: what a
+  request is about, which player, which template, which device. A screen's
+  rarely used actions go under its one More.
+- **A form opened from another screen says so once.** `create` in `DirNavOpts`
+  is never in the address or the history, so Back and reload do not open it
+  again (`nav-intent.selfcheck.mjs`).
+- **The menu leaves an open page cleanly.** `go()` in `DirectorApp.tsx`: the
+  screen it is already on closes what is open on it, as Back does; any other
+  takes the open page's history entry, so nothing bounces it back.
+- **Every typed form asks before it goes**: ×, Cancel, Back, Escape, a click
+  outside and the menu. `askToClose(formChanged(form, what it opened with),
+  onClose)`; a form that is a page marks its root `data-typed` for the menu. A
+  save closes at once (`backdropClose.selfcheck.ts`).
+- **A page that scrolls inside `#main` keeps its place**
+  (`src/shared/keepPlace.ts`): the office, and the public pages on a phone.
+  Back returns to where it was; any other move starts at the top, or at its
+  `#place`. The player page has its own (`noteLeftAt` in `MemberApp.tsx`).
+- **A rehearsal or concert with no time set says "Time TBA"**, on every card,
+  and "Next" is never a call that is off or over.

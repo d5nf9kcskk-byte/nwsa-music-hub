@@ -52,7 +52,7 @@ html:has(.dir-app[data-dir-theme="dark"]), .dir-app[data-dir-theme="dark"] {
 .dir-w9-chip.on-file   { background: var(--pm-ok-bg);   color: var(--pm-ok); }
 .dir-w9-chip.requested { background: var(--pm-wait-bg); color: var(--pm-wait); }
 /* The tag beside a heading ("the office only"). director.css has it for a light page only, at 10px. */
-.dir-app .dir-detail-private { background: var(--pm-wait-bg); color: var(--pm-wait); font-size: 13px; }
+.dir-app .dir-detail-private { background: var(--pm-wait-bg); color: var(--pm-wait); font-size: 13px; border-radius: 999px; padding: 1px 10px 2px; }
 
 /* Read-only contract rows in the detail sheet. */
 .dir-pers-contract {
@@ -306,7 +306,7 @@ html:has(.dir-app[data-dir-theme="dark"]), .dir-app[data-dir-theme="dark"] {
 .pers-ask-words p { margin: 0 0 6px; }
 .pers-note { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .pers-note > p { margin: 0; }
-.dir-app .pers-bar .dir-input { width: 100%; box-sizing: border-box; min-height: 44px; background: #fff; color: #10151b; }
+.dir-app .pers-bar .dir-input { width: 100%; box-sizing: border-box; min-height: 44px; background: #fff; color: #10151b; --dir-text-muted: color-mix(in srgb, #10151b 70%, #fff); }
 
 /* The services picker on a contract. */
 .pers-services { max-height: 190px; overflow-y: auto; border: 1px solid var(--dir-border); border-radius: 12px; padding: 4px 10px; }
@@ -363,6 +363,7 @@ html:has(.dir-app[data-dir-theme="dark"]), .dir-app[data-dir-theme="dark"] {
 /* "One of these": the tick box's own colours, round. */
 .pm-round { flex: none; width: 20px; height: 20px; border: 2px solid var(--dir-text-muted); border-radius: 999px; }
 .pm-round.on { background: radial-gradient(circle, var(--dir-text) 0 5px, transparent 5.5px); border-color: var(--dir-text); }
+.dir-app[data-dir-theme="dark"] .pm-round.on { --dir-text: var(--hub2-plum-text, var(--dir-blue-text)); }
 /* The numbers, in one line, and the emails to confirm beside them where there is room. */
 .pm-lines { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 24px; }
 .pm-sum { margin: 0; font-size: 15px; color: var(--dir-text-muted); }
@@ -508,6 +509,7 @@ span.pm-fill { cursor: default; }
 .pc-block > .dir-tool-btn { justify-self: start; }
 .pc-block-title { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 700; }
 .pc-note { margin: 0; font-size: 13px; color: var(--dir-text-muted); }
+.pc-row > .pc-note { flex: 1 1 100%; }
 /* A player's phone, one tap to dial (#tech-averse). */
 .pc-call { display: inline-flex; gap: 6px; align-items: center; justify-self: start; font-size: 15px; font-weight: 600; color: var(--dir-blue-text); }
 .pc-confirm { border-color: var(--dir-late); background: var(--dir-late-bg); }
@@ -538,7 +540,7 @@ span.pm-fill { cursor: default; }
 .pm-sheet-form .pc-note, .pm-sheet-err { flex-basis: 100%; margin: 0; }
 .pm-sheet-steps { padding-left: 20px; display: grid; gap: 6px; }
 /* The address to share with: one tap selects all of it, and it may wrap anywhere on a phone. */
-.pm-sheet-addr { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; margin-right: 4px; font: inherit; font-weight: 700; }
+.pm-sheet-addr { display: inline-block; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; margin-right: 4px; font: inherit; color: var(--dir-text); }
 .pm-sheet-steps .dir-tool-btn { vertical-align: middle; }
 .pm-sheet-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 .pm-sheet-problems { flex-basis: 100%; margin: 0; padding-left: 18px; font-size: 13px; color: var(--pm-bad); }

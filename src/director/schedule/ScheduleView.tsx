@@ -402,7 +402,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                 /* A concert with no time is one whose time isn't settled —
                    say so, rather than leaving a blank that reads the same as
                    an untimed all-day item. */
-                : e.type === 'Concert' && <span><Clock size={12} /> Time TBA</span>}
+                : (__ORG_PERSONNEL__ ? e.type === 'Concert' || e.type === 'Rehearsal' : e.type === 'Concert') && <span><Clock size={12} /> Time TBA</span>}
               {e.location && <span><MapPin size={12} /> {e.location}</span>}
               {!__ORG_PERSONNEL__ && e.ensembleIds.length > 0 && <span><Users size={12} /> {expectedCount(e)} expected</span>}
             </div>

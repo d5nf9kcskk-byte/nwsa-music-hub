@@ -138,12 +138,12 @@
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-up-time { font-family: var(--hub2-font-body); }
   /* In dark the ensemble's own wine cannot be seen on the midnight (1.6:1). It is inline, so !important; its chip is in
      personnelLook.css. */
-  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) :is(.dir-up-dot, .dir-today-stripe) { background: var(--hub2-sun) !important; }
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) :is(.dir-up-dot, .dir-today-stripe, .dir-ens-swatch) { background: var(--hub2-sun) !important; }
   /* A change note in dark: gold words on a dark wash, not a cream slab. */
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) .dir-today-change { background: var(--aiso-gold-wash); color: var(--hub2-sun); }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-today-badge { background: var(--hub2-sun); color: var(--hub2-ink-on-sun); }
   /* A concert's name over its pieces is the heading it is (it was lighter than they are). */
-  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-roster-group-header { font-weight: 700; color: var(--aiso-head); }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-roster-group-header { font-size: 16px; font-weight: 700; color: var(--aiso-head); }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-roster-group-header .dir-roster-count { font-size: 12px; }
   /* Sign out is a plain row: red is for what cannot be undone. */
   :root[data-hub2="on"] .dir-app :is(.dir-menu-item.dir-menu-signout, .dir-menu-item.dir-menu-signout svg) { color: var(--dir-text-muted); }
@@ -192,5 +192,5 @@
   }
   :root[data-hub2="on"] .dir-app :is(.dir-field, .dir-attach) > .dir-tool-btn { justify-content: center; }
   /* A group picker's choice reads whole ("None chosen — tap to pick" was cut at 280px). */
-  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-group-picker-names { white-space: normal; overflow-wrap: anywhere; }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-group-picker-names { white-space: normal; overflow-wrap: anywhere; color: var(--dir-text); font-weight: 400; }
 }

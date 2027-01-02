@@ -6,11 +6,12 @@ import { useEvents } from '../hooks/useEvents';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { useContracts } from '../hooks/useContracts';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
+import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { useCurrentDirector } from '../currentDirector';
 import { scopedTab } from '../scopedRoles';
 import { todayStr, addDays, toDateStr, parseDate, formatTimeRange } from '../utils';
 import { lastFirst } from '../../shared/personName';
-import { byScoreSectionSeat, byWhen, isRollMark } from './personnelOrder';
+import { byScoreSectionSeat, byWhen, isRollMark, seatedAt } from './personnelOrder';
 import { ServiceRoll } from './ServiceAttendanceSheet';
 import type { DirNavigate } from '../types-nav';
 
@@ -42,6 +43,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
   const { events, loading: eventsLoading } = useEvents();
   const { personnel, loading: peopleLoading } = usePersonnel();
   const { records, loading: marksLoading } = useServiceAttendance();
+  const { concertDocs: seating } = useConcertPersonnel();
   /** "No calls", "Nobody marked out" and "Everyone called is expected" are answers, so they wait for all three. */
   const loading = eventsLoading || peopleLoading || marksLoading;
   // Offered only where the screen is: the Executive Director has no Take Roll (#executive-view).
@@ -70,7 +72,10 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
   const services = events
     .filter(e => e.date === date && e.status !== 'Cancelled' && e.ensembleIds.length > 0)
     .sort(byWhen)
-    .map(e => ({ e, out: marks.filter(r => r.eventId === e.id).sort((a, b) => byScoreSectionSeat(byId[a.personnelId], byId[b.personnelId])) }));
+    .map(e => {
+      const at = Object.fromEntries(seatedAt(personnel, e, events, seating).map(p => [p.id, p]));
+      return { e, out: marks.filter(r => r.eventId === e.id).map(r => ({ r, p: at[r.personnelId] })).sort((a, b) => byScoreSectionSeat(a.p, b.p)) };
+    });
   const totalOut = services.reduce((n, s) => n + s.out.length, 0);
   const dateLabel = parseDate(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -126,9 +131,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
                   </button>}
                 </div>
                 {out.length === 0 && <div className="dir-empty-inline">Everyone called is expected.</div>}
-                {out.map(r => {
-                  const p = byId[r.personnelId];
-                  return (
+                {out.map(({ r, p }) => (
                     <button
                       key={r.id}
                       type="button"
@@ -142,8 +145,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
                       </div>
                       <span className={`dir-status-badge ${BADGE[r.status as keyof typeof BADGE]}`}>{r.status}</span>
                     </button>
-                  );
-                })}
+                ))}
               </div>
             ))}
           </div>

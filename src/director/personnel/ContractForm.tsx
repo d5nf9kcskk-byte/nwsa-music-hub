@@ -15,6 +15,8 @@ import { whenQueued } from '../writeStatus';
 import { useEvents } from '../hooks/useEvents';
 import { addDays, todayStr, formatDate, formatTimeRange } from '../utils';
 import { backdropClose } from '../../shared/backdropClose';
+import { askToClose } from '../../shared/overlayBack';
+import { formChanged } from '../schedule/formGuards';
 import { contractCalls, contractReachNote } from './concertRoster';
 import { deletedServiceIds } from './personnelOrder';
 
@@ -192,8 +194,11 @@ interface Props {
 }
 
 export function ContractForm({ person, contract, templates, onSave, onClose }: Props) {
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(), true, { closeOnBack: true });
   const [form, setForm] = useState<FormState>(() => stateFrom(contract, person));
+  const [opened] = useState(form);
+  /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
+  function leave() { askToClose(formChanged(form, opened), onClose); }
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -268,12 +273,12 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
   const templateChoices = templates; // all categories — the tag says which it's written for
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" {...backdropClose(leave)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={contract ? 'Edit contract' : 'New contract'}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{contract ? 'Edit contract' : `New contract, ${displayName(person.name)}`}</span>
-          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" aria-label="Close" onClick={leave}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field-row">
@@ -347,7 +352,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
                     <input type="checkbox" className="tick" checked={form.eventIds.includes(e.id)} onChange={() => toggleService(e.id)} />
                     <span>
                       {formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}
-                      {' · '}{formatTimeRange(e.startTime, e.endTime) || e.type}{e.title ? ` · ${e.title}` : ''}
+                      {' · '}{[formatTimeRange(e.startTime, e.endTime), e.title || e.type].filter(Boolean).join(' · ')}
                     </span>
                   </label>
                 ))}
@@ -467,7 +472,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={leave}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !form.position.trim() || !form.baseRate.trim()}>
             {saving ? 'Saving…' : contract ? 'Save' : 'Save draft'}
           </button>

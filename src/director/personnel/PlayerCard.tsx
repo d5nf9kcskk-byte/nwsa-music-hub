@@ -290,7 +290,7 @@ export function PlayerCard(props: PlayerCardProps) {
                 {props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` chair ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their chair.</p>
                   : <>
                     {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet.{edits ? ' Mark it as sent first.' : ''}</p>}
-                    {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · chair ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (${person.seat != null ? `chair ${person.seat}` : 'no chair'} on the roster; a chair for this concert or a principal mark moves it)` : ''}.{edits ? ' Change the section or chair above and this list, and their phone, change with it.' : ''}</p>}
+                    {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · chair ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (${person.seat != null ? `chair ${person.seat}` : 'no chair'} on the roster; a chair for this concert or a principal mark moves it)` : ''}.{edits ? ' Change the section or chair above, and this list and the player’s own page change with it.' : ''}</p>}
                     <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> ({person.concertmaster === true && isStringBook(p) ? 'for bowing, as concertmaster' : 'to mark for the section, as principal'})</small> : null}</li>)}</ul>
                   </>}
                 {/* The rest of the program, as their page shows it (pieceState): nothing posted yet, or nothing for their chair. */}
@@ -302,7 +302,7 @@ export function PlayerCard(props: PlayerCardProps) {
           )}
           {tab === 'history' && <>{props.history}<HistoryTab {...props} /></>}
         </div>
-        {edits && <p className="pc-saved">Saves as you type: press Enter, or move to the next field.</p>}
+        {edits && <p className="pc-saved">Each box saves when you press Enter or leave it.</p>}
       </div>
     </div>
   );

@@ -18,6 +18,8 @@ import { groupScheduleAlerts, groupUrgentAnnouncements } from '../../shared/grou
 import { AlertGroupSections } from '../../shared/AlertGroupSections';
 import type { DirNavigate } from '../types-nav';
 import { forSections } from '../../shared/postAudience';
+import { isOver, orgClock } from '../../shared/memberView';
+import { ORG } from '../../org';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
 // adult orchestra's hub keeps the calendar, the music and the paperwork; the
@@ -42,7 +44,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
   const [addingStudents, setAddingStudents] = useState(false);
 
   const mine = useMemo(
-    () => events
+    () => (__ORG_PERSONNEL__ ? events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now)) : events)
       .filter(e => e.ensembleIds.includes(ensembleId) && e.status !== 'Cancelled' && e.date >= today)
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99')),
     [events, ensembleId, today],

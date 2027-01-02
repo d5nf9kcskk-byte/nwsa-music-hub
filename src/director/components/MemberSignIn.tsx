@@ -171,7 +171,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
       )}
 
       {openInLine}
-      {note && <p role="status" style={text}>{note}</p>}
+      {note && <p role="status" style={{ ...text, color: 'var(--dir-text)', fontWeight: 600 }}>{note}</p>}
 
       {mode === 'choose' && link ? (
         <form style={form} onSubmit={choosePassword}>
@@ -197,7 +197,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         <form style={form} onSubmit={askForLink}>
           <p style={text}>Type the email the office has for you. We will email you a link to choose a password.</p>
           <label className="dir-field"><span className="dir-label">Email</span>
-            <input className="dir-input" style={box} type="email" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
+            <input className="dir-input" style={box} type="email" autoComplete="username" autoFocus value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
           </label>
           {errorLine}
           <button style={btn} className="dir-btn dir-btn-primary" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Email me the link'}</button>

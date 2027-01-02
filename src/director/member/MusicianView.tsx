@@ -1,4 +1,5 @@
 import { Pick } from '../../shared/Pick';
+import './member.css'; // the bar is drawn before the player's page is in
 import { createPortal } from 'react-dom';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
@@ -113,7 +114,7 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   return (
     <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Player view" className="dir-musician-view">
       {/* dir-musician-bar: out of the tab order while a part is open (member.css). */}
-      <div className="no-print dir-musician-bar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px', background: '#1f2937', color: '#fff', fontSize: 14 }}>
+      <div className="no-print dir-musician-bar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: 'calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left))', background: '#1f2937', color: '#fff', fontSize: 14 }}>
         <Eye size={16} aria-hidden style={{ flex: 'none' }} />
         <span className="dir-musician-name"><strong>Player view</strong> <small>read-only</small></span>
         <div className="dir-musician-picks">

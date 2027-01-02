@@ -4,7 +4,7 @@ import './uiUpdates.css';
 import './dirShell.css';
 import './hub2Staff.css';
 import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense } from 'react';
-import { useNavigate, useLocation, useNavigationType, useSearchParams } from 'react-router';
+import { useNavigate, useLocation, useSearchParams } from 'react-router';
 import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, Music, CalendarClock, Menu, X, LogOut, Search, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, History as HistoryIcon } from 'lucide-react';
 import { QrKitView } from './qr/QrKitView';
 import { DirectorsManager } from './directors/DirectorsManager';
@@ -23,7 +23,9 @@ import { Hub2PreviewToggle } from './components/Hub2PreviewToggle';
 import { WriteTray } from './components/WriteTray';
 import { useWriteBusy } from './writeStatus';
 import { useModalA11y } from '../shared/useModalA11y';
+import { leaveOverlays } from '../shared/overlayBack';
 import { backdropClose } from '../shared/backdropClose';
+import { useKeepPlace } from '../shared/keepPlace';
 import { useSystemDark, type PubThemeChoice } from '../public/theme';
 import { StatusStrips } from '../shared/StatusStrips';
 import { ConcertDayBanner } from '../shared/ConcertDayBanner';
@@ -123,8 +125,6 @@ const MenuDot = __ORG_PERSONNEL__ ? lazy(() => import('./member/MenuDot')) : nul
 const LOADING = __ORG_PERSONNEL__ ? <p className="dir-loading" role="status">Loading…</p> : null;
 // The office's big pages, fetched once the first screen is up, so that line is rarely seen.
 const AHEAD = __ORG_PERSONNEL__ ? () => Promise.allSettled([import('./personnel/PersonnelManager'), import('./personnel/RollScreens'), import('./office/OfficeView')]) : null;
-/** How far down the page was, by history entry. */
-const PLACES = new Map<string, number>();
 
 /**
  * Navigation groups shared by the desktop rail and the phone menu (redesign
@@ -332,7 +332,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     // The screens an adult orchestra keeps, in its own words (#adult-cleanup):
     // the lines above talk about students, families and a district.
     today:         'Today\u2019s rehearsals and concerts, and what comes next.',
-    schedule:      'Every rehearsal, concert and event. Choose a day to see or add its events.',
+    schedule:      'Every rehearsal, concert and event. Tap one to open it. The round button adds one.',
     concerts:      'Every concert, soonest first. Open one to change its date, time, place or program.',
     repertoire:    'The pieces the orchestra is playing, by concert. The concert program is built from this.',
     scheduleSwap:  'Whole-ensemble changes for a day: swap blocks, combine into one room, change time or room, or cancel. Players see a red banner automatically.',
@@ -340,7 +340,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     documents:     'Handbooks, forms and files for players.',
     requests:      'What players have told or asked the Office. An issue that is stopping a player comes first. Every answer goes to the player\u2019s Hub messages.',
     announcements: 'Post news for players. A new post alerts the phones of players who turned alerts on. An urgent post shows as a red banner. Nobody is emailed unless you tick Also email everyone on that post.',
-    messages:      'Write to players and answer their messages. A message goes on the player\u2019s page in the Hub. Nobody is emailed unless you tick the box for that message. Section chat links and the Contact Us form are here too.',
+    messages:      'Write to players and answer their messages. A message goes on the player\u2019s page in the Hub. Nobody is emailed unless you tick the box for that message. Each section\u2019s chat links and the website form are here too.',
     signups:       'Forms players fill out and sign. You get a spreadsheet and the signed forms.',
     directors:     'Who can sign in to the Office, and what each person can do.',
     history:       'Everything done in the Hub, newest first: who did it, when, and what it said before. Only you see this, and nobody can change it.',
@@ -440,7 +440,6 @@ function pickShell(me: CurrentDirector | null): 'staff' | 'teacher' | 'classroom
  *  once the page it was for is up, and on Back or Forward returns to the place on the page that was left. */
 function useOfficeShell(tab: DirTab, office: boolean, setStarting: (tab: null) => void) {
   const { key } = useLocation();
-  const back = useNavigationType() === 'POP';
   // Said once: the address has moved on, so the form is open.
   useEffect(() => setStarting(null), [key, setStarting]);
   useEffect(() => {
@@ -448,36 +447,7 @@ function useOfficeShell(tab: DirTab, office: boolean, setStarting: (tab: null) =
     const t = setTimeout(AHEAD!, 2000);
     return () => clearTimeout(t);
   }, [office]);
-  // A layout effect, so that the new page's own first scroll is never written down as the old page's place.
-  useLayoutEffect(() => {
-    const save = (e: Event) => {
-      const page = e.target as HTMLElement;
-      if (page.id === 'main') PLACES.set(key, page.scrollTop);
-    };
-    document.addEventListener('scroll', save, { capture: true, passive: true });
-    return () => document.removeEventListener('scroll', save, { capture: true });
-  }, [key]);
-  useLayoutEffect(() => {
-    const page = document.getElementById('main');
-    const place = back ? PLACES.get(key) : 0;
-    if (!page || !place) return;
-    // A list that is still loading leaves the page too short, so this asks again as it fills, until the place is
-    // reached, the person moves, or three seconds are up.
-    const done = new AbortController();
-    const put = () => {
-      page.scrollTop = place;
-      if (page.scrollTop > place - 2) done.abort();
-    };
-    const filling = new MutationObserver(put);
-    const t = setTimeout(() => done.abort(), 3000);
-    done.signal.addEventListener('abort', () => { filling.disconnect(); clearTimeout(t); });
-    for (const move of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(move, () => done.abort(), { capture: true, passive: true, signal: done.signal });
-    filling.observe(page, { childList: true, subtree: true });
-    put();
-    return () => done.abort();
-    // The tab alone, as the reset to the top is: a drawer, or ?event= in the address, never moves the page.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  useKeepPlace(tab);
 }
 
 export default function DirectorApp() {
@@ -610,7 +580,16 @@ export default function DirectorApp() {
     if (opts?.closing) p.set('closing', '1');
     if (__ORG_PERSONNEL__) starting![1](opts?.create ? t : null);
     const qs = p.toString();
-    navigate(`/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`);
+    const over = __ORG_PERSONNEL__ && !!window.history.state?.__nwsaOverlay; // something is open on this page, with Back's entry (overlayBack.ts)
+    // The page it is on already: close what is open on it, as Back does.
+    if (__ORG_PERSONNEL__ && over && t === tab && (!qs || `?${qs}` === location.search)) window.history.back();
+    // A page form with typed words asks first, as its own Back does.
+    else if (__ORG_PERSONNEL__ && document.querySelector('.dir-content [data-typed]') && !window.confirm('Discard changes?')) { /* stays */ }
+    else {
+      // The new page takes the open one's entry, so nothing pops it and Back has no dead step (leaveOverlays).
+      if (__ORG_PERSONNEL__) leaveOverlays();
+      navigate(`/director${t === 'today' ? '' : `/${t}`}${qs ? `?${qs}` : ''}`, ...(__ORG_PERSONNEL__ ? [{ replace: over }] : []));
+    }
     setMenuOpen(false);
   }
 

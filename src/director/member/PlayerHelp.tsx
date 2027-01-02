@@ -28,7 +28,7 @@ export function PlayerHelp({ onTour, onPhoneSteps, onMessages }: {
       </div>
       <p><MessageCircle size={15} aria-hidden /> Write to the office in{' '}
         {onMessages ? <a href="#m-office" onClick={onMessages}>Messages</a> : 'Messages'}, or email{' '}
-        <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>. {A_PERSON}
+        <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail.split(/(?=[@.])/).flatMap((s, i) => (i ? [<wbr key={i} />, s] : [s]))}</a>. {A_PERSON}
       </p>
       {ORG.dayOfPhone && (
         <p><Phone size={15} aria-hidden /> On the day of a call, running late or can&rsquo;t make it? Call {ORG.dayOfPhone.name}:{' '}

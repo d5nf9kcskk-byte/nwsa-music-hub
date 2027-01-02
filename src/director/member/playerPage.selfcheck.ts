@@ -91,6 +91,7 @@ check(callPlan([early], '2026-12-09', '13:00').rehearsal?.id === 't1', 'only tod
 check(callTimes(sun) === 'Call 6:30 PM · Starts 7:30 PM', `concert times are labelled (${callTimes(sun)})`);
 check(callTimes(fri) === '7:00 PM – 9:30 PM', `a rehearsal with no call keeps its range (${callTimes(fri)})`);
 check(callTimes({ callTime: '18:00' }) === 'Call 6:00 PM', 'a call time alone still says Call');
+check(callTimes({ type: 'Rehearsal' }) === 'Time TBA' && callTimes({ type: 'Event' }) === '', 'a rehearsal with no time set says so, an untimed event does not');
 
 // ── Updated: marked, never what it was (#player-no-history) ──
 const moved = ev('m', '2026-12-11', { startTime: '18:00', endTime: '20:30', location: 'Fellowship Hall',
@@ -2235,6 +2236,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/\{sick \? <p [^>]*><strong>The office will be emailed that you are sick\.<\/strong>/.test(reqSrc) && /\.\.\.\(sick \? \{\} : \{ email \}\)/.test(reqSrc) && (reqSrc.match(/<EmailTick/g) ?? []).length === 1,
     'the sick choice says the office will be emailed, and has no box to tick');
   check(/getElementById\('m-req-kind'\)[^]{0,200}value = 'sick';\s*s\.dispatchEvent\(new Event\('change', \{ bubbles: true \}\)\);/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')) && /<Pick id="m-req-kind"/.test(reqSrc), 'Messages opens the sick choice in Requests');
+  check(/toRequests=\{\(\) => goTo\('m-requests'\)\}/.test(app) && /onPointerDown=\{byHand\}/.test(app),
+    'and goes there as the chip does, with its Send in sight; any press, a mouse click too, ends the re-aim of the jump before it');
   check(/useState<'' \| 'sick' \| 'part' \| 'appIssue' \| 'other'>\(''\)/.test(reqSrc) && /\{!kind \? null :/.test(reqSrc), 'no form is open until the player says what it is about');
   check(/Is this stopping you from doing something\? \(optional\)/.test(reqSrc) && /When did this happen\? \(optional\)/.test(reqSrc)
     && /type="datetime-local"/.test(reqSrc) && /Has this happened before\? \(optional\)/.test(reqSrc) && /Anything else\? \(optional\)/.test(reqSrc)
@@ -2429,7 +2432,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // section, until a hand scrolls; and in Player view the page fills the box
   // under the view's bar, so a jump scrolls the page and never that box.
   check(/aim\(target, \(\) => \{ if \(pinned\.current\) go\(\); \}, go\);/.test(app)
-    && /const watch = new ResizeObserver\(again\);/.test(app)
+    && /const rest = \(\) => place\.closest\('section'\)\?\.getAnimations\(\)\.forEach\(a => a\.cancel\(\)\);\s*rest\(\);\s*go\(\);/.test(app)
+    && /const watch = new ResizeObserver\(\(\) => \{ rest\(\); again\(\); \}\);/.test(app)
+    && /aim\(at, \(\) => at\.scrollIntoView\(/.test(app)
     && /watch\.observe\(main\);/.test(app)
     && /const byHand = \(\) => \{ pinned\.current = false; [^}]*aiming\.current\?\.\(\); \};/.test(app)
     && /style=\{preview \? \{ display: 'flex', height: '100%' \} : \{ display: 'flex' \}\}/.test(app),

@@ -382,7 +382,7 @@ function EquipmentSection({ event, piecesById, tally }: {
  * day (call time, dress, venue, pickup) plus the downbeat, in one card.
  */
 function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensembleName?: string }) {
-  const hasDetails = Boolean((__ORG_PERSONNEL__ && event.startTime) || event.callTime || event.dress || event.venueAddress || event.location || event.pickupTime);
+  const hasDetails = __ORG_PERSONNEL__ || Boolean(event.callTime || event.dress || event.venueAddress || event.location || event.pickupTime);
   const hasProgram = __ORG_PERSONNEL__ && event.type !== 'Concert' ? false : (event.pieceIds ?? []).length > 0;
   const cancelled = event.status === 'Cancelled';
 
@@ -409,10 +409,10 @@ function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensemb
               <span className="pub-daysheet-time">{formatTime(event.callTime)}</span>
             </div>
           )}
-          {event.startTime && (
+          {(__ORG_PERSONNEL__ || event.startTime) && (
             <div className="pub-daysheet-row">
               <span className="pub-daysheet-label">{__ORG_PERSONNEL__ ? tType(event.type) : t('event.concertStarts')}</span>
-              <span className="pub-daysheet-time">{__ORG_PERSONNEL__ ? formatTimeRange(event.startTime, event.endTime) : formatTime(event.startTime)}</span>
+              <span className="pub-daysheet-time">{__ORG_PERSONNEL__ ? formatTimeRange(event.startTime, event.endTime) || t(event.type === 'Concert' || event.type === 'Rehearsal' ? 'card.timeTba' : 'card.allDay') : formatTime(event.startTime)}</span>
             </div>
           )}
           {event.dress && (

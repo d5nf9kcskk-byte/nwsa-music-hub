@@ -97,13 +97,15 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
         <button className="dir-msg-head" onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open}>
           {r.kind === 'timeOff' || r.kind === 'sick' ? <CalendarX size={17} /> : r.kind === 'appIssue' ? <Bug size={17} /> : r.kind === 'other' ? <MessageSquare size={17} /> : <FileMusic size={17} />}
           <span className="dir-msg-from">{lastFirst(who(r))}</span>
-          <span className="dir-msg-topic">{isBlocking(r) ? 'Stopping them · ' : ''}{r.status === 'pending' && isToday(r) ? 'Today · ' : ''}{KIND_WORD[r.kind] ?? 'Request'}{open && r.kind === 'other' ? '' : ` · ${about(r)}`}</span>
+          <span className="dir-msg-topic">{isBlocking(r) ? 'Stopping them · ' : ''}{r.status === 'pending' && isToday(r) ? 'Today · ' : ''}{KIND_WORD[r.kind] ?? 'Request'}{r.kind === 'other' ? '' : ` · ${about(r)}`}</span>
           {r.status !== 'pending' && (
             <span className="dir-msg-replied" style={r.status === 'approved' ? undefined : { background: '#fee2e2', color: '#991b1b' }}>
               {isAnswered(r) ? 'Answered' : r.status === 'approved' ? 'Approved' : 'Declined'}
             </span>
           )}
           <span className="dir-msg-when">{fmtWhen(r.submittedAt)}</span>
+          {/* What a "Something else" says, on a line of its own, in ordinary letters: it was in the small capitals of the kind. */}
+          {!open && r.kind === 'other' && <span style={{ flexBasis: '100%', fontSize: 14, fontWeight: 400 }}>{r.note}</span>}
         </button>
         {open && (
           <div className="dir-msg-body">

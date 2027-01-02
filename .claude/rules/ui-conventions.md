@@ -294,7 +294,8 @@ These change the school site and AISO alike, on purpose.
   piece form from saving a rehearsal onto it. Pinned in
   `scripts/schedule-day-plan.selfcheck.mjs`.
 - **#office-guards and #uncancel are both orgs' now** for Edit Event, and the
-  announcement form asks "Discard changes?" too. `askToClose` lives in
+  announcement form asks "Discard changes?" too. On AISO every typed form does
+  (#hub-check, `ui-look.md`). `askToClose` lives in
   `src/shared/overlayBack.ts`. `cancelPostId(event, posts, events)` never
   offers a post another event also records. The post comes down only after
   the save resolves. Pinned in `schedule-day-plan.selfcheck.mjs` and

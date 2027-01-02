@@ -1035,7 +1035,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
     // A piece row is folded (My parts): open it, so its parts show.
     at.querySelector('details')?.setAttribute('open', '');
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    at.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+    aim(at, () => at.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' }));
     at.setAttribute('tabindex', '-1'); // keyboard and screen readers carry on from the row
     at.focus({ preventScroll: true });
   }
@@ -1126,7 +1126,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
             <button type="button" className="dir-tool-btn" disabled={!!fetching} onClick={() => { void downloadConcert(c.id, parts); }}>
               <FileDown size={16} aria-hidden /> {c.type === 'Concert' ? 'Download for this concert' : 'Download these parts'}
             </button>
-          ) : tick ? <span style={{ ...quietChip, marginLeft: 0 }} title="Stored and checked on this device: they open with no internet"><Check size={11} aria-hidden /> {parts.length === 1 ? 'Your part is' : `All ${parts.length} parts are`} on this device</span> : null}
+          ) : tick ? <span style={{ ...quietChip, display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 0 }} title="Stored and checked on this device: they open with no internet"><Check size={11} aria-hidden /> {parts.length === 1 ? 'Your part is' : `All ${parts.length} parts are`} on this device</span> : null}
         {note && <p role="alert" className="dir-member-error" style={{ marginTop: 8 }}>{note}</p>}
         {missing > 0 && !run && homeFirst && (
           <p style={{ ...muted, marginTop: 6 }}>
@@ -1185,7 +1185,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
       </span>
     );
     // Nothing under it but the same words again: a plain row, with no arrow to tap.
-    if (state === 'unposted' && !parts.length && !scores.length && !desks.length) return <li key={piece.id} id={id} className="dir-member-piece"><div className="dir-member-piece-plain">{what}</div></li>;
+    if (state === 'unposted' && !parts.length && !scores.length) return <li key={piece.id} id={id} className="dir-member-piece"><div className="dir-member-piece-plain">{what}</div></li>;
     return (
       <li key={piece.id} id={id} className="dir-member-piece">
         <details>
@@ -1282,7 +1282,6 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
   const landed = settled;
-  useEffect(() => { if (landed && shell.current) liquidArrive(shell.current); }, [landed]);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(false); // a tap on the menu holds its answer until the player scrolls by hand
   const [here, setHere] = useState(''); // '' until the player scrolls or taps: the first section is lit
@@ -1310,11 +1309,14 @@ export default function MemberApp({ user, signOut, preview, staff }: {
    *  still grow above the place meanwhile (the phone steps' pictures load as they pass), which left a chip's first tap on
    *  an iPhone far short of its section (Dec 2026). */
   function aim(place: Element, again: () => void, go = again) {
+    // A panel still rising into place (liquidArrive) stands 24px low. Aimed at there, it then settled under the menu strip.
+    const rest = () => place.closest('section')?.getAnimations().forEach(a => a.cancel());
+    rest();
     go();
     aiming.current?.();
     const main = place.closest('main');
     if (!main || typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(again);
+    const watch = new ResizeObserver(() => { rest(); again(); });
     const stop = () => { watch.disconnect(); window.clearTimeout(timer); if (aiming.current === stop) aiming.current = null; };
     const timer = window.setTimeout(stop, 3000);
     watch.observe(main);
@@ -1347,7 +1349,12 @@ export default function MemberApp({ user, signOut, preview, staff }: {
   const navigate = useNavigate();
   // Back from an event's page lands where the player left: again once the parts are in, unless they have scrolled.
   const back = useNavigationType() === 'POP';
-  const backTo = useRef(!preview && back && !hash ? leftAt : undefined);
+  const [from] = useState(() => (!preview && back && !hash ? leftAt : undefined));
+  const backTo = useRef(from);
+  // A place is for the visit right after it: one that came by a link starts at the top, and so does Back to it unless they scroll.
+  useEffect(() => { if (!preview && !from) noteLeftAt(''); }, [preview, from]);
+  // On the way back the panels do not rise: standing 24px low, each put the place found 24px out.
+  useEffect(() => { if (landed && !from && shell.current) liquidArrive(shell.current); }, [landed, from]);
   useLayoutEffect(() => {
     const to = backTo.current, place = to && document.getElementById(to.id);
     if (settled && place) aim(place, () => {
@@ -1435,7 +1442,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
         </div>
       </header>
 
-      <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
+      <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onPointerDown={byHand} onKeyDown={byHand}>
         <div className="dir-member-layout">
           <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page" aria-busy={!menuReady}>
             {menuGroups.map(({ name, items }) => (
@@ -1706,7 +1713,7 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 <p style={muted}>Messages and section chats are not shown in Player view, so looking here never marks a player's messages as read.</p>
               </section>
             ) : view && personnelId && (
-              <MemberMessages personnelId={personnelId} sections={playerSections(person, view, calls.map(e => e.id))} mutedStyle={muted} />
+              <MemberMessages personnelId={personnelId} sections={playerSections(person, view, calls.map(e => e.id))} mutedStyle={muted} toRequests={() => goTo('m-requests')} />
             )}
 
             {/* ── Sheet music and app-issue requests (#member-requests) ── */}
@@ -1825,8 +1832,8 @@ export default function MemberApp({ user, signOut, preview, staff }: {
                 );
               })}
               {view?.contact.payMethod ? (
-                <p style={{ ...muted, marginTop: 10, display: 'flex', gap: 6, alignItems: 'center', overflowWrap: 'anywhere' }}>
-                  <Wallet size={13} aria-hidden style={{ flex: 'none' }} /> We pay you by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
+                <p style={{ ...muted, marginTop: 10, overflowWrap: 'anywhere' }}>
+                  <Wallet size="1em" aria-hidden style={{ verticalAlign: '-.14em', marginRight: 6 }} />We pay you by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
                   {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Not right? Tell the office.
                 </p>
               ) : null}

@@ -26,6 +26,8 @@ import { fmtAt as when, useBroadcastTo, useBroadcasts, useMailLeft, useSectionLi
 import { useMinuteTick } from '../hooks/useAnnouncements';
 import { WhenCard, SendWhen } from '../components/WhenFields';
 import { deviceElsewhere, fmtWhen, momentOf, tomorrowMorning } from '../../shared/whenPick';
+import { registerOverlayClose } from '../../shared/overlayBack';
+import { keepTimes } from '../utils';
 import {
   BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, contractedSections, hasTaxId, linkOk, officeDraftKey, chosenPlayers, onlyBroadcasts, previewReach, rowLabel, messageQuestion,
   staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
@@ -88,6 +90,7 @@ function Inbox({ all, markRead, loading, onWrite }: { all: ThreadSummary[]; mark
   const { personnel } = usePersonnel();
   const { members } = useMemberEntries();
   const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => (open ? registerOverlayClose(() => setOpen(null)) : undefined), [open]);
   const [picking, setPicking] = useState(false);
   const known = new Set(threads.map(t => t.personnelId));
   const nameOf = (id: string) => personnel.find(p => p.id === id)?.name ?? threads.find(t => t.personnelId === id)?.name ?? 'Player';
@@ -361,7 +364,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
             onDate={v => { setSendDate(v); setTouched(true); }} onTime={v => { setSendTime(v); setTouched(true); }} />
         </WhenCard>
       )}
-      <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 8 }} disabled={!ready || busy} onClick={() => { void go(); }}>
+      <button className="dir-btn dir-btn-primary off-send" disabled={!ready || busy} onClick={() => { void go(); }}>
         <SendIcon size={15} /> {busy ? (later ? 'Scheduling…' : 'Sending…') : later ? 'Schedule' : 'Send'}
       </button>
       {failed && <p role="alert" className="off-hint off-warn">That did not send. Check your connection and try again.</p>}
@@ -402,7 +405,7 @@ function Sent({ events }: { events: CalendarEvent[] }) {
               <span className="off-row-main">
                 <span className="off-row-title" style={{ display: 'block' }}>{b.subject}</span>
                 <span className="off-row-sub" style={{ display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-                  {audience} · {waitingToSend && b.sendAt ? `Scheduled for ${fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}` : when(b.sendAt ?? b.queuedAt)}{b.byEmail && b.byEmail !== mine ? ` · ${b.byEmail}` : ''}
+                  {audience} · {keepTimes(waitingToSend && b.sendAt ? `Scheduled for ${fmtWhen(b.sendAt, TZ, deviceElsewhere(TZ))}` : when(b.sendAt ?? b.queuedAt))}{b.byEmail && b.byEmail !== mine ? ` · ${b.byEmail}` : ''}
                 </span>
               </span>
               <span className={`off-pill ${pill.tone}`}>{pill.text}</span>
@@ -467,15 +470,15 @@ function ChatLinks() {
       {loading || rosterLoading ? <p className="dir-loading" role="status">Loading…</p> : (
         <>
           <label className="off-label" htmlFor="off-link-section">Section</label>
-          {/* Its saved link comes into the box, unless a link is there that is not saved yet. */}
-          <Pick id="off-link-section" className="dir-select off-field" value={section} onChange={e => { if (!link || link === saved(section)) setDraft(saved(e.target.value)); setSection(e.target.value); }}>
+          {/* Its own saved link comes into the box. Only a link pasted before any section was chosen stays. */}
+          <Pick id="off-link-section" className="dir-select off-field" value={section} onChange={e => { if (section || !link) setDraft(saved(e.target.value)); setSection(e.target.value); }}>
             <option value="">Choose a section…</option>
             {[...sections, ...gone].map(s => <option key={s} value={s}>{s}</option>)}
           </Pick>
           <label className="off-label" htmlFor="off-link">Chat link</label>
           <LineBox id="off-link" ref={box} className="dir-input off-field" placeholder="https://…" value={draft} onChange={e => setDraft(e.target.value)} aria-invalid={bad} />
           {bad && <p className="off-hint off-warn">A link starts with https:// and has no spaces.</p>}
-          <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 8 }} disabled={!section || !link || bad || link === saved(section)} onClick={() => { void save(section, link); }}>Save</button>
+          <button className="dir-btn dir-btn-primary off-send" disabled={!section || !link || bad || link === saved(section)} onClick={() => { void save(section, link); }}>Save</button>
           {linked.length > 0 && <p className="off-label" style={{ marginTop: 18 }}>Sections with a link</p>}
           {linked.map(s => (
             <div key={s} className="off-link-row">

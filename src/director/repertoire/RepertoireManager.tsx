@@ -12,6 +12,7 @@ import { cardPieces, upcomingFirst } from '../../shared/studentRepertoire';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { askToClose } from '../../shared/overlayBack';
 import { chartPieceIds } from '../../shared/concertRosters';
 import type { RepertoirePiece, CalendarEvent, Ensemble, PieceMovement, PiecePartLink, SeatingChart } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
@@ -197,7 +198,8 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
         </div>
       </div>
       {__ORG_PERSONNEL__ && p.memberParts?.length ? (
-        <span className="dir-rep-parts">{p.memberParts.length} {p.memberParts.length === 1 ? 'part' : 'parts'}</span>
+        // The score is not a part: counted as one, a piece with its score alone said "1 part".
+        <span className="dir-rep-parts">{(n => (n ? `${n} ${n === 1 ? 'part' : 'parts'}` : 'Score only'))(p.memberParts.filter(m => m.role !== 'score').length)}</span>
       ) : __ORG_PERSONNEL__ && p.tacet ? (
         <span className="dir-rep-parts" title="The orchestra does not play it: off players' lists, a TACET page in their part books.">Tacet</span>
       ) : null}
@@ -326,7 +328,9 @@ function RepertoireForm({
     const init = piece ? pieceEnsembleIds(piece) : (lockedEnsembleId ? [lockedEnsembleId] : []);
     return init.length ? init : (ensembles[0] ? [ensembles[0].id] : []);
   });
-  const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
+  /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
+  const leave = () => askToClose(!!panelRef.current?.dataset.typed, onBack);
+  const panelRef = useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? leave : onBack, true, { closeOnBack: true });
   const [title, setTitle] = useState(piece?.title ?? '');
   const [fullTitle, setFullTitle] = useState(piece?.fullTitle ?? '');
   const [composer, setComposer] = useState(piece?.composer ?? '');
@@ -580,7 +584,7 @@ function RepertoireForm({
         {__ORG_PERSONNEL__ ? (
           <>
             <div className="dir-assign-page-top">
-              <button type="button" className="dir-drawer-back" onClick={onBack}>
+              <button type="button" className="dir-drawer-back" onClick={leave}>
                 <ChevronLeft size={16} /> Back
               </button>
             </div>
@@ -992,7 +996,7 @@ function RepertoireForm({
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className={__ORG_PERSONNEL__ ? 'dir-assign-form-footer' : 'dir-drawer-footer'}>
-          <button className="dir-btn dir-btn-ghost" onClick={onBack}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? leave : onBack}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !canSave}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -1004,7 +1008,7 @@ function RepertoireForm({
   // assignment editor (#assignment-page). NWSA keeps the side drawer
   // (Grant, 2026-12-04). Esc and the phone's Back close both through useModalA11y.
   return __ORG_PERSONNEL__ ? (
-    <div className="dir-tab-page dir-assign-page dir-assign-form-page" role="region" aria-label={label} tabIndex={-1} ref={panelRef}>
+    <div className="dir-tab-page dir-assign-page dir-assign-form-page" role="region" aria-label={label} tabIndex={-1} ref={panelRef} onInput={e => { e.currentTarget.dataset.typed = '1'; }}>
       <div>{inner}</div>
     </div>
   ) : (
@@ -1139,7 +1143,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
         <div className="dir-drawer-body">
           {byline && <p className="dir-piece-byline">{byline}{piece.duration ? ` · ${piece.duration} min` : ''}</p>}
           {concerts.length > 0 && (
-            <p className="dir-piece-byline">{concerts.map(c => `${c.title || c.type} · ${parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`).join('; ')}</p>
+            <p className="dir-piece-byline">{concerts.map(c => `${c.title || c.type}${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· ${__ORG_PERSONNEL__ ? parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') : parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`).join('; ')}</p>
           )}
           {piece.memberParts?.length
             ? <PostedParts parts={piece.memberParts} title={piece.title} />

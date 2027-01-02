@@ -329,7 +329,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   replace: leaveOverlays() })` (`src/shared/overlayBack.ts`): the new page
   takes the overlays' history entry. A pushed move is undone by that entry's
   pop, and on a phone the Schedule day page keeps the entry until Schedule
-  unmounts, so waiting for the pop never ends.
+  unmounts, so waiting for the pop never ends. The office's `go()` does it for
+  every menu row (#hub-check).
 - **On AISO the urgent-post relay** (`announcements/urgentRelay.ts`) is a
   no-op: AISO has no family push, and players get phone alerts through their
   own page.

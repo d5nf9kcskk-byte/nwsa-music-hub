@@ -220,7 +220,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, calls, piec
                   Tick this if it cannot wait. At most one email goes every two hours.
                 </EmailTick>
               )}
-              <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!ready || sending} onClick={() => void submit()}>
+              <button className="dir-btn dir-btn-primary" disabled={!ready || sending} onClick={() => void submit()}>
                 <Send size={14} /> {sending ? 'Sending…' : sick ? 'Send sick notice' : issue ? 'Send report' : 'Send request'}
               </button>
               <p role={sent && WARN.has(sent) ? 'alert' : 'status'}
