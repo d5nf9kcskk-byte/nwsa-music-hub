@@ -84,10 +84,10 @@ function StudentCardInner({ student, record, onToggle, isSub, lesson, onLesson, 
               📋 {plannedAbsence.status === 'declined' ? 'Asked ahead, declined' : 'Reported ahead'}
               {plannedAbsence.category ? `\u00a0· ${ABSENCE_CATEGORY_LABEL[plannedAbsence.category]}` : ''}:
               {' '}{plannedAbsence.reason}{plannedAbsence.status === 'declined'
-                ? '; mark them as you see fit'
+                ? '\u00a0· Mark them as you see fit'
                 : plannedAbsence.category === 'arriving-late'
-                  ? '; not absent; mark Late (Excused) only if they arrive after the start'
-                  : '; tap Absent (Excused) to accept'}
+                  ? '\u00a0· Not absent: mark Late (Excused) only if they arrive after the start'
+                  : '\u00a0· Tap Absent (Excused) to accept'}
               {plannedAbsence.photoPath && (
                 <button
                   type="button"

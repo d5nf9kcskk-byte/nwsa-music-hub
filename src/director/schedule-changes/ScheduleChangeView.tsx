@@ -385,7 +385,7 @@ function SentencePage({ student, students, ensembles, events, eventsById, prefil
           'Mark them Late (Excused) if they arrive after the start, or leave them Present if they’re there on time.',
         ]
       : verb === 'out' ? [
-          `${fromName}’s roll ${whenText}: ${student.name} is off the roster, shows on Who’s Out with the reason.`,
+          `${fromName}’s roll ${whenText}: ${student.name} is off the roster and shows on Who’s Out with the reason.`,
           'Staff-only: no family banner. Directors get a heads-up on Today.',
         ]
       : [

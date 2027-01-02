@@ -127,7 +127,7 @@ assert(closed === 1, 'a click with no press before it must not close');
   const pub = (p: string) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
   for (const p of ['PublicAbsence', 'PublicCopyRequest', 'PublicSignup', 'PublicContact', 'PublicCheckin', 'components/SubmissionForm'])
     assert(pub(`${p}.tsx`).includes('<div key="form" data-asks '), `${p}: the form's root has data-asks and its own key`);
-  assert(pub('PublicLayout.tsx').includes('useAskBeforeLeaving()') && pub('components/PlannedAbsence.tsx').includes('backdropClose(leave)'), 'a public form asks before it goes');
+  assert(/^ {2}useAskBeforeLeaving\(\);$/m.test(pub('PublicLayout.tsx')) && pub('components/PlannedAbsence.tsx').includes('backdropClose(leave)'), 'a public form asks before it goes');
 }
 
 console.log('backdropClose.selfcheck: all assertions passed');

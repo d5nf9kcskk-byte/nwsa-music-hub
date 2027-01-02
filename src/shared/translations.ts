@@ -137,7 +137,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'misc.subscribe':         { en: 'Subscribe',                es: 'Suscribirse' },
 
   // ── Alert strips (GlobalAlerts + Home banner) ───────────────────────────
-  'alert.allClear':           { en: 'No cancellations today: everything as scheduled', es: 'Hoy no hay cancelaciones, todo sigue como estaba programado' },
+  'alert.allClear':           { en: 'No cancellations today: everything as scheduled.', es: 'Hoy no hay cancelaciones, todo sigue como estaba programado.' },
   'alert.cancelledToday':     { en: 'CANCELLED today',      es: 'CANCELADO hoy' },
   'alert.changedToday':       { en: 'Changed today',        es: 'Cambió hoy' },
   'alert.scheduleChangeToday':{ en: 'Schedule change today',es: 'Cambio de horario hoy' },
@@ -363,7 +363,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'event.seeFullCalendar':  { en: 'See the full calendar',       es: 'Ver el calendario completo' },
   'event.scheduleChange':   { en: 'Schedule change:',            es: 'Cambio de horario:' },
   'event.notOnCalendar':    { en: "This event isn't on the calendar anymore.", es: 'Este evento ya no está en el calendario.' },
-  'event.todaySuffix':      { en: ' today',                     es: ' hoy' },
+  'event.todaySuffix':      { en: '(today)',                    es: '(hoy)' },
   // Spanish drops the {type} word on purpose: "clase" is feminine and
   // "concierto" masculine, so a single templated sentence can't agree with
   // both. The generic "evento" always agrees.
@@ -952,8 +952,8 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'sa.youHave.one':       { en: 'You have a form to fill out', es: 'Tienes un formulario por llenar' },
   'sa.youHave.other':     { en: 'You have {count} forms to fill out', es: 'Tienes {count} formularios por llenar' },
   'sa.open':              { en: 'Forms are open', es: 'Hay formularios abiertos' },
-  'sa.closesToday':       { en: ', closes today', es: ', cierra hoy' },
-  'sa.by':                { en: ', by {date}', es: ', hasta el {date}' },
+  'sa.closesToday':       { en: ' (closes today)', es: ' (cierra hoy)' },
+  'sa.by':                { en: ' (by {date})', es: ' (hasta el {date})' },
   'sa.more':              { en: '\u00a0· +{count} more', es: '\u00a0· +{count} más' },
   'play.title':           { en: 'Playing today', es: 'Tocan hoy' },
   'play.guest':           { en: 'guest', es: 'invitado' },
@@ -982,11 +982,8 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
     'alert.allClear':           { en: 'No cancellations today', es: 'Hoy no hay cancelaciones' },
     'search.placeholder':       { en: 'Search the Hub', es: 'Buscar en el Hub' },
     'nav.searchPlaceholder':    { en: 'Search the Hub', es: 'Buscar en el Hub' },
-    'event.todaySuffix':        { en: '(today)', es: '(hoy)' },
     'event.detailsComing':      { en: 'Details coming. Check back soon.', es: 'Pronto habrá más detalles. Vuelve a revisar.' },
     'season.noUpcoming':        { en: 'No upcoming concerts. The rest of the season is below.', es: 'No hay conciertos próximos. El resto de la temporada está abajo.' },
-    'sa.closesToday':           { en: ', closes today', es: ', cierra hoy' },
-    'sa.by':                    { en: ', by {date}', es: ', hasta el {date}' },
     'home.comingUpRehearsals':  { en: 'Upcoming rehearsals', es: 'Próximos ensayos' },
     'home.comingUpConcerts':    { en: 'Upcoming concerts', es: 'Próximos conciertos' },
     'su.noTimes':               { en: 'No times listed yet. Check back soon.', es: 'Todavía no hay horarios. Vuelve a revisar pronto.' },

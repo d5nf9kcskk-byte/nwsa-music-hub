@@ -128,7 +128,7 @@ function AlertStrip({ onHome }: { onHome: boolean }) {
             className="pub-urgent-banner"
           >
             <Siren size={15} style={{ verticalAlign: '-2.5px' }} /> <strong>{a.title}</strong>
-            {a.body ? `: ${preview(a.body, 90)}` : ''}
+            {a.body ? `\u00a0· ${preview(a.body, 90)}` : ''}
             {isStaff ? `\u00a0· ${t('alert.edit')}` : ''}
           </Link>
         )}

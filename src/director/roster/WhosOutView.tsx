@@ -331,7 +331,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                 <div className="dir-sub-info">
                   <div className="dir-sub-name">{lastFirst(o.student!.name)}</div>
                   <div className="dir-sub-instr">
-                    Pulled {o.startDate === o.endDate ? '' : `${o.startDate} → ${o.endDate} `}: {o.reason || 'no reason recorded'}
+                    Pulled{o.startDate === o.endDate ? '' : ` ${o.startDate} → ${o.endDate}`}: {o.reason || 'no reason recorded'}
                   </div>
                 </div>
                 <span className="dir-status-badge absent">Pulled</span>

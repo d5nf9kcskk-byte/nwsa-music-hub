@@ -15,7 +15,7 @@ import { isSharedBlock, sharedBlockLabel } from './sharedBlock.ts';
 // file under Node's type-stripping loader, which cannot resolve an
 // extensionless relative import (same rule as signupEligibility.ts).
 import { richTextToPlain, safeHref } from './richTextParse.ts';
-import { changeNoteBesideStatus } from './changeNoteEs.ts';
+import { changeNoteBesideStatus, noteWithWord } from './changeNoteEs.ts';
 import { clockToMinutes } from './eventPerformers.ts';
 import { formatClock24 } from './signupBooking.ts';
 
@@ -282,7 +282,7 @@ export function icsDescription(event: IcsEventLike, lookups: IcsLookups): string
   const parts: string[] = [];
   const ensNames = (event.ensembleIds ?? []).map(lookups.ensembleName).filter(Boolean).join(', ');
   if (ensNames) parts.push(isSharedBlock(event) ? `Combined block: ${ensNames}` : ensNames);
-  if (event.changeNote) parts.push(`⚠ Changed: ${event.changeNote}`);
+  if (event.changeNote) parts.push(`⚠ ${noteWithWord(event.changeNote)}`);
   // High up, right under who is playing: a subscriber looking at a two-hour
   // block in their calendar needs to know we are on for twenty minutes of it.
   if (event.slot) parts.push(event.slot);

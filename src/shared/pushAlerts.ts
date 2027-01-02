@@ -233,7 +233,7 @@ export function buildPushPayload(
   const names = (event.ensembleIds ?? []).map(id => ensembleNames[id]).filter(Boolean);
   const what = clean(event.title)
     || (names.length > 0 ? `${names.join(', ')} ${typeWord.toLowerCase()}` : typeWord);
-  let body = `${pushWord(lang, 'today')}: ${PERSONNEL && event.status !== 'Cancelled' ? 'Updated' : clean(event.changeNote)}`;
+  let body = `${pushWord(lang, 'today')}${PERSONNEL ? ': ' : '\u00a0· '}${PERSONNEL && event.status !== 'Cancelled' ? 'Updated' : clean(event.changeNote)}`;
   if (body.length > MAX_BODY) body = `${body.slice(0, MAX_BODY - 1)}…`;
   const base = publicUrl.endsWith('/') ? publicUrl : `${publicUrl}/`;
   const id = clean(event.id);

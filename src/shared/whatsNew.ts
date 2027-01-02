@@ -129,6 +129,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Under Requests, choose what it is about from one list.',
       'Open a rehearsal or a concert and go back: your page is where you left it.',
+      'A form asks before it throws away what you typed.',
     ],
   }] : []),
   // The layer's name on the marking bar alone (#reader-layer-name). Personnel orgs only.

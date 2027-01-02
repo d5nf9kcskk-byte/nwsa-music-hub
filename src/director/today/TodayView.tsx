@@ -246,7 +246,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
           <UserCog size={16} />
           <div className="dir-staff-notice-text">
             {n.text}
-            {n.createdBy && <span className="dir-staff-notice-by">, {n.createdBy}</span>}
+            {n.createdBy && <span className="dir-staff-notice-by"> ({n.createdBy})</span>}
           </div>
           <button className="dir-icon-btn" onClick={() => dismissNotice(n.id)} aria-label="Dismiss notice">×</button>
         </div>

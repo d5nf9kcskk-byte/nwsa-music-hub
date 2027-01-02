@@ -63,6 +63,9 @@ assert(fields.includes('create') && go.includes('opts?.create') && shell.split('
   'go() must read "create" and hand it to both screens that open a new form (Calendar and Announcements).');
 assert(!/p\.set\('create'/.test(go) && !/\bstate:/.test(go) && !intent.includes('create') && !key.includes('create'),
   '"create" must never be in the address, in history state or in intentKey: Back and reload would open the form again.');
+// Forgotten only once the screen is up: in the shell itself it was forgotten while the screen's file was still on its way.
+assert(/<Suspense key=\{tab\} fallback=\{LOADING\}>\s*\{__ORG_PERSONNEL__ && <SaidOnce /.test(shell) && shell.split('<SaidOnce ').length === 2,
+  'SaidOnce is drawn inside the screen\'s own Suspense, or "New announcement" opens the list.');
 const kept = fields.filter(f => f !== 'create');
 
 // The menu and an open page (Jan 2027, #hub-check): a page opened over a screen holds one history entry, and a plain

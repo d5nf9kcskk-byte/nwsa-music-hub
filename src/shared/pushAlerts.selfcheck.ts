@@ -225,7 +225,7 @@ for (const lang of ['en', 'es'] as const) {
   check(p.body.includes('Moved to Room 214'), `payload (${lang}) carries the change note`);
   check(p.url === 'https://example.org/hub/event/e1', `payload (${lang}) opens the event page`);
 }
-check(buildPushPayload(loaded, {}, 'es', 'https://x/').body.startsWith('Hoy:'), 'Spanish app words');
+check(buildPushPayload(loaded, {}, 'es', 'https://x/').body.startsWith('Hoy\u00a0· '), 'Spanish app words');
 
 /* ── Doc ids ───────────────────────────────────────────────────────────── */
 const id = await subscriptionDocId('abc');
@@ -289,6 +289,7 @@ check(isSubscriptionDocId(id) && !isSubscriptionDocId('../students/x'), 'doc id 
   const school = await import('./ics.ts');
   const desc = (m: typeof school, e: object) => m.icsDescription({ id: 'x', date: '2026-12-20', ensembleIds: [], ...e } as never, { ensembleName: () => undefined });
   check(desc(school, { changeNote: 'Was Johns Creek' }).includes('Changed: Was Johns Creek'), 'school .ics notes keep the change note');
+  check(['Changed: now 1:10 PM', 'Cancelled: snow', 'Changed'].every(n => desc(school, { changeNote: n }).endsWith(`⚠ ${n}`)), 'a note that says Changed or Cancelled itself is not told so twice');
   const FRESH = '?personnel'; // a fresh module copy, read with the define on
   (globalThis as { __ORG_PERSONNEL__?: boolean }).__ORG_PERSONNEL__ = true;
   const ics = await import(`./ics.ts${FRESH}`) as typeof school;

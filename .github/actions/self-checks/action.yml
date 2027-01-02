@@ -878,6 +878,15 @@ runs:
       run: node --experimental-strip-types functions/src/memberMail.selfcheck.ts
       shell: bash
 
+    # The words of these come from files in src/, so a change to them in the app
+    # must fail here and not first in the functions deploy.
+    - name: Check the grade email, the lesson log email and the phone alert
+      run: |
+        node --experimental-strip-types functions/src/gradeMail.selfcheck.ts
+        node --experimental-strip-types functions/src/lessonLogMail.selfcheck.ts
+        node --experimental-strip-types functions/src/pushSend.selfcheck.ts
+      shell: bash
+
     # The workbook's doorbell (#aiso-personnel step 4): a ring carries no
     # data, an unlinked workbook gets nothing, and the sync keeps its rhythm.
     - name: Check the sheet doorbell

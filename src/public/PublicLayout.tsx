@@ -232,7 +232,7 @@ export function PublicLayout() {
   const pathname = location.pathname;
   // On a phone the page opened part-way down, where the last one was left, and Back lost the place.
   useKeepPlace(pathname);
-  if (!__ORG_PERSONNEL__) useAskBeforeLeaving(); // eslint-disable-line react-hooks/rules-of-hooks -- a build-time literal, never a condition that changes
+  useAskBeforeLeaving();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);

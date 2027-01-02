@@ -69,7 +69,9 @@ export function changeNoteBesideStatus(e: HasChangeNote & { status?: string }, l
  *  word alone gives nothing. */
 export const noteAlone = (note?: string): string =>
   (note ?? '').trim().replace(/^(cancell?ed|changed|cancelad[oa]|cambiad[oa])\s*([:.,!–—-]\s*|$)/i, '').replace(/^./, c => c.toUpperCase());
-/** The same at the end of a row. */
+/** A change's note where nothing has said so yet (calendar notes): one that begins with the word already is left as it is. */
+export const noteWithWord = (note: string): string => (/^(cancell?ed|changed|cancelad[oa]|cambiad[oa])\b/i.test(note.trim()) ? note : `Changed: ${note}`);
+/** `noteAlone` at the end of a row. */
 export const noteAfterWord = (note?: string): string => noteAlone(note) && `\u00a0· ${noteAlone(note)}`;
 
 /**

@@ -435,11 +435,12 @@ function pickShell(me: CurrentDirector | null): 'staff' | 'teacher' | 'classroom
   return 'staff';
 }
 
-/** AISO only: forgets DirNavOpts.create once the page it was for is up. */
-function useSaidOnce(setStarting: (tab: null) => void) {
+/** AISO only: forgets DirNavOpts.create once the page it was for is up. Drawn beside the screen, inside its Suspense: an
+ *  effect there waits for the screen's file, so a form asked for early still opens. */
+function SaidOnce({ setStarting }: { setStarting: (tab: null) => void }) {
   const { key } = useLocation();
-  // Said once: the address has moved on, so the form is open.
   useEffect(() => setStarting(null), [key, setStarting]);
+  return null;
 }
 
 export default function DirectorApp() {
@@ -675,8 +676,6 @@ export default function DirectorApp() {
   useLayoutEffect(() => { document.querySelector('.dir-content')?.scrollTo({ top: 0 }); }, [tab]);
   // After that reset, on purpose: effects run in order, so Back's place wins over the top.
   useKeepPlace(tab);
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- a build-time constant: the same branch every render
-  if (__ORG_PERSONNEL__) useSaidOnce(starting![1]);
   const office = !!me && shell === 'staff';
   useEffect(() => {
     if (!office) return;
@@ -845,6 +844,7 @@ export default function DirectorApp() {
             {TAB_HINTS[tab] && tab !== 'today' && tab !== 'myLessons' && <Tip>{TAB_HINTS[tab]}</Tip>}
             {/* Keyed, so a tap shows the new page's own line at once and never holds the old page. */}
             <Suspense key={tab} fallback={LOADING}>
+            {__ORG_PERSONNEL__ && <SaidOnce setStarting={starting![1]} />}
             {tab === 'gradebook'       && !__ORG_PERSONNEL__ && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
             {tab === 'roll' && TakeRollPage && <Suspense fallback={LOADING}><TakeRollPage key={intentKey} initialEventId={intent.eventId} initialDate={intent.date} /></Suspense>}

@@ -60,7 +60,7 @@ export function EnsembleAlerts({
               </span>}
               <span className="pub-ens-alert-body">
                 <Siren size={14} /> <strong>{a.title}</strong>
-                {a.body ? `: ${preview(a.body, 100)}` : ''}
+                {a.body ? `\u00a0· ${preview(a.body, 100)}` : ''}
               </span>
             </Link>
           );

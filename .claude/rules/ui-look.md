@@ -406,7 +406,7 @@ marked AISO:
   adds `useBackCloses()`. A button elsewhere that would take a form away asks
   `mayLeave()` first. A save closes at once, and an untouched form asks nothing.
   A public form carries `data-asks` and a `key` on its root
-  (`src/public/askBeforeLeaving.ts`, the school only so far). Pinned in
+  (`src/public/askBeforeLeaving.ts`, both sites). Pinned in
   `backdropClose.selfcheck.ts`.
 - **A page that scrolls inside `#main` keeps its place**
   (`src/shared/keepPlace.ts`): the office, and the public pages on a phone.
