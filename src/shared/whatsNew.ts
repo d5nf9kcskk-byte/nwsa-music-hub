@@ -243,6 +243,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // Recordings, closer to Newzik's (#reader-takes, #reader-recordings-list). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-home-tools',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Metronome and tuner on your home page',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Under Music, Metronome and Tuner open without opening a part, with the same settings as in the reader.'],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-recordings',
     personnel: true,
     date: '2027-01-01',

@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/director/member/ReaderTools.tsx"
+  - "src/director/member/HomeTools.tsx"
   - "src/director/member/practice*.ts"
   - "src/director/member/readerTools.css"
   - "src/director/member/tunerKeys*.ts"
@@ -93,3 +94,6 @@ must not regress.
   through a Fourier transform (`detectPitch`: adding every pair took 4 ms a reading on a fast Mac, eleven times a
   second). The tempo is told to the reader once the slider rests (`FOOT_MS`), since telling it draws the whole reader.
   A beat or a reading sets state in its own card or an attribute, never in the reader. Stop closes the click's audio.
+- **From the home page** (#reader-home-tools, `HomeTools.tsx`): the same cards over the player's page, in a holder that
+  takes no touch. It keeps the account's settings as the reader does (`keepSetup`), and it is unmounted when the card
+  shuts or a part opens, so nothing clicks or listens unseen.

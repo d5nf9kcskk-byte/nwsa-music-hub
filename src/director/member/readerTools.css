@@ -140,6 +140,11 @@ input.dir-reader-tool-big[aria-invalid], input.dir-reader-pitch[aria-invalid] { 
 @media (max-height: 500px) { .dir-part-reader[data-draw] .dir-part-reader-drone { right: calc(56px + var(--rd-r)); } }
 /* The piano has the foot of the screen: the fork goes to the top, off its keys. */
 .dir-part-reader:has(> .dir-reader-piano) > .dir-part-reader-drone { bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
+/* From the home page (#reader-home-tools): no reader under the card, so what holds it covers and takes nothing. */
+.dir-part-reader.dir-home-tools { display: block; padding-top: env(safe-area-inset-top); background: none; pointer-events: none; }
+.dir-home-tools > * { pointer-events: auto; }
+/* Its point aims at a button of the reader's foot, and there is none. */
+.dir-home-tools .dir-part-reader-changes::after { display: none; }
 /* Settings: the common pitches, the one in use filled. */
 .dir-reader-page .dir-reader-tool-row > button[aria-pressed="true"] { background: var(--rd-on); border-color: var(--rd-on); color: var(--rd-on-ink); }
 .dir-reader-tuner, .dir-reader-pipe { animation: rd-tool-fade 300ms ease-out; }
