@@ -134,6 +134,11 @@ export function fillLabel(c: SectionCard): string {
 
 export const isOpen = (c: SectionCard) => c.name !== '' && c.needed != null && c.people.length < c.needed;
 
+/** May this section's card come off the concert (#empty-section)? Nobody sits in it, no chair count is typed for it,
+ *  and another section stays: an empty list would bring every roster section back (sectionCards). */
+export const comesOff = (c: SectionCard, cards: SectionCard[]) =>
+  c.name !== '' && !c.people.length && c.needed == null && cards.some(x => x.name !== '' && x !== c);
+
 const seatsOf = (xs: Pick<Personnel, 'seat'>[]) => xs.map(p => p.seat).filter((s): s is number => s != null);
 
 /**

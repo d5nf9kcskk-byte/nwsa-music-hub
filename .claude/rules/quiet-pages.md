@@ -131,7 +131,8 @@ A page gets loud one button and one paragraph at a time. So:
   schedule (`sched.changes`) and the times they booked. A fold with nothing in
   it is not drawn.
 - **AISO draws the same `PublicHome` and `PublicLayout`** in its own order,
-  with nothing folded. `quietPublic.css` is empty there, so new public styles
+  with nothing folded, and no tile or button that repeats the tab bar or the
+  menu (My page and Our ensemble stay: neither is there). `quietPublic.css` is empty there, so new public styles
   go in it and never in `public.css`, `hub2Public.css`, `pubShell.css` or
   `nowNext.css`.
 

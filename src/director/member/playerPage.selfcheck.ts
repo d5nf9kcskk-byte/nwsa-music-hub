@@ -262,6 +262,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   const w = bookWords({});
   check(w.name === 'All my music' && w.open === 'Open all my music' && w.order === 'concert order' && /^Every piece you play on this concert, in concert order, as one book/.test(w.line),
     'a player\'s whole book is "All my music", opened by "Open all my music", every piece in concert order');
+  check(w.save === 'Save all my parts as one PDF' && bookWords({ scores: true }).save === 'Save all my scores as one PDF', 'one button saves the whole concert, and says it is one PDF (#save-all)');
   check(bookWords({ scores: true }).open === 'Open all my scores' && !/rehearsal/.test(String(bookWords)),
     'a conductor\'s book is their scores, and there is no book in rehearsal order (Grant, 2026-12-19: "Don\'t put that up for the rehearsals")');
   const entries = [
@@ -307,7 +308,8 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   check(at('{music.sections.map(({ concert, list, book }) => (') > 0
     && at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })} rows={rowsOf(book.parts)}') > at('{music.sections.map(')
     && at('{book && concertDownload(concert, book.parts, true)}') > at('<BookButton words={bookWords({ scores: conducted.has(concert.id) })}')
-    && at('<ol className="dir-member-pieces"') > at('{book && concertDownload(concert, book.parts, true)}')
+    && at('{book && saves && rowsOf(book.parts).filter(r => r.state !== \'tacet\').length > 1 && (') > at('{book && concertDownload(concert, book.parts, true)}')
+    && at('<ol className="dir-member-pieces"') > at('{book && saves && ')
     && /\{list\.map\(p => pieceRow\(p, partsOn\(p, \[concert\]\), studyScores\(p, \[concert\]\), music\.rowIds\.get\(`\$\{concert\.id\}\|\$\{p\.id\}`\), concert\.id, someMissing\(book\?\.parts\)\)\)\}/.test(parts)
     && /\{music\.other\.map\(\(\{ piece, parts, scores \}\) => pieceRow\(piece, parts, scores, music\.rowIds\.get\(`\|\$\{piece\.id\}`\)\)\)\}/.test(parts)
     && !/One piece at a time|Saved on this device/.test(parts) && !/<BookCard|m-program|PROGRAM_CHIP|Your part is up/.test(page)
@@ -700,15 +702,15 @@ check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-
   'the phone\'s menu strip is near solid under the look');
 // Grant, 2026-12-19: the header and the strip ran to the screen's edges. The
 // header stands on the cards' gutter (--m-edge-*, built from --m-gutter), the
-// layout and the strip on the same gutter, and the strip's ends fade on a phone.
+// layout and the strip on the same gutter, and nothing in the strip slides off it (#short-menu).
 {
   const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
   check(/:root \.dir-app\.dir-member > \.dir-header\.dir-header \{\s*margin: 12px var\(--m-edge-r\) 4px var\(--m-edge-l\);/.test(css)
     && /--m-edge-l: max\(calc\(var\(--m-gutter\) \+ env\(safe-area-inset-left\)\)/.test(css)
     && /\.dir-member-layout \{[^}]*padding: 0 var\(--m-gutter\) 40px;/.test(css)
     && /\.dir-member-nav \{[^}]*padding: 12px calc\(var\(--m-gutter\) \+ env\(safe-area-inset-right\)\)/.test(css)
-    && /@media \(max-width: 1023\.98px\) \{\s*\.dir-member-nav \{\s*--m-fade: linear-gradient[^}]*mask-image: var\(--m-fade\);/.test(css),
-  'the header, the cards and the menu strip share one gutter, and the strip\'s ends fade on a phone');
+    && /\.dir-member-nav \{ flex-wrap: wrap; gap: 4px; \}/.test(css) && !/\.dir-member-nav \{[^}]*overflow/.test(css),
+  'the header, the cards and the menu strip share one gutter, and on a phone what does not fit takes a second line: nothing slides past the edge');
 }
 
 // ── A refused part says why (memberPart's own words); only a request that
@@ -791,8 +793,15 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
     'each group has its heading, and the panels in a group are one level down');
   check(/const menuGroups = sections\.reduce/.test(app) && /\{name && items\.length > 1 && <span className="dir-member-nav-label" aria-hidden="true">\{name\}<\/span>\}/.test(app),
     'the menu is in the page\'s groups, each named when it holds more than one entry');
+  // On a phone: four places and More (#short-menu). Every other section is in More, by the same list, and lights it.
+  check(app.includes("const MENU_MAIN = ['m-next', 'm-parts', 'm-office', 'm-pay'];")
+    && app.includes('{sections.filter(s => !MENU_MAIN.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.label}</option>)}')
+    && app.includes("aria-current={MENU_MAIN.includes(litId) ? undefined : 'location'}")
+    && /\.dir-member-nav \.dir-member-nav-more \{ display: none; \}\s*@media \(max-width: 1023\.98px\) \{/.test(sheetG)
+    && /\.dir-member-nav a:not\(\.dir-member-nav-main\), \.dir-member-nav a svg \{ display: none; \}/.test(sheetG),
+    'a phone\'s strip is four places and More; More lists every other section and is lit for them; the laptop lists them all');
   // Every section is a panel by structure, grouped or not; the landing motion reaches them all.
-  check(/\.dir-member-main section \{\s*scroll-margin-top: 76px;/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
+  check(/\.dir-member-main section \{\s*scroll-margin-top: calc\(var\(--m-strip, 69px\) \+ 7px\);/.test(sheetG) && /setProperty\('--m-strip', `\$\{strip\.offsetHeight\}px`\)/.test(app) && /\.dir-member-main \{ --m-strip: 21px; \}/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
     && /querySelectorAll<HTMLElement>\('\.dir-member-main section'\)/.test(readFileSync(new URL('./liquidTap.ts', import.meta.url), 'utf8')),
     'every section in the main column is a panel, inside a group too, and lands with the rest');
   // Close inside a group, far between groups.
@@ -1628,6 +1637,17 @@ check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\
   && /if \(copy\.current\?\.at === at\) return copy\.current\.file;/.test(reader) && /copy\.current = at === changed\.current && !missing \? \{ at, file \} : null;/.test(reader)
   && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && !/copy\.current = null;/.test(reader),
   'when making the copy outlasts the tap, the copy is kept and the next tap hands it over; any change to marks, layers or settings (and nothing else: not a repaint) makes a new one, and a copy that a change overtook is not kept');
+// "Save all my parts" (#save-all): the concert's own book, through the reader's own Save, so the marks are drawn by the one code that draws them.
+check(/const \[saves\] = useState\(\(\) => READS && canSave\(\)\);/.test(app) && /openBook\(\{ \.\.\.concert, front: frontOf\(concert\), saveAll: true \}, book\.parts, 'list', e\.currentTarget\)/.test(app)
+  && /saveAll=\{reading\.saveAll\}/.test(app) && !/saveAll/.test(app.slice(app.indexOf('place: { kind, call: {'), app.indexOf('startPage: back?.page'))),
+  'Save all my parts is the whole book with a flag on it, offered only where a file can be saved, and a book opened again after the app was closed does not save itself again');
+check(/marks\.parts\.every\(\(\{ path \}\) => store\.current\.has\(path\) && prefs\.has\(path\) && layers\.has\(path\) && owns\.has\(path\)\)/.test(reader)
+  && /ownSpaces\.split\('\\n'\)\.every\(at => !at \|\| store\.current\.has\(at\)\)/.test(reader)
+  && /if \(still < 3 && --left\) return;\s*clearInterval\(wait\);\s*if \(still < 3\) setInkNote\(TAP_AGAIN\); else saveNow\(\);/.test(reader),
+  'it waits until every part\'s marks, layers and settings are in and have stopped coming; after eight seconds it asks for a tap instead of handing over a copy that may lack some');
+check(/saves && inkNote === TAP_AGAIN && <>\{' '\}<button type="button" onClick=\{\(\) => \{ void hand\(savePart\); \}\}>Save or share<\/button><\/>/.test(reader)
+  && /else setInkNote\(n => \(n === TAP_AGAIN \|\| n === SAVING_ALL \? '' : n\)\);/.test(reader),
+  'a copy that is ready has its button in the note that says so, and the note goes once it is handed over');
 const copyMaker = readFileSync(new URL('./markedPdf.ts', import.meta.url), 'utf8');
 check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.getCropBox\(\), page\.getMediaBox\(\)\);\s*\/\/[^\n]*\n\s*if \(!box\) throw new Error\('page box'\);/.test(copyMaker)
   && /return width > 0 && height > 0 \? \{ x, y, width, height \} : null;/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8'))
@@ -1661,7 +1681,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'the eraser takes ink on a picture without the picture, and a Select tap takes the ink before the picture under it');
   check(/useEffect\(\(\) => \{ const stop = onPictures\(\(\) => onInk\(\)\); return \(\) => \{ stop\(\); clearPictures\(\); \}; \}, \[\]\);/.test(reader),
     'the decoded pictures are let go when the reader closes');
-  check(/const noteSaid = \(n: string, pencil: boolean\) => \(pencil \? n\.replace\('Tap the music where', 'Tap the music with the Pencil where'\) : n\);/.test(reader) && ['PHOTO_READY', 'SNIPPED'].every(k => new RegExp(`const ${k} = '[^']*Tap the music where you want it`).test(reader)) && /!liesOver\(inkNote\) && <p className="dir-part-reader-note" role="alert">\{noteSaid\(inkNote, pencil\)\}<\/p>/.test(reader), 'once a Pencil has been on the page, a photo and a snippet ask for the Pencil: a finger there is not asked where to paste');
+  check(/const noteSaid = \(n: string, pencil: boolean\) => \(pencil \? n\.replace\('Tap the music where', 'Tap the music with the Pencil where'\) : n\);/.test(reader) && ['PHOTO_READY', 'SNIPPED'].every(k => new RegExp(`const ${k} = '[^']*Tap the music where you want it`).test(reader)) && /!liesOver\(inkNote\) && <p className="dir-part-reader-note" role="alert">\{noteSaid\(inkNote, pencil\)\}/.test(reader), 'once a Pencil has been on the page, a photo and a snippet ask for the Pencil: a finger there is not asked where to paste');
   check(/if \(marking\.current\) pick\('sel'\);/.test(reader) && /if \(!marking\.current\) \{ keepNow\.current\(g, \[s\]\); return; \}\s*keepClip\(g, \[s\]\);\s*setHasClip\(true\);\s*pick\('sel'\);\s*setHeld\(null\);[^\n]*\s*setInkNote\(PHOTO_READY\);/.test(reader)
     && /useEffect\(\(\) => \{ marking\.current = draw; return \(\) => \{ marking\.current = false; \}; \}, \[draw\]\);/.test(reader),
     'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select, and a photo that finishes after the reader is closed is on its page');
@@ -2485,7 +2505,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/const menuReady = !!view \|\| !!error;/.test(app)
     && /if \(!url \|\| !user\) \{ if \(!gone\) setError\('Your details did not load\. Try again in a moment\.'\); return; \}/.test(app)
     && !/if \(!url \|\| !user\) return;/.test(app)
-    && /<nav ref=\{navRef\} className="dir-member-nav no-print" aria-label="On this page" aria-busy=\{!menuReady\}>/.test(app)
+    && /<nav ref=\{stripHeight\} className="dir-member-nav no-print" aria-label="On this page" aria-busy=\{!menuReady\}>/.test(app)
     && /\.dir-member-nav\[aria-busy="true"\] > \* \{ visibility: hidden; \}/.test(sheet)
     && !/from the first render,\s*\/\/ so the strip does not jump/.test(app),
     'the menu strip keeps its height with its entries hidden until memberHome answers or fails, and memberHome with nowhere to ask fails rather than waits');
@@ -2591,7 +2611,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !draw && <button className="dir-part-reader-icon" ref=\{changesBtn\} aria-expanded=\{sheet === 'file'\}/.test(reader)
     && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<Row Icon=\{Share\}/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
-    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 2
+    // The Save button, Export, and "Save all my parts" with the note's own button (#save-all): each asks `saves` or `viewOnly` first.
+    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 4 && /if \(!saveAll \|\| !saves \|\| !doc\) return;/.test(reader) && /\{saves && inkNote === TAP_AGAIN && /.test(reader)
     && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => \{ if \(!\(e\.target as Element\)\.closest\('input, textarea'\)\) e\.preventDefault\(\); \} : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),

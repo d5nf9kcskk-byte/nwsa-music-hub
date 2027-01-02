@@ -966,6 +966,8 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
     // members-only, so whoever reads this row is already signed in.
     'nav.musicianLogin':        { en: 'My page',            es: 'Mi página' },
     'nav.signOut':              { en: 'Sign out',           es: 'Cerrar sesión' },
+    // One name for one page: the tab bar and the office already say Concerts.
+    'nav.concerts':             { en: 'Concerts',           es: 'Conciertos' },
     'nav.contact':              { en: 'Message the office', es: 'Escribe a la oficina' },
     'contact.officeTitle':      { en: 'Message the office', es: 'Escribe a la oficina' },
     'search.hintNoAssignments': { en: 'Find events, repertoire, announcements, and ensembles.', es: 'Encuentra eventos, repertorio, anuncios y ensambles.' },

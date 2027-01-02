@@ -42,7 +42,10 @@
 :root[data-hub2="on"] .dir-app .off-send.dir-btn.dir-btn { padding-inline: 20px; }
 .off-badge { margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--dir-blue); color: #fff; font-family: var(--hub2-font-body); font-size: 11px; font-weight: 800; text-align: center; }
 /* The chosen tab is filled with the count's own colour: gold there, as in the menu, and level with the word. */
-.dir-tab.active .off-badge { background: var(--hub2-sun); color: var(--hub2-ink-on-sun); }
+:is(.dir-tab.active, .dir-tool-btn:is(.active, [aria-expanded="true"])) > .off-badge { background: var(--hub2-sun); color: var(--hub2-ink-on-sun); }
+/* The three panes and More, one row: the tab list has no box of its own, so all four wrap together. */
+.off-panes { padding: 12px 0; }
+.off-panes > [role="tablist"] { display: contents; }
 .dir-tab:has(> .off-badge) { display: inline-flex; align-items: center; }
 /* One box under a form, not a row of a list: it starts where the words above it start, at its own first line. */
 .tick-row.off-email-tick { padding-inline: 0; align-items: flex-start; }

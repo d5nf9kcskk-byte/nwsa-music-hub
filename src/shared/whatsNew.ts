@@ -38,6 +38,32 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Save all my parts, the short menus, and the small tidy-ups (#save-all, #short-menu, #empty-section). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-save-all-parts',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Save all your parts at once',
+    audience: 'public' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'My parts: "Save all my parts as one PDF" saves the whole concert in order, with your marks.',
+      'On a phone, your page has four places and More. More lists the rest, Help included.',
+      'The Hub menu lists every page on its own line. Concert Season is now called Concerts.',
+      'Home is shorter: announcements, today, and what is coming up.',
+    ],
+  }, {
+    id: '2027-01-02-office-tidy',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Messages and Personnel, tidied',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Messages: Chat links and Website form are now under More. More shows how many website messages are new.',
+      'Personnel: an empty section has "Take off this concert". "Put it back" undoes it.',
+    ],
+  }] : []),
   // The marking bar is its own handle (#reader-bar-grab). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-bar-grab',

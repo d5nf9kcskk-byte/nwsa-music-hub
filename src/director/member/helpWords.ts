@@ -50,7 +50,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 ];
 
 /** The last word of the tour: reassurance, and where to find it again. */
-export const TOUR_DONE = 'That is everything. Nothing is sent or signed until you tap a button that says so. To see this again, tap Help in the menu.';
+export const TOUR_DONE = 'That is everything. Nothing is sent or signed until you tap a button that says so. To see this again, tap Help in the menu. On a phone, Help is under More.';
 
 /** The first-visit greeting, before the tour. */
 export const welcomeLine = (first: string): string =>
