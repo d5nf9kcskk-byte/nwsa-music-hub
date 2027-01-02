@@ -768,10 +768,10 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
 // phone; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['<main className="dir-member-main">', 'aria-labelledby="m-news"', '{settled && tour.intro}', 'aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This device</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Announcements (first in the page, before the welcome), Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (Messages, Requests, Forms); Contract and pay; This device (Alerts); Help (${order.join()})`);
+  const order = ['<main className="dir-member-main">', 'aria-labelledby="m-news"', '{settled && tour.intro}', 'aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', '<h2 id="m-profile" className="dir-member-group-title">My profile</h2>', 'id="g-phone">This device</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Announcements (first in the page, before the welcome), Next rehearsal, To do, Home Screen steps, Coming up; Music (My parts, My library); Office (Messages, Requests, Forms); Contract and pay; My profile; This device (Alerts); Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-news,m-next,m-calls,m-parts,m-library,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page, Announcements first (${menu})`);
+  check(menu === 'm-news,m-next,m-calls,m-parts,m-library,m-office,m-requests,m-forms,m-pay,m-profile,m-alerts,m-help', `the menu follows the page, Announcements first (${menu})`);
   check(/const \[here, setHere\] = useState\(''\);/.test(app) && /const litId = here \|\| sections\[0\]\.id;/.test(app) && /aria-current=\{litId === id \? 'location' : undefined\}/.test(app),
     'until the player scrolls or taps, the menu lights its first entry (Announcements when there are any)');
   check(/\{ id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after\.length > 0, group: '' \}/.test(app) && /\{after\.length > 0 && \(\s*<section className="dir-member-calls" aria-labelledby="m-calls">/.test(app),
@@ -823,6 +823,16 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
   const hero = app.slice(app.indexOf('aria-labelledby="m-next"'), app.indexOf('<PlayerTodo '));
   check(!hero.includes('aria-label="After that"') && !hero.includes('dir-member-rehearsal-sign') && hero.indexOf('className="dir-member-rehearsal-music"') < hero.indexOf('className="dir-member-rehearsal-extra"'),
     'the Next rehearsal holds one call, its music before its extra details');
+}
+// My profile (#my-profile; Grant, 2027-01-02): a player changes four things about themselves and nothing else.
+{
+  const box = readFileSync(new URL('./MemberProfile.tsx', import.meta.url), 'utf8');
+  check(box.includes("export interface ProfileFields { email: string; phone: string; address: string; payMethod: PayMethod | ''; payHandle: string }")
+    && [...box.matchAll(/id="m-pro-([a-z]+)"/g)].map(m => m[1]).join() === 'email,phone,address,pay,payto', 'the form holds email, phone, mailing address and how they are paid, and no other field');
+  check(/payMethodChoices\(PAY_METHODS, ORG\.payMethods, was\.payMethod\)/.test(box), 'and offers only the ways the orchestra pays');
+  check(/\{!preview && \(\s*<button type="button" ref=/.test(box) && /onSave=\{saveProfile\}/.test(app) && /preview=\{!!preview\}/.test(app), 'the staff Player view shows it and has no way to change it');
+  check(/body: JSON\.stringify\(\{ details \}\)/.test(app) && /filter\(\(\[k, v\]\) => v !== was\[/.test(box), 'only what they changed is sent, to memberHome');
+  check(/You still sign in with <EmailText>\{signInEmail\}<\/EmailText>/.test(box), 'and it says the address they sign in with stays');
 }
 // A failed load offers Try again, and tries again when the signal returns.
 check(/onClick=\{reload\}>Try again<\/button>/.test(app) && /window\.addEventListener\('online', reload\)/.test(app), 'a failed load has Try again, and reloads when back online');

@@ -25,8 +25,9 @@ const sectionKey = (s?: string) => (s ?? '').trim().toLowerCase();
  *  `concertmaster` (#concertmaster) is how pieceParts, and so the memberPart
  *  guard, knows to hand them every string book; the page also names it. */
 export const MEMBER_PERSON_KEYS = ['name', 'preferredName', 'instrument', 'doubles', 'section', 'seat', 'ensembleIds', 'status', 'concertmaster'] as const;
-/** Their own pay details: how they are paid. Never more (no address, no W-9 status). */
-export const MEMBER_CONTACT_KEYS = ['payMethod', 'payHandle'] as const;
+/** Their own contact details, which they may change themselves (#my-profile). Never more: no W-9 status, no emergency
+ *  contact, no address waiting from the sheet. */
+export const MEMBER_CONTACT_KEYS = ['email', 'phone', 'address', 'payMethod', 'payHandle'] as const;
 /** Contract fields. Not `notes` (internal), not `updatedBy` and friends. */
 export const MEMBER_CONTRACT_KEYS = [
   'personnelId', 'personnelName', 'category', 'position', 'section', 'seat', 'ensembleIds', 'eventIds',

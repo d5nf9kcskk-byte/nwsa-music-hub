@@ -72,6 +72,7 @@ jobs:
           node --experimental-strip-types functions/src/memberMail.selfcheck.ts
           node --experimental-strip-types functions/src/sheetDoorbell.selfcheck.ts
           node --experimental-strip-types functions/src/memberContractAccept.selfcheck.ts
+          node --experimental-strip-types functions/src/memberDetails.selfcheck.ts
           node --experimental-strip-types functions/src/contractNames.selfcheck.ts
           node --experimental-strip-types functions/src/youtubeSearch.selfcheck.ts
           npx tsx --import ./scripts/vite-defines-shim.mjs functions/src/memberFeed.selfcheck.ts

@@ -24,6 +24,7 @@ export const PLAYER_LINKS: readonly { id: string; label: string; sub: string }[]
   { id: 'm-office', label: 'Messages', sub: 'Their thread with the office' },
   { id: 'm-requests', label: 'Requests', sub: 'Sick notices, sheet music and app issues' },
   { id: 'm-pay', label: 'Contract and pay', sub: 'Their contract and payments' },
+  { id: 'm-profile', label: 'My profile', sub: 'Their email, phone, mailing address and how they are paid' },
   { id: 'm-help', label: 'Help', sub: 'Help with the Hub' },
 ];
 

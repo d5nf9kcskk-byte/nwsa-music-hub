@@ -9,7 +9,7 @@ import '../signups/signups.css'; // the printed contract's sheet and its off-scr
 import { createPortal } from 'react-dom';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Download, Check, Bell, Megaphone, Timer, AudioLines, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
+import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Download, Check, Bell, Megaphone, Timer, AudioLines, Paperclip, Link2, X, LifeBuoy, ChevronDown, UserRound } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -60,6 +60,7 @@ import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
 import { MemberRequests } from './MemberRequests';
+import { MemberProfile, type ProfileFields } from './MemberProfile';
 import { BookButton } from './ConcertBooks';
 import { InstallCoach } from './InstallCoach';
 import { MemberAlerts } from './MemberAlerts';
@@ -358,8 +359,26 @@ function useMemberView(preview?: MemberView) {
     if (!res.ok || !data?.ok) throw new Error(data?.message ?? 'Not saved. Try again.');
     reload();
   }, [reload]);
+  /** Their own details (#my-profile): the Hub checks and keeps them, and answers with the page's whole view.
+   *  Throws the Hub's own words when it refuses. A fixture build has no Hub: the page's own copy changes. */
+  const saveProfile = useCallback(async (details: Partial<ProfileFields>) => {
+    if (FIXTURES_ON && !auth) { setView(v => v && { ...v, contact: { ...v.contact, ...details } }); return; }
+    const url = endpoint('memberHome');
+    const user = auth?.currentUser;
+    if (!url || !user) throw new Error('Not saved: sign in again, then try.');
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ details }),
+      signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(20000) : undefined,
+    }).catch(() => null);
+    if (!res) throw new Error('Not saved: that did not reach the Hub. Check your internet and try again.');
+    const data = await res.json().catch(() => null) as { ok?: boolean; view?: MemberView; message?: string } | null;
+    if (!res.ok || !data?.ok || !data.view) throw new Error(data?.message ?? 'Not saved. Try again.');
+    setView(data.view);
+  }, []);
   // The Player view's rows come in after the page opens: always the newest, never the first copy.
-  return { view: preview ?? view, error, ended, reload, markSigned, assignChair };
+  return { view: preview ?? view, error, ended, reload, markSigned, assignChair, saveProfile };
 }
 
 /** "Ana Ruiz" from "Ruiz, Ana" or "Ruiz,Ana" (the app's one name parser). */
@@ -399,7 +418,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
    *  they write it, the Orchestra layer. A part there opens with the same tools as everywhere, and writes nothing of the player's. */
   staff?: { owner: string; seat?: LayerSeat };
 }) {
-  const { view, error, ended, reload, markSigned, assignChair } = useMemberView(preview);
+  const { view, error, ended, reload, markSigned, assignChair, saveProfile } = useMemberView(preview);
   useEffect(() => { if (!preview) recordActivity('member.open'); }, [preview]);
   // Typing the password scrolls the whole document up for the keyboard; the
   // page then swaps to this one (100dvh, overflow hidden), which can't scroll
@@ -1289,7 +1308,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
   // answers must not hide the menu.
   // `group` is the page's group the section sits in (#player-groups): none for
   // the top (Announcements, the rehearsal, Coming up), then Music, Office,
-  // Contract and pay, This device.
+  // Contract and pay, My profile, This device.
   const sections = [
     // First, as on the page (Grant, 2026-12-19: "An announcement needs everyone's attention immediately").
     { id: 'm-news', label: 'Announcements', Icon: Megaphone, on: posts.length > 0, group: '' },
@@ -1303,6 +1322,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId, group: 'Office' },
     { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0, group: 'Office' },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true, group: 'Contract and pay' },
+    { id: 'm-profile', label: 'My profile', Icon: UserRound, on: !!view && !!personnelId, group: 'My profile' },
     // As its section: never in Musician view (#player-push).
     { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId, group: 'This device' },
     { id: 'm-help', label: 'Help', Icon: LifeBuoy, on: true, group: 'Help' },
@@ -1876,11 +1896,21 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
               {view?.contact.payMethod ? (
                 <p style={{ ...muted, marginTop: 10, overflowWrap: 'anywhere' }}>
                   <Wallet size="1em" aria-hidden style={{ verticalAlign: '-.14em', marginRight: 6 }} />We pay you by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
-                  {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Not right? Tell the office.
+                  {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Not right? Change it in <a href="#m-profile" onClick={e => jump(e, 'm-profile')}>My profile</a>.
                 </p>
               ) : null}
             </section>
             </div>
+
+            {/* ══ My profile (#my-profile): their own email, phone, address and how they are paid; the group's heading is the section's ══ */}
+            {view && personnelId && (
+              <div className="dir-member-group">
+                <h2 id="m-profile" className="dir-member-group-title">My profile</h2>
+                <section aria-labelledby="m-profile">
+                  <MemberProfile contact={view.contact as Partial<ProfileFields>} signInEmail={user.email ?? ''} preview={!!preview} mutedStyle={muted} onSave={saveProfile} />
+                </section>
+              </div>
+            )}
 
             {/* ══ This device: alerts, and the Home Screen steps once hidden. Never in Musician view. ══ */}
             {!preview && view && personnelId && (
