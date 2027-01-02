@@ -55,7 +55,7 @@ import { FIRST, hideOwn, liveOwn, mergeOwn, ownPath, readOwn, type OwnLayer, typ
 import { anew, copyOf, fitting, keepLayer, keptLayer } from './layerCopy';
 import './readerMotion.css';
 import './pageCurl.css';
-import { FIRST_PENS, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
+import { FIRST_PENS, OFF_BAR, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
 import { curlPage, curls, endCurl, type Band } from './pageCurl';
 import { keptSplit, splitAt, splitOn, withSplit, withoutSplit, type Split } from './halfSplit';
 import SplitLine, { type SplitGrip } from './SplitLine';
@@ -3572,7 +3572,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Cmd/Ctrl+P prints the part itself, not the screen.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); if (!viewOnly) void hand(printOrShare); return; }
     // In a box to type in, Cmd/Ctrl+Z is the box's own.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input:not([type="range"], [type="color"], [type="checkbox"]), textarea, [contenteditable]'))) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input:not([type="range"], [type="color"], [type="checkbox"], [type="radio"]), textarea, [contenteditable]'))) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // The Select tool's keys, on a keyboard (#reader-select): Delete, and Cmd/Ctrl with C, X, V and D. Never in a box to type in.
     // A shape held after it is drawn takes them too. The arrows always turn the page: a pedal sends those.
     if (draw && (tool === 'sel' || tool === 'sh' || tool === 'tx') && WRITES && marks && !(e.target instanceof Element && e.target.closest('input, textarea, select'))) {
@@ -3588,7 +3588,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // A letter key by its letter. A letter of another script (Cyrillic, Greek...) by where it sits (`KeyP` and so on);
       // never punctuation or a Latin letter with a mark, which sit where letters do on Dvorak, Colemak or BÉPO.
       const t = KEY_TOOL[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^\p{L}$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key) && e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : ''];
-      if (t) { e.preventDefault(); setSheet(null); setTray(false); setPenPick(-1); pick(t); return; }
+      if (t) { e.preventDefault(); setSheet(null); setTray(false); setPenPick(at => (at === OFF_BAR ? -1 : at)); pick(t); return; }
     }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.

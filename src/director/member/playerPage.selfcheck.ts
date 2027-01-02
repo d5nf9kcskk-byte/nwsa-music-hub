@@ -870,8 +870,8 @@ check(/e\.target !== closeRef\.current && !e\.target\.matches\('input\[type="col
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /className="dir-part-reader-pageno" onClick=\{goTo\}/.test(reader),
   'Home, End, and a page number typed from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
-check(reader.includes(`e.key.toLowerCase() === 'z' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input:not([type="range"], [type="color"], [type="checkbox"]), textarea, [contenteditable]'))`), 'Cmd/Ctrl+Z in a box to type in is that box\'s own, not a pen stroke off the page');
-check(reader.includes('setPenPick(-1); pick(t); return;'), 'a tool picked by its letter drops the pen\'s place, so the saved pen it lights is the one changed');
+check(reader.includes(`e.key.toLowerCase() === 'z' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input:not([type="range"], [type="color"], [type="checkbox"], [type="radio"]), textarea, [contenteditable]'))`), 'Cmd/Ctrl+Z in a box to type in is that box\'s own, not a pen stroke off the page');
+check(reader.includes('setPenPick(at => (at === OFF_BAR ? -1 : at)); pick(t); return;'), 'a tool picked by its letter drops only a place off the bar, so a lit copy of a pen stays the one changed');
 check(/aria-live="polite">\{pages \? `\$\{pc >= 0 && page === pFirst \? `\$\{pieces\[pc\]\.title\}\. ` : ''\}\$\{lastOn > page \? `Pages \$\{page - pFirst \+ 1\} and \$\{lastOn - pFirst \+ 1\}` : `Page \$\{page - pFirst \+ 1\}`\} of \$\{pCount\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3" (in score view "Pages 1 and 2 of 3"), by the piece in a book, which is named as it begins, and the page has a name');
 // pdf.js loads inside the reader, so a phone that cannot load or run it
 // (iOS before 16.4) gets the reader's own message, never the crash screen.
