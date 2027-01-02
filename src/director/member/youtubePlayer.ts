@@ -151,6 +151,9 @@ export const wideOf = (high: number) => Math.round(high * 16 / 9) + BESIDE;
 export const heldTo = (wide: number, most: number) => Math.round(Math.max(SMALL, Math.min(wide, most)));
 /** Two fingers that ask for this much more than the most a small one can be want the large one; a large one pinched under this much of itself is a small one. */
 export const PAST = 1.1, UNDER = 0.9;
+/** A pinch that began on a window this wide and closed to `by` of itself asks for the line (#reader-tube-line). Only one that began about the
+ *  smallest: fingers that bring a larger one down go on past where it stops, and would put it away unasked. */
+export const asksLine = (from: number, by: number) => from <= EDGED && by < 0.7;
 /** The widest up to `want` that `fits`: a smaller window has a free corner where a larger one has none. 0 with none at all. */
 export function widest(want: number, fits: (wide: number) => boolean): number {
   for (let w = want; ; w = Math.max(SMALL, w - 20)) { if (fits(w)) return w; if (w <= SMALL) return 0; }
