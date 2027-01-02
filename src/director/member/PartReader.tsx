@@ -2,10 +2,9 @@ import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayout
 import { flushSync } from 'react-dom';
 import {
   CopyPlus, X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  BookOpen, Bookmark, ChevronsRight, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Shapes as ShapesIcon, Scissors, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
+  BookOpen, Bookmark, Users, Crop, ArchiveRestore, PenLine, Gauge, Star, Lasso, Shapes as ShapesIcon, Scissors, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown, Layers,
   ArrowUpToLine, ArrowDownToLine, UserCheck, CircleHelp, Timer, Settings as SettingsIcon, Info, Piano,
-  Music, ArrowLeft, ArrowRight,
-} from 'lucide-react';
+  Music, ArrowLeft, ArrowRight, CornerDownRight, Hand, Hash, MousePointerClick, Shrink, SquarePen } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -4824,21 +4823,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {menuAt === 'root' ? <>
               {doc && <Row Icon={Lock} word="Performance mode" onClick={enterConcert} />}
               {onPart && <>
-                <Row Icon={Crop} word="Edition" open={menuOpen === 'edition'} onClick={() => setMenuOpen(menuOpen === 'edition' ? null : 'edition')} />
+                <Row Icon={SquarePen} word="Edition" open={menuOpen === 'edition'} onClick={() => setMenuOpen(menuOpen === 'edition' ? null : 'edition')} />
                 {menuOpen === 'edition' && <Sub>
-                  <Row word="Crop" onClick={() => { closeSheet(); openCrop(); }} />
-                  <Row word="Trim margins" sw={trim} onClick={() => savePrefs(onPart, { trim: !trim })} />
+                  <Row Icon={Crop} word="Crop" onClick={() => { closeSheet(); openCrop(); }} />
+                  <Row Icon={Shrink} word="Trim margins" sw={trim} onClick={() => savePrefs(onPart, { trim: !trim })} />
                 </Sub>}
               </>}
-              <Row Icon={ChevronsRight} word="Interactivity" open={menuOpen === 'interactivity'} onClick={() => setMenuOpen(menuOpen === 'interactivity' ? null : 'interactivity')} />
+              <Row Icon={Hand} word="Interactivity" open={menuOpen === 'interactivity'} onClick={() => setMenuOpen(menuOpen === 'interactivity' ? null : 'interactivity')} />
               {menuOpen === 'interactivity' && <Sub>
                 {/* Only once the part's settings have come: a list saved over an unread one would drop what it holds. */}
                 {onPart && WRITES && !viewOnly && !__ORG_STANDALONE__ && here && prefs.has(here.path)
                   ? <>
-                    <Row word="Jump" go onClick={() => place('jump', here)} />
-                    <Row word="Smart buttons" go onClick={() => place('smart', here)} />
+                    <Row Icon={CornerDownRight} word="Jump" go onClick={() => place('jump', here)} />
+                    <Row Icon={MousePointerClick} word="Smart buttons" go onClick={() => place('smart', here)} />
                   </>
-                  : <Row word="Go to page" go onClick={() => { closeSheet(); goTo(); }} />}
+                  : <Row Icon={Hash} word="Go to page" go onClick={() => { closeSheet(); goTo(); }} />}
               </Sub>}
               {!__ORG_STANDALONE__ && <Row Icon={Piano} word="Piano" onClick={() => { setSheet(null); setToolBox(null); setSoundCard(''); setPiano(true); panel.current?.focus({ preventScroll: true }); }} />}
               <Row Icon={Info} word="Piece details" go onClick={() => setMenuAt('details')} />

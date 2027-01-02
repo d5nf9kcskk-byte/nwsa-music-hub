@@ -97,6 +97,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // White-out is the page's own colour (#reader-sepia). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-icons-block-grid',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'A low wood block, and pictures in the reader menu',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: [
+      'The metronome has a low wood block beside the high one.',
+      'Every row in the reader\'s "…" menu has its own small picture.',
+    ],
+  }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-white-out-sepia',
     personnel: true,
     date: '2027-01-02',
