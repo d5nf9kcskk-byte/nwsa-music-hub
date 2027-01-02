@@ -1152,7 +1152,7 @@ check(/const settle = \(\) => \{\s*const at = ink\.still;\s*if \(gesture\.curren
   && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{heldOne\?\.tool === 'pen' \? \{ c: heldOne\.color, w: heldOne\.w, a: alphaOf\(heldOne\), \.\.\.lookNow\?\.v \} : styles\.sh\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*\/\/[^\n]*\s*restyle\('sh', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
   && /const openTool = [^\n]*setSheet\(null\); setTray\(false\);/.test(reader)
   && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*cardShut\.current = e\.timeStamp;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow'\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
-  && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
+  && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(ink\.tool === 'pen' \|\| ink\.tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
   && (reader.match(/onClick=\{\(\) => \{ pick\(inHand, c\); closeSheet\(\); \}\}/g) ?? []).length === 2 && !/tune\('pen'/.test(reader)
   && /if \(isColor\(c\)\) pick\(inHand, c, true\); \}\}/.test(reader),
   'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line, or, drawn as a box, circle, triangle, hairpin, accent or slur, is made that shape clean and stays put (#reader-snap); a shape has a colour, width and opacity of its own, and no pen changes with it (#reader-shape-look) (on a shared layer, the layer\'s); one card holds the shapes, colours, size and opacity, and stays open until the page is touched');
@@ -1204,7 +1204,7 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
   && /if \(pulling\.current && \(pulling\.current\.key !== heldShown \|\| pulling\.current\.n !== gripsShown \|\| pulling\.current\.pts !== heldOne\?\.pts\)\) \{ pulling\.current = null; setPullPts\(null\); noLoupe\(\); \}/.test(reader)
   && /\}, \[heldShown, draw, tool, gripsShown, heldOne\?\.pts\]\);/.test(reader)
   && /\.dir-part-reader-pulls > span \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-pulls > span::before \{ content: ''; position: absolute; inset: -19px; \}/.test(css)
-  && /const pxOn = \(on: Region\) => \(drawnSize \? \(fitScale\(drawnSize, box, fitsWidth\(box, wide\)\) \* zoom \* drawnSize\.width \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width : 0\);/.test(reader)
+  && /const pxOn = \(on: Region\) => \(laidWide \* zoom \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width;/.test(reader) && /setLaidWide\(pg\.width \* fit\);/.test(reader)
   && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*r\.moved = true;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}/.test(reader)
   && /sx: e\.clientX, sy: e\.clientY, moved: false \};\s*\};\s*const pickMove/.test(reader),
   'a held shape has its own handles, two on its ends or up to eight round a box, and the round one is for the rest: pull one and the other end or side stays, one Undo; it keeps its distance from the pointer and stays on the page; a palm, a tap or a jitter pulls nothing; a drag ends if the marks held change or the handles go; an iPad never takes the pull for a scroll');
@@ -1416,8 +1416,8 @@ check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > :is\(\.di
 check(/\.dir-part-reader-opts > button \{(?=[^}]*[;{ ]flex: 0 0 88px;)(?=[^}]*[;{ ]width: 88px;)(?=[^}]*[;{ ]min-width: min-content;)/.test(css) && /\.dir-part-reader-colors > button, \.dir-part-reader-custom \{(?=[^}]*[;{ ]flex: 0 0 56px;)(?=[^}]*[;{ ]width: 56px;)(?=[^}]*[;{ ]min-width: min-content;)/.test(css),
   'a sheet tile has its width, not only its flex-basis: WebKit clips a sheet that is sized from content alone');
 check(/setDraw\(false\);\s*aim\('mine'\);\s*setChanges\(null\);\s*(\/\/[^\n]*\n\s*)+setTool\(wrote\.current\);/.test(reader), 'concert mode puts the stamps and the eraser away: the Pencil writes with the pen or the highlighter');
-check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /const commit = \(g: Ink\): boolean \| void => \{\s*if \(g\.rub\) return;/.test(reader),
-  'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked');
+check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /const commit = \(g: Ink\): boolean \| void => \{\s*const \{ tool \} = g;\s*if \(g\.rub\) return;/.test(reader),
+  'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked; and a line is kept with the tool it began with');
 check(/const dpr = window\.devicePixelRatio \|\| 1, k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.innerHeight \* dpr \* dpr\) \/ Math\.max\(1, base\.width \* base\.height\)\)\);/.test(reader),
   'each ink canvas holds at most about a screenful of pixels, however far the page is zoomed');
 // Undo and Redo: a stroke, an erase and a cleared page all go back and forth; a new mark ends Redo.
@@ -2749,7 +2749,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the Assign panel is Personnel → Parts itself, with its one-chair save (savePartHolder): no second save path');
   // Who sees it (#office-assign): the paid-roster levels and the Librarian (the conductor's level), never a player.
   const roles = readFileSync(new URL('../scopedRoles.ts', import.meta.url), 'utf8');
-  check(/export function assignsParts\(d: RoleDoc\): boolean \{\n  return editsPayroll\(d\) \|\| \(!!d && scopedRolesOf\(d\)\.includes\('librarian'\)\);\n\}/.test(roles),
+  check(/export function assignsParts\(d: RoleDoc\): boolean \{\n {2}return editsPayroll\(d\) \|\| \(!!d && scopedRolesOf\(d\)\.includes\('librarian'\)\);\n\}/.test(roles),
     'Assign is for Owner, Admin, Personnel and Librarian: the levels AISO\'s rules let change a part holder');
   // A Librarian reads neither the roster nor the contracts: who a concert calls comes from the function, and the save is never queued.
   check(/const payroll = editsPayroll\(useCurrentDirector\(\)\) \|\| !db;/.test(panel) && /call<\{ players: Call\[\] \}>\('calls', \{ eventId: concertId \}\)/.test(panel)

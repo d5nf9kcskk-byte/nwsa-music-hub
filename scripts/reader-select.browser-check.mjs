@@ -309,10 +309,12 @@ async function turns(w, h) {
   check(took && !!shape && JSON.stringify((await g.marks()).at(-1)) === shape, `${at}: a shape taken by the lasso is not moved by a drag far from it (${took}, ${shape})`);
   await g.done();
 }
+/** A file for the reader's own picker: red, its top fifth blue, so a turn can be seen. `big`: slow to make small. */
+const giveTo = (g, big) => g.ev(`(async () => { const c = document.createElement('canvas'); c.width = ${big ? 6000 : 400}; c.height = ${big ? 4000 : 300}; const x = c.getContext('2d'); x.fillStyle = '#dc0000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#0000dc'; x.fillRect(0, 0, c.width, c.height / 5); const b = await new Promise(r => c.toBlob(r, 'image/jpeg')), d = new DataTransfer(), i = document.querySelector('.dir-part-reader input[type=file][accept="image/*"]'); d.items.add(new File([b], 'a.jpg', { type: 'image/jpeg' })); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+
 async function picture() {
   const g = await open(834, 1194), pics = async () => (await g.marks()).filter(m => m.tool === 'im');
-  /** A file for the reader's own picker: red, its top fifth blue, so a turn can be seen. `big`: slow to make small. */
-  const give = big => g.ev(`(async () => { const c = document.createElement('canvas'); c.width = ${big ? 6000 : 400}; c.height = ${big ? 4000 : 300}; const x = c.getContext('2d'); x.fillStyle = '#dc0000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#0000dc'; x.fillRect(0, 0, c.width, c.height / 5); const b = await new Promise(r => c.toBlob(r, 'image/jpeg')), d = new DataTransfer(), i = document.querySelector('.dir-part-reader input[type=file][accept="image/*"]'); d.items.add(new File([b], 'a.jpg', { type: 'image/jpeg' })); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const give = big => giveTo(g, big);
   const box = () => g.ev(`(() => { const r = ${HELD}?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom] : null; })()`);
   const two = async (a0, b0, a1, b1) => { const A = g.line(a0, a1), B = g.line(b0, b1); await g.touch('touchStart', [A[0]]); await g.touch('touchStart', [A[0], B[0]]); for (let i = 1; i < A.length; i++) { await g.touch('touchMove', [A[i], B[i]]); await sleep(12); } await g.touch('touchEnd', [B.at(-1)]); await g.touch('touchEnd', []); await sleep(300); };
   /** What colour a screen point has on the reader's canvas of pictures. */
@@ -369,6 +371,20 @@ async function far(w, h) {
   await g.done();
 }
 
+/** What comes while something else is under way: a photo ready in the middle of a line, and a page that springs back with a mark held. */
+async function between() {
+  const g = await open(834, 1194), a = g.on(0.3, 0.45), b = g.on(0.5, 0.5), l = g.line(a, b), n = (await g.marks()).length;
+  await g.touch('touchStart', [l[0]]); for (const q of l.slice(1, 6)) { await g.touch('touchMove', [q]); await sleep(12); }
+  await giveTo(g); await g.until(`[...document.querySelectorAll('.dir-part-reader-note')].some(e => /Your photo is ready/.test(e.textContent))`, 15_000);
+  for (const q of l.slice(6)) { await g.touch('touchMove', [q]); await sleep(12); } await g.touch('touchEnd', []); await sleep(300);
+  const m = (await g.marks()).at(-1); check((await g.marks()).length === n + 1 && m.tool === 'pen' && wide(m) > 90, `a line under way when a photo is ready is kept, whole (${(await g.marks()).length - n} more, ${m ? wide(m).toFixed(0) : 0} points wide)`);
+  // Held, zoomed in, then pinched smaller than the whole page: the page springs back, and the menu is beside the mark again.
+  const mid = g.on(0.4, 0.475); await g.touch('touchStart', [mid]); await g.touch('touchEnd', []); await sleep(300); check(await g.ev(`!!${HELD}`), 'the line is taken by a tap');
+  const pinch = async (from, to) => { const [x, y] = g.on(0.7, 0.75), at = d => [[x - d / 2, y], [x + d / 2, y]]; await g.touch('touchStart', [at(from)[0]]); await g.touch('touchStart', at(from)); for (let i = 1; i <= 12; i++) { await g.touch('touchMove', at(from + ((to - from) * i) / 12)); await sleep(16); } await g.touch('touchEnd', []); await sleep(1200); };
+  await pinch(80, 200); await pinch(300, 60); const c = await g.ev(CLEAR); await g.shot('sprung-back');
+  check(c.marks && c.on, `a page that sprang back has the menu beside the mark, not on it (menu ${c.m}, mark ${c.h})`); await g.done();
+}
+
 /** Back while words are being typed, and while a photo is made small: both are on the page, as they would be after Done. And the lasso round a small mark. */
 async function back() {
   let g = await open(834, 1194); const spot = g.on(0.5, 0.3), words = 'slower here and watch for the cutoff then straight on with no breath before the second ending';
@@ -413,6 +429,7 @@ if (arg('--only') ? arg('--only') === 'picture' : !arg('--size') || arg('--size'
   }
 }
 if (arg('--only') ? arg('--only') === 'back' : !arg('--size') || arg('--size') === '834x1194') await back().catch(e => check(false, `back: ${e.stack}`));
+if (arg('--only') ? arg('--only') === 'between' : !arg('--size') || arg('--size') === '834x1194') await between().catch(e => check(false, `between: ${e.stack}`));
 for (const [w, h] of (arg('--size') ? [arg('--size').split('x').map(Number)] : [[834, 1194], [1194, 834], [744, 1133], [375, 812]])) for (const scene of arg('--only') ? [{ turns, far, run }[arg('--only')]].filter(Boolean) : [turns, far, run]) await scene(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack}`));
 if (server) process.kill(-server.pid);
 p.kill(); await sleep(300); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

@@ -52,6 +52,10 @@ How each works, in full: `docs/reader-markings.md`, "Select", "Words typed on th
   inside it would offer no Paste.
 - **A photo whose marking ended meanwhile is kept as things stand when it is ready** (`keepNow`), not as they stood when it was picked: the layer may
   have been hidden in between, and then it is shown again with a note.
+- **A line is kept with the tool it began with** (`ink.tool`): a photo that is ready puts Select in hand in the middle of it, and read at
+  the lift, the line was dropped. A new thing that reads `tool` while a pointer is down reads the gesture's.
+- **What the screen needs to know of the page's size is `laidWide`**, set where the page is laid out. The reader's own size is not it: bars
+  that stay take room from the page.
 - **Words are typed on the page** (#reader-page-text), never in `window.prompt`. `typeEnd` is the one end, and it KEEPS
   them for every way out but Escape. A new way to leave the page or the tool goes through its effect (`typeEnds`). The
   tap's own mouse press comes after the box is up, and the stage stops it, or the box would shut. The

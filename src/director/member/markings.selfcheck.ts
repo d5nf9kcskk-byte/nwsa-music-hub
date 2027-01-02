@@ -791,7 +791,7 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     'the line is drawn ahead of the tip for everyone (#reader-pen-lag), never in concert mode, only on a plain line, and never by another touch\'s points');
   check(/const ours = !last \|\| Math\.hypot\(last\.clientX - e\.clientX, last\.clientY - e\.clientY\) < STRAY_PX, samples = ours \? all : \[\];/.test(reader), 'a palm\'s samples on the Pencil\'s event are left out: the event itself is the line');
   check(/if \(began - \(g\.came \?\? 0\) > AHEAD_MS\) g\.guess = undefined;/.test(reader) && /if \(g\.guess\?\.length\) liveSoon\(\);/.test(reader), 'a pen that says no more takes the line ahead of it back, and then nothing is drawn');
-  check(/const plain = !ink\.rub && !ink\.put && !ink\.sel && !ink\.shape && !ink\.straight && !ink\.snap && \(tool === 'pen' \|\| tool === 'hi'\);/.test(reader),
+  check(/const plain = !ink\.rub && !ink\.put && !ink\.sel && !ink\.shape && !ink\.straight && !ink\.snap && \(ink\.tool === 'pen' \|\| ink\.tool === 'hi'\);/.test(reader),
     'a plain line is the pen or the highlighter: not the eraser, a stamp, a selection, a shape, or a line made straight or clean');
   const uses = reader.split('\n').filter(l => /\.guess\b/.test(l));
   check(uses.length === 5 && uses.every(l => /ink\.guess = |smooth\(g\.xy, tool\)\.concat\(g\.guess \?\? \[\]\)|t\.ahead = Math\.max|g\.guess = undefined;|if \(g\.guess\?\.length\) liveSoon\(\);/.test(l)),

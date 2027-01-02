@@ -440,12 +440,15 @@ const copies = async (w, h, shot) => {
   check(Object.keys(first).length === 1 && Object.keys(first[home]).length === 2 && Object.values(first[home]).every(l => l.length === 1), `${name}: a mark on each of two pages to begin with (${JSON.stringify(first)})`);
 
   // Duplicated while the Hub is slow: there at once, the pen on it, both pages, and not what was erased.
-  await g.ev(`localStorage.setItem('hub.fixture.late', '1500')`); await copy('My marks', 'Duplicate');
+  await g.ev(`localStorage.setItem('hub.fixture.late', '1500')`); await card(); await g.tap('About My marks'); await sleep(350);
+  // Pressed twice, the second as the page slides away: one copy (the count below).
+  await g.until(`[...document.querySelectorAll('.dir-part-reader button')].some(b => b.textContent.trim() === 'Duplicate')`);
+  await g.ev(`(async () => { const b = [...document.querySelectorAll('.dir-part-reader button')].find(b => b.textContent.trim() === 'Duplicate'); b.click(); await new Promise(r => setTimeout(r, 80)); b.click(); })()`); await sleep(300);
   check((await bar()).startsWith('My marks copy'), `${name}: the copy is on top with the pen on it (${await bar()})`);
   const at1 = await g.ev(INKS); check(at1.own > ink.own - 40, `${name}: its marks are on the page before the Hub has answered (${at1.own}, ${ink.own})`);
   await sleep(1800); await g.ev(`localStorage.removeItem('hub.fixture.late')`);
   const two = await kept(), twin = Object.keys(two).find(p => p !== home);
-  check(twin?.startsWith(`${home}#m`) && same(two[twin], first[home]) && same(two[home], first[home]), `${name}: the same marks, page for page, and the first layer as it was`);
+  check(Object.keys(two).length === 2 && twin?.startsWith(`${home}#m`) && same(two[twin], first[home]) && same(two[home], first[home]), `${name}: the same marks, page for page, and the first layer as it was`);
   if (shot) await g.shot(`copy-${w}x${h}`);
   await shut(); await g.tap('Eraser'); await g.finger(g.on(0.4, 0.25), g.on(0.4, 0.35)); const less = await kept();
   check(same(less[home], first[home]) && Object.keys(less[twin]).length === 1, `${name}: rubbed out on the copy, it stays on the first`); await g.tap('Undo'); check(same(await kept(), two), `${name}: and Undo brings it back`);
@@ -456,8 +459,10 @@ const copies = async (w, h, shot) => {
   await copy('My marks copy', 'Copy for another piece'); check((await said()).includes('2 marks') && !(await bar()).startsWith('My marks:'), `${name}: copied, it says how many marks and what to do next, and the pen stays (${await said()})`); if (shot) await g.shot(`copied-${w}x${h}`);
   await g.tap('Back to the layers'); await sleep(350); check(await g.ev(`!!${g.FIND('Paste')}`), `${name}: Paste is under the layers`); await shut();
   let turns = 0; while (turns < 30 && !(await bar()).startsWith('My marks')) { await page('Next page'); turns++; }
-  await card(); await g.tap('Paste'); await sleep(400); let all, there; for (let i = 0; i < 25 && !there; i++) { if (i) await sleep(200); all = await kept(); there = Object.keys(all).find(p => !p.startsWith(home)); } // it asks for the page's size first
+  // Tapped twice in one place: the rows have moved by the second tap, and whatever is under it then is left alone.
+  await card(); await g.ev(`(async () => { const b = ${g.FIND('Paste')}, r = b.getBoundingClientRect(); b.click(); await new Promise(r => setTimeout(r, 120)); document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.click(); })()`); await sleep(400); let all, there; for (let i = 0; i < 25 && !there; i++) { if (i) await sleep(200); all = await kept(); there = Object.keys(all).find(p => !p.startsWith(home)); } // it asks for the page's size first
   check(turns < 30 && there?.includes('#m') && (await bar()).startsWith('My marks'), `${name}: in the next piece it makes a layer, with the pen on it (${turns} turns, ${there})`);
+  check(Object.keys(all).length === 3, `${name}: Paste tapped twice makes one layer (${Object.keys(all).length - 2})`);
   const want = Object.fromEntries(Object.entries(first[home]).filter(([p]) => p in (all[there] ?? {}))), gone = 2 - Object.keys(want).length;
   check(same(all[there], want) && Object.keys(want).length > 0 && same(all[home], first[home]) && same(all[twin], two[twin]), `${name}: the same marks on the same pages, and the first piece as it was`);
   check((gone > 0) === await g.ev(`document.querySelector('.dir-part-reader').innerText.includes('past its end')`), `${name}: nothing is said to be left out unless it was (${gone})`);

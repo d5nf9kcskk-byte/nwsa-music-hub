@@ -154,7 +154,7 @@ const change = async (w, h) => {
   const g = await open(w, h), name = `${w} by ${h}`, all = () => g.ev(`${BTN}.map(b => b.getAttribute('aria-label'))`), hand = () => g.ev(`${BTN}.flatMap((b, i) => b.getAttribute('aria-pressed') === 'true' ? [i] : []).join()`);
   const tap = async i => { const [x, y] = await g.at(i); await g.touch('touchStart', x, y); await sleep(40); await g.touch('touchEnd'); await sleep(300); };
   const mouse = (type, x, y) => g.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen' });
-  const line = async y => { await mouse('mousePressed', w * 0.35, h * y); for (let i = 1; i < 9; i++) await mouse('mouseMoved', w * 0.35 + i * 9, h * y); await mouse('mouseReleased', w * 0.35 + 72, h * y); await sleep(250); return (await marks()).at(-1); };
+  const line = async y => { await mouse('mousePressed', w * 0.35, h * y); for (let i = 1; i < 9; i++) await mouse('mouseMoved', w * 0.35 + i * 9, h * y); await mouse('mouseReleased', w * 0.35 + 72, h * y); await sleep(700); /* a finger sooner than this after the Pencil is a palm */ return (await marks()).at(-1); };
   const marks = async () => Object.values(JSON.parse(await g.ev(`localStorage.getItem('${MARKS}') ?? '{}'`))).flatMap(d => Object.values(d)).flatMap(d => Object.values(d?.strokes ?? {})).filter(s => s?.tool && !s.x).sort((a, b) => a.t - b.t);
   const SHEET = `document.querySelector('.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])')`;
   const slide = async (label, v) => { await g.until(`${SHEET}?.querySelector('input[type=range][aria-label^="${label}"]')`); await g.ev(`(() => { const i = ${SHEET}.querySelector('input[type=range][aria-label^="${label}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '${v}'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(150); };
@@ -167,6 +167,9 @@ const change = async (w, h) => {
   check((await marks()).find(m => m.t === red.t)?.w === 3.1, `${name}: and the line it drew before stays as it was`);
   await g.shot(`${w}x${h}-duplicate`); await inSheet('Duplicate'); now = await all();
   check(now.length === was.length + 1 && now[1] === now[2] && await hand() === '2', `${name}: Duplicate puts a second one beside it, and only that one is in hand (${await hand()})`);
+  const aim = i => g.ev(`(() => { const r = ${BTN}[${i}].getBoundingClientRect(); return Math.round(innerWidth - r.left - r.width / 2) - parseFloat(document.documentElement.style.getPropertyValue('--rd-sheet-aim')); })()`);
+  check(Math.abs(await aim(2)) < 1.5, `${name}: and the panel stands by the second one (${await aim(2)})`);
+  await inSheet('Move right'); check(await hand() === '3' && Math.abs(await aim(3)) < 1.5, `${name}: moved along the bar, the panel goes with it (${await hand()}, ${await aim(3)})`); await inSheet('Move left');
   await slide('Opacity', 0.5); now = await all(); check(/50%/.test(now[2]) && /100%/.test(now[1]), `${name}: what is changed then is the copy (${now[1]}; ${now[2]})`);
   await slide('Opacity', 1); await shut(); await tap(1); check(await hand() === '1', `${name}: two alike: the one tapped is the one in hand (${await hand()})`);
   await tap(1); await inSheet('Delete pen'); now = await all(); check(now.length === was.length, `${name}: Delete takes one of the two (${now.length})`);

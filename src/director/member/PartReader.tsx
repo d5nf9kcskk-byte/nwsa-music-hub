@@ -234,7 +234,7 @@ type Gesture =
        *  points, every point held, and what they have come to. */
       hold?: { key: string; on: Under; a: readonly [number, number]; b: readonly [number, number]; from: readonly [number, number]; parts: Part[]; t?: Twist } }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
-  | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
+  | { kind: 'ink'; id: number; /** The tool it began with: another can come to hand before it lifts (a photo that is ready). */ tool: Tool | 'erase' | 'sel' | 'sh' | 'snip'; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
       /** Begun on a bar (`onBar`): the button there, or null; and whether it is the next dot whatever its size. */ over?: HTMLElement | null; quick?: boolean;
       /** When it went down: a finger's erase a second finger joins at once was a two-finger tap, not an erase. */
       t0: number;
@@ -1407,8 +1407,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The page's size at scale 1 once drawn, the zoom shown this moment
    *  (ahead of `zoom` during a pinch), and where a turn lands. */
   const pageSize = useRef<Size | null>(null);
-  /** The page (or spread) as last drawn, for what the screen needs to know of its size (a held line's handles). */
-  const [drawnSize, setDrawnSize] = useState<Size | null>(null);
+  /** How wide the page (or spread) is laid out before any zoom, as `fitPage` last did: for what the screen needs to know of its size
+   *  (a held line's handles, words being typed). */
+  const [laidWide, setLaidWide] = useState(0);
   const live = useRef(1);
   // The page pictures' loader is a new function on every render of the page that opened the reader: a ref, so a draw never starts over for it.
   const pageImagesRef = useRef(pageImages);
@@ -1612,7 +1613,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     a.style.setProperty('--rd-top', `${r.top}px`);
     a.style.setProperty('--rd-bottom', `${r.bottom}px`);
     if (c && pg) {
-      const f = fitScale(pg, r, fitsWidth(drawBox(), wide)) * live.current;
+      const fit = fitScale(pg, r, fitsWidth(drawBox(), wide)), f = fit * live.current;
+      setLaidWide(pg.width * fit);
       const ow = parseFloat(c.style.width) || 0, oh = parseFloat(c.style.height) || 0;
       const w = Math.floor(pg.width * f), h = Math.floor(pg.height * f);
       c.style.width = `${w}px`;
@@ -1750,7 +1752,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // under a recording's timeline, where the foot has grown up over the page (#reader-sound-room).
     const foot = panel.current?.querySelector('.dir-part-reader-foot')?.getBoundingClientRect();
     const box = (roomRef.current?.offsetHeight ? roomRef.current : a)?.getBoundingClientRect();
-    const top = Math.max(box?.top ?? 0, tubeEnds()), bottom = Math.min(box?.bottom ?? 0, foot?.height ? foot.top : Infinity);
+    let top = Math.max(box?.top ?? 0, tubeEnds()), bottom = Math.min(box?.bottom ?? 0, foot?.height ? foot.top : Infinity);
+    // Nor one under the marking tools lying across the page: what counts is the larger side of them.
+    const kit = draw ? barRef.current?.getBoundingClientRect() : null;
+    if (kit && kit.width > kit.height) { if (kit.top - top > bottom - kit.bottom) bottom = Math.min(bottom, kit.top); else top = Math.max(top, kit.bottom); }
     const at = a && { top: a.scrollTop, max: a.scrollHeight - a.clientHeight, seen: bottom - top };
     // How far the page still has to glide from the press before: what they had in sight is what it was going to show.
     const owed = at ? at.max - scroller.left(1, at) - at.top : 0;
@@ -1829,6 +1834,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   }, [panel]);
   // Turned while the bars were away: the button had no place to measure until now.
   useEffect(() => { if (!barsOff) aimAgain(); }, [barsOff]);
+  // A tool taken into the hand slides wholly into view (`inRow`), after its button was measured.
+  useLayoutEffect(() => { aimAgain(); }, [tool]);
   const openSounds = (c: SoundCard) => {
     if (c && recording) { openTool('takes'); return; }
     // The card stands on the foot: after a take the bars have gone by themselves, and Save opens the list.
@@ -2687,7 +2694,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       let band = isTurn && turnCurls() && turning.current && was.endsWith(`|${spread}`) ? turnedBand(d, from, was === `${from}|true|${spread}`) : null;
       turning.current = false;
       pageSize.current = d.full;
-      setDrawnSize(was => (was && was.width === d.full.width && was.height === d.full.height ? was : d.full));
       canvas.width = d.c.width;
       canvas.height = d.c.height;
       canvas.getContext('2d')?.drawImage(d.c, 0, 0);
@@ -2854,6 +2860,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** What the gesture is doing was settled when it began (`put`, `rub`): a tool picked with another pointer meanwhile changes nothing. */
   const running = useRef(0);
   const paintLive = (g: Ink) => {
+    const { tool } = g;
     const c = wiped(liveRef.current);
     if (!c || g.rub) return;
     const was = g.put?.grab?.s;
@@ -3071,7 +3078,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
-    const g: Ink = { kind: 'ink', id: e.pointerId, on, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch', t0: e.timeStamp, now: [e.clientX, e.clientY],
+    const g: Ink = { kind: 'ink', id: e.pointerId, tool, on, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch', t0: e.timeStamp, now: [e.clientX, e.clientY],
       // The eraser end, or eraser button, of an Android or Windows pen rubs out whatever tool is picked.
       rub: tool === 'erase' || (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) };
     // The Pencil's first line, outside marking: from here the page is held where it is (`still`), through whatever the
@@ -3709,6 +3716,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The stroke is done: thinned and kept. A stamp is put down: a new one kept, or a moved one's place written.
    *  True: a line was kept (what a Pencil outside marking draws, and what then opens it). */
   const commit = (g: Ink): boolean | void => {
+    const { tool } = g;
     if (g.rub) return;
     if (g.sel) { finishSel(g); return; }
     window.clearTimeout(holdTimer.current);
@@ -3983,11 +3991,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (ink.snap) ink.xy = ink.snap.pts.slice();
       else if (ink.shape || ink.straight || ink.snip) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
       // Hold to straighten is the pen's and the highlighter's: not white-out (it is laid as it goes), text or stamps.
-      else if (!ink.rub && !ink.put && !ink.sel && (tool === 'pen' || tool === 'hi')) holdWatch(ink);
+      else if (!ink.rub && !ink.put && !ink.sel && (ink.tool === 'pen' || ink.tool === 'hi')) holdWatch(ink);
       // Where the browser expects the pen next, where it says (Safari from 18.2), is drawn ahead of the tip and never kept
       // (#reader-pen-lag, `aheadOf`). Only a plain pen or highlighter line is (as paintLive draws it), and never in concert
       // mode. For the pen test (#pen-test), what this line was sent, and what drawing it cost, is counted.
-      const plain = !ink.rub && !ink.put && !ink.sel && !ink.shape && !ink.straight && !ink.snap && (tool === 'pen' || tool === 'hi');
+      const plain = !ink.rub && !ink.put && !ink.sel && !ink.shape && !ink.straight && !ink.snap && (ink.tool === 'pen' || ink.tool === 'hi');
       const step = [ink.xy[ink.xy.length - 2] - fromX, ink.xy[ink.xy.length - 1] - fromY] as const;
       ink.guess = (lookAhead || !penTest) && !concert && plain && ours && ink.step && typeof native.getPredictedEvents === 'function'
         ? aheadOf(ink.xy, step, ink.step, native.getPredictedEvents().flatMap(ev => { const p = onPage(ev, ink.on); return p ? [p.x, p.y] : []; }), AHEAD_PX / ink.pxPerPt) : undefined;
@@ -4403,7 +4411,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const byKey = e.currentTarget.matches(':focus-visible');
     const next = [...pens.slice(0, penAt + 1), ...pens.slice(penAt)];
     flushSync(() => { keepPens(next); setPenPick(penAt + 1); setSaid(`${penWords(penNow)}: a second one, place ${penAt + 2} of ${next.length}`); });
-    toolsBtn.current = penRowRef.current?.children[penAt + 1] as HTMLButtonElement;
+    aimAt({ currentTarget: toolsBtn.current = penRowRef.current?.children[penAt + 1] as HTMLButtonElement }, '--rd-sheet-aim'); // the panel stands by the new one
     if (!byKey) panel.current?.focus({ preventScroll: true }); // or a pedal that sends Space makes another
   };
   /** A pen takes another place on the bar (#reader-pen-order), dropped there or by Move left and Move right; the pen in hand stays in
@@ -4414,7 +4422,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const left = penAt - (from < penAt ? 1 : 0);
     flushSync(() => { keepPens(next); setPenPick(from === penAt ? to : left + (to <= left ? 1 : 0)); setSaid(`${penWords(p)}: place ${to + 1} of ${next.length}`); });
     const was = row?.children[from], now = row?.children[to] as HTMLButtonElement | undefined;
-    if (now && toolsBtn.current === was) toolsBtn.current = now;
+    if (now && toolsBtn.current === was) { toolsBtn.current = now; if (sheet === 'style') aimAt({ currentTarget: now }, '--rd-sheet-aim'); }
     if (document.activeElement === was) now?.focus({ preventScroll: true });
   };
   /** Move left and Move right. At an end the button that was pressed goes out, and a keyboard's focus goes to the
@@ -4467,8 +4475,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   })()) : null;
   /** What the menu's colour and opacity begin on: the first mark that has one (null: none of them does). */
   const inked = selNow && !selNow.on.ink ? selNow.list.find(h => !onPaper(h.s))?.s : undefined, seen = selNow?.list.find(h => h.s.tool !== 'wo')?.s;
-  /** Screen pixels to a PDF point on a part of the page, as drawn: the spread's own scale, shared by its two pages. */
-  const pxOn = (on: Region) => (drawnSize ? (fitScale(drawnSize, box, fitsWidth(box, wide)) * zoom * drawnSize.width * ((on.x1 ?? 1) - (on.x0 ?? 0))) / on.size.width : 0);
+  /** Screen pixels to a PDF point on a part of the page, as laid out: the spread's own scale, shared by its two pages. */
+  const pxOn = (on: Region) => (laidWide * zoom * ((on.x1 ?? 1) - (on.x0 ?? 0))) / on.size.width;
   // One held mark that is a shape (or a line held still to straighten), found from its points: what its handles hold. None for
   // several marks, handwriting, or a shape too small on screen: those keep the one round handle.
   const heldOne = selNow?.list.length === 1 ? selNow.list[0].s : null;

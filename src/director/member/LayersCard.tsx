@@ -98,6 +98,8 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
   }, [own, onPick]);
   const TOO_MANY = full ? `${MAX_OWN} layers of your own is the most a part can have. Delete one first.` : `This part has had ${MAX_EVER} layers, the most it can. Put a deleted one back instead.`;
 
+  /** When a layer was pasted: the rows move under the finger then, so the second tap of a double tap picks none of them. */
+  const pasted = useRef(-Infinity);
   /** A new layer on top, with the pen on it. `from`: the layer its marks come from, null for the copied one; none, it is empty. */
   const make = (name: string, from?: string | null) => {
     const id = newLayerId();
@@ -110,6 +112,7 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
   /** Duplicate, and Copy for another piece. Never half a layer: its marks must have loaded. */
   const copy = (l: OwnLayer, el: HTMLElement, here: boolean) => {
     const n = mayAdd?.marks(l.id) ?? null;
+    if (!inPage) return; // pressed twice, as the page slides away
     giveBack(el);
     if (n === null) setNote('Its marks are still loading. Try again in a moment.');
     else if (here) { make(`${[...l.name].slice(0, 35).join('')} copy`, l.id); setInPage(false); }
@@ -193,10 +196,10 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
               </ul>
             </>}
           </> : <>
-            <ul>
+            <ul onClickCapture={e => { if (e.timeStamp - pasted.current < 400) e.stopPropagation(); }}>
               {live.map(l => row(l.id, l.name, l.hidden, true, ONLY_YOU, mayAdd && (() => save(hideOwn(l.id, !l.hidden))), undefined, mayAdd && l.id !== FIRST ? l : undefined))}
               {shared.map(s => row(s.kind, s.name, s.hidden, s.may, s.sees, () => onShared(s.kind, !s.hidden), s.icon))}
-              {mayAdd?.copied && <li><button type="button" className="dir-layers-name" onClick={e => { giveBack(e.currentTarget); make(mayAdd.copied ?? NEW_NAME, null); }}><ClipboardPaste size={22} aria-hidden /><span>Paste “{mayAdd.copied}”</span></button></li>}
+              {mayAdd?.copied && <li><button type="button" className="dir-layers-name" onClick={e => { pasted.current = e.timeStamp; giveBack(e.currentTarget); make(mayAdd.copied ?? NEW_NAME, null); }}><ClipboardPaste size={22} aria-hidden /><span>Paste “{mayAdd.copied}”</span></button></li>}
             </ul>
             {none && <p>{none}</p>}
             {children && <><h4>This page</h4><div className="dir-part-reader-opts">{children}</div></>}
