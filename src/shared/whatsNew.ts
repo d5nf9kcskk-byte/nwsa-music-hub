@@ -105,6 +105,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-16',
     bullets: ['With Sepia on, white-out is now cream like the page. Turn Sepia off and it is white again, at once. Saved and printed copies stay white.'],
   }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-icons-wood-block',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'A low wood block, and pictures in the reader menu',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: [
+      'The metronome has a low wood block beside the high one.',
+      'Every row in the reader\'s "…" menu has its own small picture.',
+    ],
+  }] : []),
   {
     id: '2027-01-01-gradebook-sideways',
     date: '2027-01-01',
