@@ -56,7 +56,10 @@ import { plain } from './newzik-sync.mjs';
 
 const OWNED = ['memberParts', 'partsLicence', 'partsProof'];
 const STAMP = ['updatedAt', 'updatedBy'];
-const entry = p => [p?.label, p?.role, p?.path, p?.sha256].join('|');
+// Not the name: a part may be renamed in the Hub (#part-rename), and it is the same part by its path and bytes.
+const entry = p => [p?.role, p?.path, p?.sha256].join('|');
+/** Parts whose name in the Hub is not the manifest's, once both are the same set: [{ path, was: the manifest's, label: the Hub's }]. */
+const renamed = (have, want) => have.flatMap((p, i) => (p.label === want[i].label ? [] : [{ path: p.path, was: want[i].label, label: p.label }]));
 const sameParts = (a, b) => JSON.stringify((a ?? []).map(entry)) === JSON.stringify((b ?? []).map(entry));
 const show = v => (v === undefined ? '(absent)' : JSON.stringify(v));
 // Firestore REST returns a map's keys in no fixed order (seen 2026-12-06): compare with keys sorted.
@@ -93,8 +96,9 @@ export function clearPlan({ m, card, objects, changes = [] }) {
   // While the posted set is on the card, Storage must hold nothing else. Once it is
   // off, anything else under the prefix is the next set going up: left alone.
   if (posted) for (const o of objects) if (!paths.has(o.name)) refused.push(`Storage holds ${o.name}, which is not in this manifest`);
-  // JSON text: `patch` writes text, and nothing but the ingest reads it.
-  const were = posted ? { partsWere: JSON.stringify(posted.map(({ sha256, changedAt }) => ({ sha256, changedAt }))) } : {};
+  // JSON text: `patch` writes text, and nothing but the ingest reads it. A renamed part's name goes too, so the next ingest keeps it.
+  const names = new Map(posted && !refused.length ? renamed(posted, want).map(r => [r.path, r]) : []);
+  const were = posted ? { partsWere: JSON.stringify(posted.map(({ path, sha256, changedAt }) => ({ sha256, changedAt, ...names.get(path) }))) } : {};
   return { refused, drop: [...OWNED.filter(f => card && f in card), ...c.drop], sets: { ...c.sets, ...were }, deletes: objects.filter(o => paths.has(o.name)) };
 }
 
@@ -113,7 +117,7 @@ export function checkSet({ m, card, objects, md5 }) {
   const have = card?.memberParts ?? [];
   const same = sameParts(have, fields.memberParts);
   rows.push([!!card, `repertoire/${m.pieceId} exists`]);
-  rows.push([same, `memberParts: ${have.length} on the card, ${fields.memberParts.length} in the manifest, ${same ? 'the same entries in order' : 'NOT the same'}`]);
+  rows.push([same, `memberParts: ${have.length} on the card, ${fields.memberParts.length} in the manifest, ${same ? 'the same entries in order' : 'NOT the same'}${same ? renamed(have, fields.memberParts).map(r => `; "${r.was}" is renamed "${r.label}" in the Hub`).join('') : ''}`]);
   rows.push([card?.partsLicence?.status === fields.partsLicence.status && card?.partsLicence?.credit === fields.partsLicence.credit,
     `partsLicence ${JSON.stringify(card?.partsLicence ?? null)}`]);
   rows.push([card?.partsProof === fields.partsProof, `partsProof ${JSON.stringify(card?.partsProof ?? null)}`]);
@@ -315,6 +319,8 @@ function selfcheck() {
   assert(p.sets.arranger === 'New' && p.deletes.length === 2, 'change and both deletes planned');
   const dated = clearPlan({ m, card: { ...posted, memberParts: [{ ...fields.memberParts[0], changedAt: 5 }, fields.memberParts[1]] }, objects: objs });
   assert(!dated.refused.length && dated.sets.partsWere === JSON.stringify([{ sha256: 'a'.repeat(64), changedAt: 5 }, { sha256: 'b'.repeat(64) }]), 'a clear leaves each part\'s sha256 and date for the next ingest (#part-dates)');
+  const hub = clearPlan({ m, card: { ...posted, memberParts: [fields.memberParts[0], { ...fields.memberParts[1], label: 'Viola & Viola d\u2019amore' }] }, objects: objs });
+  assert(!hub.refused.length && JSON.stringify(JSON.parse(hub.sets.partsWere)[1]) === JSON.stringify({ sha256: 'b'.repeat(64), path: fields.memberParts[1].path, was: 'Viola', label: 'Viola & Viola d\u2019amore' }) && !('label' in JSON.parse(hub.sets.partsWere)[0]), 'a part renamed in the Hub is still the posted set, and its name is left for the next ingest (#part-rename)');
   // A re-run after a partial one: card cleared, one object left, change made.
   p = clearPlan({ m, card: { title: 'T', arranger: 'New' }, objects: objs.slice(1), changes: arr });
   assert(!p.refused.length && !p.drop.length && !Object.keys(p.sets).length && p.deletes.length === 1, 'a re-run only finishes the deletes');

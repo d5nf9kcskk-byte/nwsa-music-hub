@@ -22,15 +22,20 @@ interface Bucket {
 }
 export type AddAnswer = { status: 200; path: string; sha256: string } | { status: 400 | 404 | 409 | 413; message: string };
 
+export const LABEL_RULE = 'Give the part a name of up to 80 characters, with no slash.';
+/** A name a posted part may have, trimmed, or '' (LABEL_RULE says why). Add a part and Rename ask alike. */
+export function partLabel(v: unknown): string {
+  const label = typeof v === 'string' ? v.trim() : '';
+  return label.length > 80 || label.startsWith('.') || /[/\\]|\p{Cc}|\p{Cs}/u.test(label) ? '' : label;
+}
+
 /** The checks before any read or write: which piece, what label, what rights, and is it a PDF it may be. */
 export function addRefusal(input: unknown, bytes: Buffer | undefined, today: string): AddAnswer | { pieceId: string; label: string; path: string; rights: ReturnType<typeof cleanRights> } {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const pieceId = typeof o.pieceId === 'string' ? o.pieceId : '';
   if (!pieceId || pieceId.length > 200 || pieceId === '.' || pieceId === '..' || /[/\\]|^__.*__$|\p{Cs}|\p{Cc}/u.test(pieceId)) return { status: 400, message: 'Which piece?' };
-  const label = typeof o.label === 'string' ? o.label.trim() : '';
-  if (!label || label.length > 80 || label.startsWith('.') || /[/\\]|\p{Cc}|\p{Cs}/u.test(label)) {
-    return { status: 400, message: 'Give the part a name of up to 80 characters, with no slash.' };
-  }
+  const label = partLabel(o.label);
+  if (!label) return { status: 400, message: LABEL_RULE };
   const why = rightsRefusal(o.rights, today);
   if (why) return { status: 400, message: why };
   const path = `members/parts/${pieceId}/${label}.pdf`;

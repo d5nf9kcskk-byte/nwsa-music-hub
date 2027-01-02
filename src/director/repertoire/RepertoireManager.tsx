@@ -31,6 +31,7 @@ import { useSetAndScore } from './postedPartsReader';
 declare const __ORG_PERSONNEL__: boolean;
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 // Replace a posted part (#part-replace): personnel builds only, loaded when shown.
+const RenamePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.RenamePart }))) : null;
 const ReplacePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.ReplacePart }))) : null;
 // Add a part (#reader-addon): an Owner, Admin or Librarian, while the reader add-on is on.
 const AddPart = __ORG_PERSONNEL__ && __ORG_READER__ === 'on' ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.AddPart }))) : null;
@@ -121,7 +122,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
         .reduce((m, p) => Math.max(m, p.order ?? 0), 0) + 1;
     return (
       <RepertoireForm
-        piece={piece}
+        piece={__ORG_PERSONNEL__ && piece ? { ...piece, memberParts: pieces.find(p => p.id === piece.id)?.memberParts ?? piece.memberParts } : piece /* the posted parts live: one renamed here shows its new name (#part-rename) */}
         ensembles={musicEns}
         events={events}
         lockedEnsembleId={ensembleId}
@@ -1065,7 +1066,7 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       <ul className={__ORG_PERSONNEL__ ? 'dir-posted-parts dir-posted-list' : 'dir-posted-parts'}>
         {sorted.map(p => (
           <li key={p.path} {...(__ORG_PERSONNEL__ ? { className: 'dir-posted-part' } : {})}>
-            <button type="button" className={__ORG_PERSONNEL__ ? 'dir-posted-part-open' : 'dir-link-btn'} onClick={e => { void open(p.path, p.label, e.currentTarget); }}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart ? <Suspense fallback={null}><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
+            <button type="button" className={__ORG_PERSONNEL__ ? 'dir-posted-part-open' : 'dir-link-btn'} onClick={e => { void open(p.path, p.label, e.currentTarget); }}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart && RenamePart ? <Suspense fallback={null}><RenamePart path={p.path} label={p.label} /><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
           </li>
         ))}
       </ul>

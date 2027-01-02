@@ -27,6 +27,7 @@ import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { libraryStaff, recBegin, recDelete, sweepAll } from '../functions/src/memberLibrary.ts';
 import { recShare, recUnshare, sharedSound, sharedWithMe } from '../functions/src/recordingShare.ts';
 import { servePart } from '../functions/src/memberPart.ts';
+import { renamePart } from '../functions/src/partRename.ts';
 import { sharedNow } from '../src/director/member/soundRows.ts';
 import { SOUND_SLICE, pieceKeyOf, recordingPath } from '../src/shared/libraryAudio.ts';
 
@@ -252,6 +253,30 @@ await adminDb.doc('repertoire/pc7').set({ title: 'Largo', eventIds: ['e1'], memb
 await adminDb.doc('repertoire/pc7').set({ title: 'Largo', eventIds: ['e1'], memberParts: PARTS.map(p => ({ ...p, path: PARTS[1].path })) });
 await reaches('two names on one file are two parts: only the chosen name\'s player gets it', A, 'Reference', ['ana', 'cy']);
 await adminDb.doc('repertoire/pc7').set({ title: 'Largo', eventIds: ['e1'], memberParts: PARTS });
+
+// ═══ A part is renamed (#part-rename): one file, another name, and everything stored by the name goes with it ═══
+{
+  await contract('p4');
+  const path = l => `members/parts/pc7/${l}.pdf`, rename = (l, was, label) => renamePart(adminDb, { path: path(l), was, label }, 'Grant');
+  const card = async () => (await adminDb.doc('repertoire/pc7').get()).data(), held = async () => (await adminDb.doc('concertPersonnel/e1').get()).get('partHolders');
+  await seats({ partHolders: [{ pieceId: 'pc7', label: 'Flute 1', personnelIds: ['p1'] }, { pieceId: 'pc8', label: 'Flute 1', personnelIds: ['p2'] }], saidYes: ['p1'] });
+  status('the second oboe has no part yet', await servePart(adminDb, bucket, 'p4', path('Oboe 1'), CLOCK), 403);
+  status('"Oboe 1" is renamed "Oboe 1 & 2"', await rename('Oboe 1', 'Oboe 1', ' Oboe 1 & 2 '), 200);
+  status('...and the second oboe opens it', await servePart(adminDb, bucket, 'p4', path('Oboe 1'), CLOCK), 200);
+  status('...as the first still does', await servePart(adminDb, bucket, 'p3', path('Oboe 1'), CLOCK), 200);
+  await reaches('what was shared with it reaches both of them', A, 'Reference', ['ana', 'cy', 'dee']);
+  say(JSON.stringify((await pointer(A).get()).get('share')) === JSON.stringify((await rowRef(owner.me.owner, A).get()).get('share')), 'the recording\'s row and its pointer say the same');
+  say(JSON.stringify((await card()).memberParts.map(({ label, role, path, sha256 }) => ({ label, role, path, sha256 }))) === JSON.stringify(PARTS.map(p => (p.label === 'Oboe 1' ? { ...p, label: 'Oboe 1 & 2' } : p))) && (await card()).updatedBy === 'Grant', 'on the card only its name changed: not its file, and no other part', JSON.stringify((await card()).memberParts));
+  status('"Flute 1" is renamed "Flute"', await rename('Flute 1', 'Flute 1', 'Flute'), 200);
+  say(JSON.stringify((await held()).map(h => `${h.pieceId} ${h.label} ${h.personnelIds}`)) === JSON.stringify(['pc7 Flute p1', 'pc8 Flute 1 p2']) && (await adminDb.doc('concertPersonnel/e1').get()).get('saidYes').join() === 'p1', 'the concert\'s choice of who plays it goes to the new name; another piece\'s does not, nor anything else there', JSON.stringify(await held()));
+  await reaches('...and so does what was shared with it', A, 'Reference', ['ana', 'cy', 'dee']);
+  const before = JSON.stringify(await card());
+  for (const [what, want, ask] of [['the name it had before', 409, ['Flute 1', 'Flute 1', 'Piccolo']], ['a name another part has, whatever its case', 409, ['Flute 1', 'Flute', 'flute 2']], ['a slash', 400, ['Flute 1', 'Flute', 'Flute 1/2']], ['no name', 400, ['Flute 1', 'Flute', '  ']], ['81 letters', 400, ['Flute 1', 'Flute', 'x'.repeat(81)]], ['a part that is not posted', 404, ['Tuba', 'Tuba', 'Bass Tuba']], ['the name it has', 200, ['Flute 1', 'Flute', 'Flute']]]) status(`rename with ${what}: ${want}`, await rename(...ask), want);
+  for (const [what, want, input] of [['a path out of the folder', 400, { path: 'members/parts/pc7/../x', was: 'Flute', label: 'Oboe' }], ['a piece that is gone', 404, { path: 'members/parts/pc-gone/Flute.pdf', was: 'Flute', label: 'Oboe' }], ['nothing', 400, null]]) status(`rename with ${what}: ${want}`, await renamePart(adminDb, input, 'Grant'), want);
+  say(JSON.stringify(await card()) === before, '...and none of those wrote a thing');
+  await adminDb.doc('repertoire/pc7').set({ title: 'Largo', eventIds: ['e1'], memberParts: PARTS });
+  await seats({});
+}
 
 // ═══ All parts, and the score ═══
 await contract('p4'); // Called again, to a chair with no part of this piece: they may read the score and hold nothing.
