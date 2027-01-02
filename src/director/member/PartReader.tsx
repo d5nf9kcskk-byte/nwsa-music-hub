@@ -1122,11 +1122,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [bar, setBar] = useState(() => { try { return barPlaceOf(JSON.parse(localStorage.getItem(BAR_KEY) ?? 'null')); } catch { return BAR_START; } });
   const barRef = useRef<HTMLSpanElement>(null), kitRef = useRef<HTMLDivElement>(null);
   const barNow = useRef(bar);
-  /** The one pointer moving the tools: where it went down (`sy`) and is (`y`), where the tools' top was then (`oy`), is now
+  const gesture = useRef<Gesture | null>(null);
+  /** The one pointer moving the tools, or that may yet: what holds it (`by`), whether it is on a button (`button`) or a row that scrolls
+   *  (`rolls`), when and where it went down (`t0`, `sx`, `sy`) and is (`y`), where the tools' top was then (`oy`), is now
    *  (`at`) and rests (`home`), the room they have, and the pointer's last tenth of a second. */
-  const barDrag = useRef<{ id: number; sy: number; y: number; oy: number; at: number; home: number; area: ScreenBox; size: { w: number; h: number }; moved: boolean; trail: ReturnType<typeof trail> } | null>(null);
-  /** The last press on the grip moved the tools, so the click it ends in opens no menu. */
-  const barDragged = useRef(false);
+  const barDrag = useRef<{ id: number; by: Element; button: boolean; rolls: boolean; t0: number; sx: number; sy: number; y: number; oy: number; at: number; home: number; area: ScreenBox; size: { w: number; h: number }; moved: boolean; trail: ReturnType<typeof trail> } | null>(null);
+  /** The fingers on the bar. Once the Pencil lands they are a palm's (`freeGrip`). */
+  const barHands = useRef(new Set<number>());
   /** The tools' panels are out of sight while the tools move. */
   const barMoving = useCallback((on: boolean) => { kitRef.current?.toggleAttribute('data-bar-moving', on); }, []);
   /** A slide under way (#reader-throw) is over: the tools are where it ends. They rest there from its first moment. */
@@ -1150,50 +1152,76 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     d.at = barKeep(d.oy + d.y - d.sy, d.size, d.area);
     barRef.current.style.transform = `translateY(${d.at - d.home}px)`;
   }, []);
-  const gripDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+  /** A press anywhere on the bar (#reader-bar-grab): still, it is the button's under it; moved up or down, it moves the tools. */
+  const gripDown = (e: ReactPointerEvent<HTMLElement>) => {
+    const t = e.target as Element, on = t.closest('button'), grip = !!on?.matches('.dir-part-reader-grip'), button = !!on && !grip;
     // The grip never takes the focus from a pointer (no mouse events follow): a button left focused takes a pedal's
     // arrows, and the page would not turn.
-    e.preventDefault();
-    const held = barDrag.current, el = barRef.current;
-    // A palm by the Pencil (handTurns' rule: the tools can sit over the page it rests on), a second finger or pen on the
-    // grip, or a mouse's other buttons are let be, and the click such a press ends in opens nothing. A drag whose pointer
-    // the grip no longer holds (its lift or cancel never came) is over: this one starts afresh.
-    if ((e.pointerType === 'touch' && e.timeStamp - lastPen.current < PALM_MS)
-      || (held && held.id !== e.pointerId && e.currentTarget.hasPointerCapture(held.id)) || e.button !== 0 || !el) { barDragged.current = true; return; }
-    barDragged.current = false;
-    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-    // Caught mid-slide, the tools stop under the finger: where they are on screen is read before the slide is ended.
-    const caught = el.hasAttribute('data-glide'), oy = el.getBoundingClientRect().top;
+    if (grip) e.preventDefault();
+    const el = barRef.current, ink = gesture.current?.kind === 'ink' ? gesture.current : null, touch = e.pointerType === 'touch';
+    palms.current.delete(e.pointerId);
+    // A palm by the Pencil (handTurns' rule: the tools can sit over the page it rests on) neither moves the tools nor presses anything.
+    if (touch && ((ink && !ink.touch) || e.timeStamp - lastPen.current < PALM_MS)) { palms.current.add(e.pointerId); return; }
+    if (e.pointerType === 'pen') { freeGrip(); lastPen.current = e.timeStamp; }
+    if (touch) barHands.current.add(e.pointerId);
+    // While one finger moves the tools, another moves and presses nothing; one that only rests there gives way to the next. Nor does the
+    // hand beside a finger that writes move them, nor a mouse's other buttons. A drag whose pointer is no longer held (its lift or
+    // cancel never came) is over.
+    const held = barDrag.current;
+    if (held?.moved && held.id !== e.pointerId && held.by.hasPointerCapture(held.id)) { palms.current.add(e.pointerId); return; }
+    if (ink || e.button !== 0 || !el) return;
+    // Caught mid-slide, the tools stop under the finger: where they are on screen is read before the slide is ended. On a button the
+    // last few points of a slide are no catch: the tools are home, and the press is the button's.
+    const slid = el.hasAttribute('data-glide'), oy = el.getBoundingClientRect().top;
     barStill();
     const got = placeTools(el, kitRef.current, barNow.current);
     if (!got) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const d = barDrag.current = { id: e.pointerId, sy: e.clientY, y: e.clientY, oy, at: oy, ...got, moved: caught, trail: trail() };
+    const caught = slid && (!button || Math.abs(oy - got.home) > BAR_LIFT), by = on && !on.disabled ? on : el;
+    try { by.setPointerCapture(e.pointerId); } catch { return; /* the pointer is already gone */ }
+    const d = barDrag.current = { id: e.pointerId, by, button, rolls: !!t.closest('[data-more]'), t0: e.timeStamp, sx: e.clientX, sy: e.clientY, y: e.clientY, oy, at: oy, ...got, moved: false, trail: trail() };
     d.trail.add(e);
-    if (caught) { barMoving(true); barFollow(); }
+    if (caught) { gripLift(d, el); barFollow(); }
   };
-  const gripMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const d = barDrag.current;
-    if (!d || d.id !== e.pointerId) return;
+  /** The press is a drag from here on. The bar itself holds the pointer: a button can go while it is under the finger. */
+  const gripLift = (d: NonNullable<typeof barDrag.current>, el: HTMLElement) => {
+    d.moved = true;
+    for (const id of barHands.current) if (id !== d.id) palms.current.add(id); // a finger that rested on a button: the button has gone
+    d.by = el;
+    el.setPointerCapture(d.id);
+    barMoving(true);
+  };
+  const gripMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = barDrag.current, el = barRef.current;
+    if (!d || !el || d.id !== e.pointerId) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     d.y = e.clientY;
     d.trail.add(e);
     if (!d.moved) {
-      if (Math.abs(d.y - d.sy) < BAR_LIFT) return;
-      d.moved = true;
-      barMoving(true);
+      // A pen held to be moved along the row (penDrag.ts), or a button that went under the pointer and never heard it lift.
+      if (penRowRef.current?.hasAttribute('data-moving') || !e.buttons) { barDrag.current = null; return; }
+      // A tap on a button may slip MOVED_PX. Where a row scrolls, sideways is the row's.
+      const far = Math.abs(d.y - d.sy);
+      if (far < (d.button ? MOVED_PX : BAR_LIFT) || (d.rolls && Math.abs(e.clientX - d.sx) > far)) return;
+      gripLift(d, el);
     }
     barFollow();
   };
   /** Let go: the tools stay there, or, thrown, carry on to the edge (barLand). A finger that slides off the screen, or one
    *  the system takes, has let go too (a lift says where; a cancel may not, so its place is not read). */
-  const gripUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+  const gripUp = (e: ReactPointerEvent<HTMLElement>) => {
     const d = barDrag.current, el = barRef.current;
+    if (e.type !== 'lostpointercapture') barHands.current.delete(e.pointerId);
     if (!d || d.id !== e.pointerId) return;
+    // The hold went from the picture in a button to the button, or from the button to the bar.
+    if (e.type === 'lostpointercapture' && d.by.hasPointerCapture(e.pointerId)) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     barDrag.current = null;
-    if (!d.moved) return; // a tap: its click opens the menu
-    barDragged.current = true;
+    if (!d.moved) { // a tap: its click is the button's, but a mouse that slid off the button has changed its mind
+      const r = d.by.getBoundingClientRect();
+      if (e.pointerType === 'mouse' && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) swallow.current = true;
+      return;
+    }
+    swallow.current = true; // the click it ends in presses nothing
     if (e.type === 'pointerup') d.trail.add(e);
     const rest = putBar(barPlace(barLand(d.at, d.trail.speed(e.timeStamp).y, d.size, d.area), d.size, d.area));
     if (el && rest && glide(el, 0, d.at - rest.home)) barMoving(true);
@@ -1340,7 +1368,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Somebody, or automatic turns, turned (`turnTo`, `turn`): the next paint may curl. Not a page drawn another way: another layout, the half turn switched off. */
   const turning = useRef(false);
   const pointers = useRef(new Map<number, Pt>());
-  const gesture = useRef<Gesture | null>(null);
   // The setup follows the account (#reader-setup, readerSetup.ts), whichever door opened this reader. What another device
   // changed is put on here while no hand is on the page, and never in concert mode.
   const setup = useRef<ReturnType<typeof keepSetup> | null>(null);
@@ -3251,12 +3278,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** A Pencil's drag the system took back is kept too, as its line is. */
   const taken = (e: ReactPointerEvent) => (e.pointerType === 'pen' ? { ...e, type: 'pointerup' } : e);
-  /** The Pencil has landed: the hand on the bar's grip was a palm, and the tools stay where it left them (#reader-fast-pen). */
+  /** The Pencil has landed: the hand on the bar was a palm. It presses nothing when it lifts, and the tools stay where it left
+   *  them (#reader-fast-pen). */
   const freeGrip = () => {
+    for (const id of barHands.current) palms.current.add(id);
+    barHands.current.clear();
     const grip = barDrag.current;
     if (!grip) return;
     barDrag.current = null;
-    barDragged.current = true;
     if (grip.moved) putBar(barPlace(grip.at, grip.size, grip.area));
   };
   /** A handle is taken: a finger's drag of another is let go, and a Pencil here is a Pencil in use, so the hand beside it is a palm,
@@ -3647,8 +3676,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // A second pointer on the page while a stamp is carried out of the tray: the stamp is dropped, and this touch does nothing.
     if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); return; }
     // Nor while the marking tools are being moved (#reader-toolbar): a palm or another finger on the page does nothing.
-    if (barDrag.current && !pen) return;
-    freeGrip();
+    // A hand that has lain still on the bar for a while only holds the device: the page answers, and that hand moves nothing any more.
+    if (barDrag.current && !pen && (barDrag.current.moved || e.timeStamp - barDrag.current.t0 < PALM_MS)) return;
+    if (pen) freeGrip(); else barDrag.current = null;
     // Nor a finger while they slide: one that reached for them and missed leaves no mark. The Pencil always writes.
     if (!pen && barRef.current?.hasAttribute('data-glide')) { hushed.current = true; return; }
     // A second finger while the first pulls a shape's handle: the pull is let go, and neither does anything more. The page never saw
@@ -4357,6 +4387,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Both: a score put beside the part or taken away changes which of them is the tools' room (`freeRoom`).
     for (const r of [roomRef.current, areaRef.current]) if (r) sizes.observe(r);
     window.addEventListener('resize', again);
+    // Once the tools move, a row under the finger does not scroll too: an iPad asks this of touchmove, not of touch-action.
+    const still = (e: TouchEvent) => { if (barDrag.current?.moved && e.cancelable) e.preventDefault(); };
+    el.addEventListener('touchmove', still, { passive: false });
     // Turned half round, a phone on its side keeps its size and moves its notch: the tools come out from under it.
     screen.orientation?.addEventListener('change', again);
     // The tools gone mid-drag (Done, concert mode) take the drag with them: the grip never hears that pointer again.
@@ -4364,6 +4397,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return () => {
       sizes.disconnect();
       window.removeEventListener('resize', again);
+      el.removeEventListener('touchmove', still);
       screen.orientation?.removeEventListener('change', again);
       barDrag.current = null;
       barStill();
@@ -5120,7 +5154,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </div>
           )}
           <span className="dir-part-reader-safe" aria-hidden />
-          <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools" onTransitionEnd={e => { if (e.target === e.currentTarget) barStill(); }}>
+          <span ref={barRef} className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools" onTransitionEnd={e => { if (e.target === e.currentTarget) barStill(); }}
+            onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onLostPointerCapture={gripUp}>
             <span className="dir-part-reader-bar">
             {/* Two rows, as in Newzik (#reader-two-rows): the page, the layer, the grip and the way out; then the bin, Undo and Redo,
                 the pens, and the tools. Where the bar is narrow the pens and tools scroll together; on a short screen all is
@@ -5135,13 +5170,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </button>
               <span className="dir-part-reader-at">{pageSaid} / {pCount}</span>
             </span>
-            {/* The grip (#reader-toolbar): drag the tools up or down the page, or throw them at the top or bottom
-                (#reader-throw). A pen or a finger on it moves the tools only (it is outside the page, which draws and
-                turns). A tap, Enter or Space opens its menu; the up and down keys move the tools. */}
+            {/* The grip (#reader-toolbar): the whole bar drags the tools up or down the page, or throws them at the top or bottom
+                (#reader-throw, #reader-bar-grab); this is what says so, and the way for a keyboard and a screen reader. A tap, Enter
+                or Space opens its menu; the up and down keys move the tools. */}
             <button type="button" className="dir-part-reader-grip" aria-expanded={sheet === 'bar'} aria-label="Move the marking tools"
-              title="Move the tools: drag them up or down, throw them to the top or bottom, or tap for a menu. The up and down keys move them too."
-              onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onLostPointerCapture={gripUp} onKeyDown={gripKey}
-              onClick={e => { if (barDrag.current) return; if (e.detail > 0 && barDragged.current) { barDragged.current = false; return; } openSheet('bar', e.currentTarget); }}>
+              title="Move the tools: drag the bar up or down by any part of it, throw it to the top or bottom, or tap here for a menu. The up and down keys move it too."
+              onKeyDown={gripKey} onClick={e => { if (!barDrag.current) openSheet('bar', e.currentTarget); }}>
               <i aria-hidden />
             </button>
             <span className="dir-part-reader-out">

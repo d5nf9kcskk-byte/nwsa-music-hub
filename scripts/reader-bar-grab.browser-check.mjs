@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+/**
+ * The marking bar dragged by any part of it (#reader-bar-grab) in a real Chrome, with real touches, a pen and a mouse, on the AISO
+ * fixtures. By hand, under a minute:
+ *
+ *   node scripts/reader-bar-grab.browser-check.mjs [--url http://localhost:5175] [--only 834|1194|375|812]
+ *
+ * Without --url it starts its own dev server. Not an iPad: whether Safari gives the bar a finger that began on the row that scrolls
+ * only the Simulator shows.
+ */
+import { PAST_FRONT } from './reader-past-front.mjs';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+const port = 6900 + Math.floor(Math.random() * 500), base = arg('--url') ?? `http://localhost:${port}`;
+const dir = mkdtempSync(join(tmpdir(), 'bar-grab-')), sleep = ms => new Promise(r => setTimeout(r, ms));
+/** A panel that is open: the layers' card is there while shut. */
+const SHEET = '.dir-part-reader-sheet:not([data-open="off"])';
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+
+const server = arg('--url') ? null : spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_ORG: 'aiso', VITE_FIXTURES: '1' }, stdio: 'ignore', detached: true });
+const p = spawn(CHROME, ['--headless=new', '--no-first-run', '--mute-audio', '--remote-debugging-pipe', `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+let id = 0, buf = '';
+const wait = new Map(), subs = [];
+p.stdio[4].setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\0')) >= 0; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); if (m.id) wait.get(m.id)?.(m); else subs.forEach(f => f(m)); } });
+const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id, r); p.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
+
+const size = async (w, h) => {
+  const say = (ok, what) => check(ok, `${w} by ${h}: ${what}`);
+  const { result: { browserContextId } } = await raw('Target.createBrowserContext');
+  const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
+  const send = (m, params) => raw(m, params, sessionId), errors = [];
+  subs.push(m => { if (m.sessionId === sessionId && m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); });
+  await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const k of ['hinted', 'markTip']) localStorage.setItem('hub.partReader.' + k, '1');
+    window.confirm = () => false; window.pressed = []; addEventListener('click', e => { const b = e.target.closest('.dir-part-reader-tools button'); if (b) pressed.push(b.getAttribute('aria-label')); });` });
+  const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
+  const until = async what => { for (let t = 0; t < 30_000; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return; await sleep(50); } throw new Error(`${w} by ${h}: waited in vain for ${what}`); };
+  const named = name => `[...document.querySelectorAll('.dir-part-reader-tools button'), ...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
+  const press = async name => { await until(named(name)); await ev(`${named(name)}.click()`); };
+  await send('Page.navigate', { url: `${base}/director?role=member` });
+  await press('Open all my music'); await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`); await ev(PAST_FRONT);
+  await press('Mark'); await until(named('Done marking')); await sleep(900);
+
+  const top = () => ev(`document.querySelector('.dir-part-reader-tools').getBoundingClientRect().top`);
+  const mid = name => ev(`(() => { const r = (${named(name)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  /** The middle of what is empty in the top row: left of Done, or of the button before it. */
+  const empty = () => ev(`(() => { const o = document.querySelector('.dir-part-reader-out'), b = o.querySelector('button').getBoundingClientRect(), r = o.getBoundingClientRect(); return [(r.left + b.left) / 2, r.top + r.height / 2, b.left - r.left]; })()`);
+  const pressed = async () => (await ev(`pressed.splice(0)`)).join('|');
+  const touch = (type, ...pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, n = 0]) => ({ x, y, id: n })) });
+  const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...o });
+  /** A drag by `dx`, `dy` in eight steps, held still before the lift so it is no throw; `kind` is the pointer. */
+  const drag = async ([x, y], dx, dy, { kind = 'touch', still = 160, gap = 16 } = {}) => {
+    const go = (t, a, b) => (kind === 'touch' ? touch({ down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[t], ...(t === 'up' ? [] : [[a, b]])) : mouse({ down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased' }[t], a, b, { pointerType: kind }));
+    await go('down', x, y); for (let i = 1; i <= 8; i++) { await go('move', x + dx * i / 8, y + dy * i / 8); await sleep(gap); }
+    const at = still ? await top() : 0; if (still) await sleep(still); await go('up', x + dx, y + dy); await sleep(60); return at;
+  };
+  const home = async () => { await ev(`(() => { const g = ${named('Move the marking tools')}; for (let i = 0; i < 40; i++) g.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true })); })()`); await sleep(520); await pressed(); return top(); };
+  /** A throw: 12 ms between its moves as the page is told them, however busy this Mac is. */
+  const fling = async (at, dy) => {
+    const [x, y] = await at(), t = Date.now() / 1000 - 0.1, go = (type, i) => send('Input.dispatchTouchEvent', { type, timestamp: t + i * 0.012, touchPoints: type === 'touchEnd' ? [] : [{ x, y: y + dy * i / 5, id: 0 }] });
+    await go('touchStart', 0); for (let i = 1; i <= 5; i++) await go('touchMove', i); await go('touchEnd', 6); await sleep(560);
+  };
+  const near = (a, b, by = 1.5) => Math.abs(a - b) <= by, up = -Math.round(h * 0.3);
+
+  // Nothing moves for the dots, whatever else is on the bar.
+  const boxes = `JSON.stringify([...document.querySelectorAll('.dir-part-reader-tools, .dir-part-reader-tools button')].map(b => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }).concat([...document.querySelectorAll('[data-more]')].length))`;
+  const dots = await ev(`(async () => { const out = [], s = document.head.appendChild(document.createElement('style')), o = document.querySelector('.dir-part-reader-out'), more = [], sleep = () => new Promise(r => setTimeout(r, 80));
+    for (let n = 0; n < 4; n++) { s.textContent = ''; await sleep(); const on = ${boxes}; s.textContent = '.dir-part-reader-nav::after, .dir-part-reader-out::before { display: none; }'; await sleep(); out.push(on === ${boxes}); const b = o.querySelector('.dir-part-reader-done').cloneNode(true); more.push(b); o.prepend(b); }
+    more.forEach(b => b.remove()); s.remove(); await sleep(); return out; })()`);
+  say(dots.every(Boolean), `no button is anywhere else for the dots, with one to four buttons at the bar's right: ${dots}`);
+
+  let start = await home();
+  for (const kind of ['touch', 'pen', 'mouse']) {
+    const e = await empty();
+    if (e[2] > 12) {
+      const at = await drag(e, 0, up, { kind });
+      say(near(at, start + up) && near(await top(), start + up) && !(await pressed()), `${kind}: the empty part between the page number and Done drags the bar`);
+      start = await home();
+    }
+    for (const name of ['Done marking', 'Undo', 'Clear page', 'Black pen', 'Next page']) {
+      if (!await ev(`!!(${named(name)})`)) continue;
+      const at = await drag(await mid(name), 0, up, { kind });
+      say(near(at, start + up) && !(await pressed()) && await ev(`!!(${named('Done marking')}) && !document.querySelector('${SHEET}')`), `${kind}: a press on ${name} that moves drags the bar, and presses nothing`);
+      start = await home();
+    }
+    // A press that slips is a press; nothing else on the bar is pressed by it.
+    for (const slip of [0, 9]) {
+      await drag(await mid('Red pen'), 0, -slip, { kind, still: 0, gap: 4 }); for (let t = 0; t < 20 && !await ev('pressed.length'); t++) await sleep(50);
+      const hit = await pressed(); say(/^Red pen[^|]*$/.test(hit) && await ev(`(${named('Red pen')}).getAttribute('aria-pressed') === 'true'`) && near(await top(), start, 0.1), `${kind}: a press that slips ${slip} points is the button's (${hit})`);
+      await press('Black pen'); await sleep(60); await pressed();
+    }
+  }
+  const far = Math.round(h * 0.28);
+  const e = await empty(), bare = await ev(`JSON.stringify([document.querySelector('${SHEET}, .dir-part-reader-tray')?.className, localStorage.getItem('hub.fixture.marks')])`);
+  if (e[2] > 12) {
+    await touch('touchStart', e); await sleep(40); await touch('touchEnd'); await sleep(150);
+    say(near(await top(), start, 0.1) && bare === await ev(`JSON.stringify([document.querySelector('${SHEET}, .dir-part-reader-tray')?.className, localStorage.getItem('hub.fixture.marks')])`), 'a tap on an empty part does nothing');
+    await fling(empty, -far);
+    say(await top() < 120, 'thrown by an empty part, it goes all the way to the top');
+    start = await home();
+  }
+  await fling(() => mid('Undo'), -far);
+  const edge = await top(); say(edge < 120 && !(await pressed()), `thrown by a button too (${Math.round(edge)})`);
+  await fling(() => mid('Done marking'), far);
+  const low = await top(), hit = await pressed(); say(near(low, start) && !hit, `and thrown down by Done, to the bottom, still marking (${Math.round(low)} of ${Math.round(start)}${hit})`);
+  // Caught in the middle of its slide by a button (the slide is held there, so the finger finds it): it stops, and the button is not pressed.
+  await ev(`document.querySelector('.dir-part-reader-tools').addEventListener('transitionrun', e => { const a = e.target.getAnimations()[0]; a.pause(); a.currentTime = 60; }, { once: true })`);
+  await fling(() => mid('Undo'), -far);
+  const mids = await top(), bin = await mid('Clear page'); await touch('touchStart', bin); await sleep(40); await touch('touchEnd'); await sleep(150);
+  say(mids > edge + 4 && mids < start - 20 && near(await top(), mids, 2.5) && !(await pressed()), `caught in the middle of its slide by a button, it stops there and the button is not pressed (${Math.round(mids)}, ${Math.round(await top())})`);
+  start = await home();
+  const [gx, gy] = await mid('Move the marking tools'); await touch('touchStart', [gx, gy]); await sleep(40); await touch('touchEnd'); await sleep(200);
+  say(await ev(`(${named('Move the marking tools')}).getAttribute('aria-expanded') === 'true' && document.querySelectorAll('[aria-label="Move the marking tools"]').length === 2`), 'a tap on the grip opens its menu');
+  await press('Move the marking tools'); await sleep(100); await pressed();
+
+  // The row that scrolls: sideways is the row's, up is the bar's.
+  const strip = await ev(`(() => { const s = [...document.querySelectorAll('.dir-part-reader-strip, .dir-part-reader-pens')].find(r => r.hasAttribute('data-more')); if (!s) return null; const r = s.getBoundingClientRect(); return [r.left + r.width * 0.7, r.top + r.height / 2]; })()`);
+  if (strip) {
+    const left = `Math.max(...[...document.querySelectorAll('.dir-part-reader-strip, .dir-part-reader-pens')].map(r => r.scrollLeft))`;
+    await drag(strip, -90, -14); await sleep(200);
+    say(await ev(left) > 20 && near(await top(), start, 0.1) && !(await pressed()), 'on the row that scrolls, sideways scrolls it and the bar stays');
+    const was = await ev(left); await drag(strip, 30, up);
+    say(near(await top(), start + up) && await ev(left) === was && !(await pressed()), 'and up drags the bar and does not scroll it');
+    start = await home();
+  } else if (w < 700) say(false, 'a narrow bar has a row that scrolls');
+  // A pen held, then moved: it is the pen that is carried, not the bar.
+  if (w > 700) {
+    await ev(`(${named('Red pen')}).scrollIntoView({ inline: 'center', block: 'nearest' })`);
+    const [x, y] = await mid('Red pen'); await touch('touchStart', [x, y]); await sleep(420); for (let i = 1; i < 8; i++) { await touch('touchMove', [x + i * 8, y - i * 8]); await sleep(16); }
+    say(near(await top(), start, 0.1) && await ev(`document.querySelector('.dir-part-reader-pens').hasAttribute('data-moving')`), 'a pen held and carried does not take the bar with it');
+    await touch('touchMove', [x, y]); await sleep(30); await touch('touchEnd'); await sleep(150); await pressed();
+  }
+
+  // Palms (scripted Pencil lines over real fingers), on an empty part and on a button while a line is under way or just was; lying there before the Pencil lands: reader-fast-pen.
+  const KIT = `const c = document.querySelector('.dir-part-reader-page > canvas'), r = c.getBoundingClientRect(), fire = (t, x, y, i) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: i, isPrimary: true, pointerType: 'pen', pressure: 0.5, button: 0, buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
+    const marks = () => Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).flatMap(d => Object.values(d.strokes ?? {})).filter(s => s && s.tool && !s.x).length, x0 = r.left + 70, y0 = Math.max(r.top, 0) + 60, sleep = ms => new Promise(f => setTimeout(f, ms));`;
+  for (const [where, at] of [...(e[2] > 12 ? [['an empty part', () => empty()]] : []), ['a button', () => mid('Clear page')]]) {
+    const pt = (await at()).slice(0, 2), moved = [pt[0], pt[1] - 60];
+    await sleep(600);
+    await ev(`(async () => { ${KIT} window.n0 = marks(); fire('pointerdown', x0, y0 + 100, 800); for (let k = 1; k <= 8; k++) fire('pointermove', x0 + k * 4, y0 + 100, 800); })()`);
+    await sleep(700); await touch('touchStart', pt); for (let i = 1; i <= 4; i++) await touch('touchMove', [pt[0], pt[1] - i * 15]); await touch('touchEnd'); await touch('touchStart', pt); await touch('touchEnd'); await sleep(60);
+    const line = await ev(`(async () => { ${KIT} for (let k = 9; k <= 16; k++) fire('pointermove', x0 + k * 4, y0 + 100, 800); fire('pointerup', x0 + 64, y0 + 100, 800); await sleep(100); return marks() - window.n0; })()`);
+    await touch('touchStart', pt); await touch('touchMove', moved); await touch('touchEnd'); await sleep(100);
+    say(line === 1 && near(await top(), start, 0.1) && !(await pressed()), `a palm that lands on ${where} in the middle of a line whose Pencil rests, or just after it: the line is whole, and the palm moves and presses nothing`);
+  }
+  await sleep(600);
+  // A second finger while the first moves the bar, and a device turned in the middle of it.
+  { const d = (await mid('Clear page')).slice(0, 2), g = await mid('Move the marking tools'); await touch('touchStart', d); await sleep(30); await touch('touchStart', [...d, 0], [...g, 1]);
+    for (let i = 1; i <= 5; i++) { await touch('touchMove', [...d, 0], [g[0], g[1] - i * 12, 1]); await sleep(16); } await sleep(160); await touch('touchEnd'); await sleep(150);
+    say(near(await top(), start - 60) && !(await pressed()), 'a finger that rests on a button does not hold the bar: another moves it, and the button under the first is not pressed'); await home(); }
+  { const g = await mid('Move the marking tools'), d = await mid('Clear page');
+    await touch('touchStart', g); for (let i = 1; i <= 5; i++) { await touch('touchMove', [g[0], g[1] - i * 12]); await sleep(16); }
+    await touch('touchStart', [g[0], g[1] - 60], [d[0], d[1] - 60, 1]); await sleep(30); await touch('touchMove', [g[0], g[1] - 61]); await sleep(120); await touch('touchMove', [g[0], g[1] - 100]); await sleep(150);
+    say(near(await top(), start - 100) && !(await pressed()), 'a second finger on a button while the first moves the bar presses nothing, and the drag goes on');
+    await send('Emulation.setDeviceMetricsOverride', { width: h, height: w, deviceScaleFactor: 1, mobile: true }); await sleep(500);
+    await touch('touchMove', [g[0], 200]); await sleep(60);
+    const b = await ev(`(() => { const r = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })()`);
+    await touch('touchEnd'); await sleep(450);
+    say(b && await ev(`!document.querySelector('.dir-part-reader-kit').hasAttribute('data-bar-moving') && (() => { const r = document.querySelector('.dir-part-reader-tools').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`), 'turned in the middle of a drag, the bar stays on the screen and is let go');
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true }); await sleep(500); await home(); }
+  say(!errors.length, `no error on the page ${errors[0] ?? ''}`);
+  await raw('Target.disposeBrowserContext', { browserContextId });
+};
+
+try {
+  for (let i = 0; i < 400; i++) { if (await fetch(base).then(() => true, () => false)) break; await sleep(100); }
+  const all = [[834, 1194], [1194, 834], [375, 812], [812, 375]].filter(([w]) => !arg('--only') || w === Number(arg('--only')));
+  await Promise.all(all.map(([w, h]) => size(w, h).catch(e => check(false, `${w} by ${h}: ${e.stack ?? e}`))));
+} finally {
+  p.kill(); if (server) process.kill(-server.pid);
+  await sleep(300); rmSync(dir, { recursive: true, force: true });
+}
+console.log(failed ? `${failed} failed` : 'All good.');
+process.exit(failed ? 1 : 0);

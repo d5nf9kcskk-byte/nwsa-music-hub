@@ -38,6 +38,16 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The marking bar is its own handle (#reader-bar-grab). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bar-grab',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Marking: move the bar by any part of it',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: ['Touch the marking bar anywhere, even on a button, and slide up or down: the bar comes along. A tap still presses the button.'],
+  }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-reader-piano-cards',
