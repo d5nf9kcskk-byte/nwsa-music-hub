@@ -294,7 +294,7 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
               <div className="pub-event-actionbar-date">
                 {shortDate}
                 {(event.type === 'Concert' && event.callTime ? event.callTime : event.startTime) &&
-                  ` · ${formatTime(event.type === 'Concert' && event.callTime ? event.callTime : event.startTime!)}`}
+                  `\u00a0· ${formatTime(event.type === 'Concert' && event.callTime ? event.callTime : event.startTime!)}`}
               </div>
               {/* The room or hall; the page has the whole place. */}
               {event.location && <div className="pub-event-actionbar-venue">{event.location.split(',')[0]}</div>}

@@ -201,12 +201,14 @@ async function run(w, h) {
   await openIt(); await tap('Put back as posted'); await pick(1); await tap('Copy'); await tap('Done'); await sleep(4000);
   check(await ev(`window.handed`) === 1, `${at}: and it is handed over once, whatever is done to the pages after (${await ev(`window.handed`)})`);
 
-  // ── A copy with another number of pages: as posted, said, and a look at Rearrange keeps the old order ──
-  await ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.ord?.length) v.prefs.ord = [{ n: 40 }, { p: 2 }, { p: 1 }]; localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
+  // ── Another copy, with as many pages: as posted, said, and a look at Rearrange keeps the old order ──
+  await ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.ord?.length) v.prefs.ord = [{ n: v.prefs.ord[0].n, of: 'another' }, { p: 2 }, { p: 1 }]; localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
   await start(); await ev(PAST_FRONT); await sleep(1200);
-  check((await label()).includes(`of ${many}`) && await ev(`document.body.textContent.includes('replaced by a copy with another number of pages')`), `${at}: an order made for another copy is not used, and the reader says so`);
+  check((await label()).includes(`of ${many}`) && await ev(`document.body.textContent.includes('in order on another copy of this part')`), `${at}: an order made for another copy is not used, and the reader says so`);
   await openIt(); await tap('Done');
-  check((await orders())[0]?.[0].n === 40, `${at}: a look at Rearrange, then Done, keeps the old order`);
+  check((await orders())[0]?.[0].of === 'another', `${at}: a look at Rearrange, then Done, keeps the old order`);
+  const plain = await saved(); await sleep(600);
+  check(plain?.pages.length === asPosted?.pages.length && await ev(`document.body.textContent.includes('in order on another copy of it')`), `${at}: and a copy that is saved has every page, and says so (${plain?.pages.length} pages)`);
 
   // ── All back ──
   await openIt(); await pick(1); await tap('Turn'); await tap('Put back as posted'); await tap('Done'); await sleep(900);

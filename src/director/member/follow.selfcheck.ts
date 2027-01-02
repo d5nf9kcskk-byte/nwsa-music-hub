@@ -62,7 +62,7 @@ same(runLines(turn(turn(begin([], 0, 1, 1), 10, 2), 20, 1, 2)), twice, 'which co
 same(runLines(turn(begin([], 0, 1), 10, 1, 2)), [{ s: 0, p: 1 }, { s: 10, p: 1, c: 2 }], 'from one copy to the next of the same page is a turn');
 same([pageFor(twice, 19, 21), readFollowed([{ r: 'x', l: twice }])[0].l, moveLine(twice, 2, 30)[2], dropLine(twice, 1)], [twice[2], twice, { s: 30, p: 1, c: 2 }, [twice[0], twice[2]]], 'and is there when it turns, when it is read back, moved, and when the line between goes');
 same(readFollowed([{ r: 'x', l: [{ s: 0, p: 1, c: 1 }, { s: 1, p: 2, c: 'b' }, { s: 2, p: 3, c: 0 }] }])[0].l, L(0, 1, 1, 2, 2, 3), 'a copy it does not know is the first');
-const laid = layOrder([{ path: 'a', start: 1, count: 3 }] as never, 3, () => readOrder([{ n: 3 }, { p: 2 }, { p: 1 }, { p: 0 }, { p: 2 }]));
+const laid = layOrder([{ path: 'a', start: 1, count: 3, sha256: 'x' }] as never, 3, () => readOrder([{ n: 3, of: 'x' }, { p: 2 }, { p: 1 }, { p: 0 }, { p: 2 }]));
 same([[2, 1], [2, 2], [2, 3], [1, 1], [3, 1]].map(([raw, c]) => copyAt(laid, raw, c)), [1, 4, 4, 2, 0], 'a copy is found where it is now, the last where there are fewer, and a page taken out nowhere');
 same([[1, 2, 4].map(n => nthCopy(laid, n)), nthCopy(null, 3), copyAt(null, 3, 2)], [[1, 1, 2], 1, 3], 'which copy a page is, and with no order every page is itself');
 

@@ -275,7 +275,7 @@ export function PublicEnsemble() {
           <Link to={`/event/${nextEvent.id}`} className="pub-ghero-next">
             <span>{t('misc.next')}:</span>
             {fmtShortDate(nextEvent.date)}
-            {nextEvent.startTime ? ` · ${formatTime(nextEvent.startTime)}` : ''}
+            {nextEvent.startTime ? `\u00a0· ${formatTime(nextEvent.startTime)}` : ''}
             {'\u00a0· '}{nextEvent.title || nextEvent.type}
             <ChevronRight size={15} style={{ marginLeft: 'auto', flex: 'none' }} />
           </Link>

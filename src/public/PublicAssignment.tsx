@@ -166,7 +166,7 @@ export function PublicAssignment() {
                 {(p.composer || p.arranger) && (
                   <span className="pub-assign-piece-sub">
                     {p.composer}
-                    {p.arranger ? `${p.composer ? ' · ' : ''}arr. ${p.arranger}` : ''}
+                    {p.arranger ? `${p.composer ? '\u00a0· ' : ''}arr. ${p.arranger}` : ''}
                   </span>
                 )}
               </span>

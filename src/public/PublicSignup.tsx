@@ -375,7 +375,7 @@ export function PublicSignup() {
           <div className="pub-signup-done-mark"><Check size={30} /></div>
           <h1>{formKindOf(form ?? {}) === 'signup' ? t('su.done.signedUp') : t('su.done.sent')}</h1>
           <p>
-            <strong>{identityName}</strong>{effectiveGrade ? ` · ${effectiveGrade}` : ''}{__ORG_PERSONNEL__ ? ': ' : ' — '}{t('su.done.sentTo')}
+            <strong>{identityName}</strong>{effectiveGrade ? `\u00a0· ${effectiveGrade}` : ''}{__ORG_PERSONNEL__ ? ': ' : ' — '}{t('su.done.sentTo')}
             {needsSignature && ` ${t('su.done.sigWent')}`}
             {signsPdf && ` ${t('su.done.pdfWent')}`}
           </p>

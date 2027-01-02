@@ -14,12 +14,10 @@ type Pt = [number, number];
  *  of the view. `size` is the part of the page shown, in points, `ox`,`oy` its corner on the whole page. `r` turns the page
  *  about the middle of that part, in degrees, clockwise as seen; `paper` is then the whole page's size, which the part shown
  *  can reach past at its corners. `tall`: where `size` is taller than that part (the next page's top in a half turn), how
- *  tall the part is. */
-export interface Laid { size: Size; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number; r?: number; paper?: Size; tall?: number }
+ *  tall the part is. `q`: the quarter turns in `r` (#reader-rearrange). Never work it out from `r`: 90 and 45 more is 180 and 45 less. */
+export interface Laid { size: Size; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number; r?: number; q?: number; paper?: Size; tall?: number }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
-/** The quarter turns in a turn: 0 where a page is only straightened (at most 45 degrees), more where it stands on its side (#reader-rearrange). */
-export const quarterOf = (r = 0): number => (Math.abs(r) > 45 ? Math.round(r / 90) * 90 : 0);
 /** (x, y) turned by `deg` degrees, clockwise as seen (y runs down). */
 export const spun = (x: number, y: number, deg: number): Pt => {
   const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
@@ -66,9 +64,8 @@ export const roomAt = (g: Pick<Laid, 'r'>, x: number, y: number): number => {
 const around = (xy: readonly number[], deg: number): number[] => xy.flatMap((v, i) => (i % 2 ? spun(xy[i - 1] - CLEAR, v - CLEAR, deg).map(n => n + CLEAR) : []));
 /** What is level, brought in where a corner of the box round it is past the paper's top or left: that side alone comes in, and the
  *  other three stay where they were dragged. A page on its side (#reader-rearrange) is asked as if it stood: a quarter turn keeps what is level level. */
-export const onSheet = (g: Pick<Laid, 'r'>, xy: readonly number[]): number[] => {
-  const q = quarterOf(g.r);
-  if (q) return around(onSheet({ r: g.r! - q }, around(xy, -q)), q);
+export const onSheet = (g: Pick<Laid, 'r' | 'q'>, xy: readonly number[]): number[] => {
+  if (g.q) return around(onSheet({ r: (g.r ?? 0) - g.q }, around(xy, -g.q)), g.q);
   const xs = xy.filter((_, i) => !(i % 2)).map(v => v - CLEAR), ys = xy.filter((_, i) => i % 2).map(v => v - CLEAR), lean = Math.tan(((g.r ?? 0) * Math.PI) / 180);
   const top = Math.max(...[Math.min(...xs), Math.max(...xs)].map(x => x * lean)) + CLEAR, left = Math.max(...[Math.max(top - CLEAR, Math.min(...ys)), Math.max(...ys)].map(y => -y * lean)) + CLEAR;
   return xy.map((v, i) => Math.max(v, i % 2 ? top : left));
@@ -147,7 +144,7 @@ export const turnOf = (g: Pick<Laid, 'size' | 'r'>, k: number): number[] | undef
 /** What shows of a page, in its points, once the page stands `q` degrees of quarter turns round (#reader-rearrange): the same part of it about the same middle. */
 export const quarterCut = (c: Size & { x: number; y: number; r?: number }, q: number) => {
   const [width, height] = q % 180 ? [c.height, c.width] : [c.width, c.height];
-  return { x: c.x + (c.width - width) / 2, y: c.y + (c.height - height) / 2, width, height, r: (c.r ?? 0) + q };
+  return { x: c.x + (c.width - width) / 2, y: c.y + (c.height - height) / 2, width, height, r: (c.r ?? 0) + q, q };
 };
 
 /** The part shown, as shares of the whole page, and how far the page is turned about its middle. */

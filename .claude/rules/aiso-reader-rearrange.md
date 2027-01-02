@@ -17,7 +17,7 @@ paths:
 - **It is a list laid over the posted file, and nothing else.** The file never changes and nobody else sees the order.
   Marks, bookmarks, jumps, crops, straightening and half turn lines stay kept by the page of the POSTED file, so no order
   can move or lose one. A page taken out keeps all of them. A page shown twice is one page with one set of marks.
-- **Kept as `prefs.ord`**: `[{n: 12}, {p: 3}, {p: 0}, {p: 1, q: 90}]`. First how many pages the copy had, then the pages:
+- **Kept as `prefs.ord`**: `[{n: 12, of: "<sha256>"}, {p: 3}, {p: 0}, {p: 1, q: 90}]`. First which copy it was made for, then the pages:
   `p` the posted page (0 is a blank one), `q` a quarter turn, the same for every copy of a page. `[]` is as posted. A list,
   never a map: a save merges, and a map would keep a page that was taken out. Read through `readOrder`, written through `packOrder`.
 - **In the reader there are two of each thing.** `posted`, `postedMarks`, `postedPieces` are the file as it is. `doc`, `marks`,
@@ -27,12 +27,19 @@ paths:
   the score beside the part and the marked copy use the posted ones. A new thing that stores a page number does too.
 - **The parts are cut into runs** (`PartSpan.first`), so one path can have several. Never look for a part's page count or
   first page on a run: `countOf` and `spanOf` ask the posted parts.
-- **A page on its side is a cut with a large `r`** (`quarterCut`): `pagePoints.ts` does the rest, as for Straighten. A new stamp or
+- **A page on its side is a cut with a large `r`** (`quarterCut`): `pagePoints.ts` does the rest, as for Straighten. How many
+  quarters are in it is said beside it (`q`), never worked out from `r`: 90 and 45 more is 180 and 45 less. A new stamp or
   word is turned the other way (`stands`) and so stands upright for the eye; nothing kept is ever rewritten. A screen that
   shows a picture of a page and asks nothing of its points uses `eyeDoc`.
-- **An order is used only on a copy with the same number of pages.** With more or fewer the part is shown as posted, a note says
-  so, and Rearrange offers the old order again (`fittedOrder`): new pages at the end, gone ones out. So no music is ever
-  missing without a word.
+- **An order is used only on the copy it was made for**, by its sha256 (`orderFor`), as marks are told apart. The office can post
+  a corrected copy with as many pages, where the page they took out because it was blank has music. On any other copy, and where
+  the order does not say its copy, the part is shown as posted, a note says so (on Save, Print and "Save all my parts" too, for any part
+  of a book), and Rearrange offers the old order again (`fittedOrder`): new pages at the end, gone ones out. No music is ever missing without a word.
+- **Undo changes nothing on a page that is out** (`lastShown`): the step stays in the list, and works again once the page is back. Steps before it
+  that reached the same page wait with it, or they would be undone the wrong way round. One
+  that also reached a page in sight ("Clear every page") is taken whole.
+- **A half turn line is used only with the page turned as it was then** (`halfSplit.ts`: each way up keeps its own), or it lies in other music. Else the part's own line, or the middle.
+- **What was sent to a page that is out** is told in Changes by its number in the posted part: it has none in their order.
 - **Nothing is saved before Done, nor before this part's own list has come** (`whenKnown` with `ord`), or a list saved over one
   not read yet would put it out. Two devices: the last save wins whole, as for bookmarks.
 - **An order from another device waits while a hand is on the music** (`calm`), and the page on screen stays the same page

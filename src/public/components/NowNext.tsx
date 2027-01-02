@@ -53,17 +53,17 @@ export function NowNext({ day, slots, ensembleMap, heading }: {
         <span className="pub-nownext-tag">{tag}</span>
         <span className="pub-now-body">
           <strong>{e ? eventLabel(mine.exp.ensembleIds.length ? { ...e, ensembleIds: mine.exp.ensembleIds } : e, ensembleMap) : lesson ? lessonName(lesson.instrument) : slot!.form.title}</strong>
-          {item.date !== today && <> · {fmtShortDate(item.date)}</>}
-          {call !== undefined && <> · {t('card.call')} {formatTime(formatClock24(call))}</>}
+          {item.date !== today && <>{'\u00a0· '}{fmtShortDate(item.date)}</>}
+          {call !== undefined && <>{'\u00a0· '}{t('card.call')} {formatTime(formatClock24(call))}</>}
           {'\u00a0· '}
           {slot ? formatTimeRange(formatClock24(slot.def!.startMin), formatClock24(slot.def!.endMin))
             : e ? (e.startTime ? formatTimeRange(e.startTime, e.endTime) : t(e.type === 'Event' ? 'card.allDay' : 'card.timeTba'))
               : formatTimeRange(lesson!.startTime, lesson!.endTime)}
-          {place && <> · <MapPin size={12} style={{ verticalAlign: '-1px' }} aria-hidden="true" /> {place}</>}
-          {mine?.exp.attendanceOnly && <> · {t('card.attendanceRequired')}</>}
+          {place && <>{'\u00a0· '}<MapPin size={12} style={{ verticalAlign: '-1px' }} aria-hidden="true" /> {place}</>}
+          {mine?.exp.attendanceOnly && <>{'\u00a0· '}{t('card.attendanceRequired')}</>}
           {e?.changeNote && <>{' '}<span className="pub-changed-tag">{t('card.changed')}</span></>}
           {until > 0 && until <= 90 && (
-            <em className="pub-now-count"> · {t(call !== undefined ? 'now.callIn' : 'now.startsIn', { mins: until })}</em>
+            <em className="pub-now-count">{'\u00a0· '}{t(call !== undefined ? 'now.callIn' : 'now.startsIn', { mins: until })}</em>
           )}
         </span>
         {current && done !== undefined && <progress className="pub-now-bar" value={done} aria-hidden="true" />}
@@ -80,7 +80,7 @@ export function NowNext({ day, slots, ensembleMap, heading }: {
       {off.map(l => (
         <div key={l.id} className="pub-now-row">
           <span className="pub-cancelled-tag">{t('card.cancelled')}</span>
-          <span className="pub-now-body"><strong>{lessonName(l.instrument)}</strong> · {formatTimeRange(l.startTime, l.endTime)}</span>
+          <span className="pub-now-body"><strong>{lessonName(l.instrument)}</strong>{'\u00a0· '}{formatTimeRange(l.startTime, l.endTime)}</span>
         </div>
       ))}
       {nothing && <p className="pub-now-row">{t('cal.noUpcomingMine')}</p>}

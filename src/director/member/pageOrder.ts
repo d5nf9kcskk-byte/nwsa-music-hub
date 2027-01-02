@@ -4,7 +4,7 @@
  * can move or lose one; a page shown twice is one page with one set of marks.
  *
  * Kept in the part's own settings (`prefs.ord`) as a LIST, saved whole: settings are saved with a merge, and a map would
- * keep a page that was taken out. Its first entry says how many pages the copy had that it was made for. `[]`: as posted.
+ * keep a page that was taken out. Its first entry says which copy it was made for: how many pages that had, and its sha256. `[]`: as posted.
  * Two devices that change it at once keep the last save, as bookmarks do. Imports types only and runs nothing at import.
  */
 import type { PartSpan } from './markings.ts';
@@ -13,40 +13,40 @@ import type { PartSpan } from './markings.ts';
 export type Quarter = 0 | 90 | 180 | 270;
 /** One page as it is shown: `p` is the posted file's page, 0 a blank one. `q`: turned; the same for every copy of a page. */
 export interface OrderPage { p: number; q?: Quarter }
-/** As it is kept: the count first, then the pages. */
-export type Ord = ({ n: number } | OrderPage)[];
+/** As it is kept: the copy it was made for first (`n` pages, `of` its sha256), then the pages. */
+export type Ord = ({ n: number; of?: string } | OrderPage)[];
 /** As many pages as an order can have, and a part in it. */
 export const MAX_ORDER = 999;
 
 const isPage = (n: unknown, lo: number): n is number => Number.isInteger(n) && (n as number) >= lo && (n as number) <= MAX_ORDER;
 const isPosted = (list: readonly OrderPage[], n: number) => list.length === n && list.every((e, i) => e.p === i + 1 && !e.q);
 
-/** An order as it is saved for a copy of `n` pages: nothing at all where it is the posted one. */
-export function packOrder(list: readonly OrderPage[], n: number): Ord {
+/** An order as it is saved for the copy `of` (its sha256), of `n` pages: nothing at all where it is the posted one. */
+export function packOrder(list: readonly OrderPage[], n: number, of: string | undefined): Ord {
   const turn = new Map<number, Quarter>();
   for (const { p, q } of list) if (p && q && !turn.has(p)) turn.set(p, q);
   const now = list.slice(0, MAX_ORDER).map(({ p }) => ({ p, ...(turn.has(p) ? { q: turn.get(p)! } : {}) }));
-  return isPosted(now, n) || !now.some(e => e.p) ? [] : [{ n }, ...now];
+  return isPosted(now, n) || !now.some(e => e.p) ? [] : [{ n, ...(of ? { of } : {}) }, ...now];
 }
 /** Read through this, always: what it does not know is left out, and an order with no page of the part is none. */
 export function readOrder(v: unknown): Ord {
   const [head, ...rest] = Array.isArray(v) ? v as (Record<string, unknown> | null)[] : [], n = head?.n;
   if (!isPage(n, 1)) return [];
-  return packOrder(rest.flatMap(e => (isPage(e?.p, 0) && e.p <= n ? [{ p: e.p, ...(e.q === 90 || e.q === 180 || e.q === 270 ? { q: e.q as Quarter } : {}) }] : [])), n);
+  return packOrder(rest.flatMap(e => (isPage(e?.p, 0) && e.p <= n ? [{ p: e.p, ...(e.q === 90 || e.q === 180 || e.q === 270 ? { q: e.q as Quarter } : {}) }] : [])), n, typeof head?.of === 'string' ? head.of.slice(0, 64) : undefined);
 }
-const listOf = (ord: Ord) => ord.slice(1) as OrderPage[], madeFor = (ord: Ord) => (ord[0] as { n: number } | undefined)?.n ?? 0;
+const listOf = (ord: Ord) => ord.slice(1) as OrderPage[], madeFor = (ord: Ord) => ord[0] as { n: number; of?: string };
 /**
- * The order to show a copy of `count` pages in, or null: as posted. One made for a copy with more or fewer pages is NOT
- * used: its page 5 may be another page now, and a page left out then may be music now. Nothing is ever missing from what is
- * shown as posted. The order is kept, and Rearrange offers it again (`fittedOrder`).
+ * The order to show the copy `of` (its sha256) in, of `count` pages, or null: as posted. One made for another copy is NOT
+ * used, as many pages as it may have: its page 5 may be another page now, and a page left out then may be music now. One that
+ * does not say which copy it was made for is not used either. Nothing is ever missing from what is shown as posted. The order
+ * is kept, and Rearrange offers it again (`fittedOrder`).
  */
-export const orderFor = (ord: Ord | undefined, count: number): OrderPage[] | null => (ord?.length && madeFor(ord) === count ? listOf(ord) : null);
-/** An order made for a copy with another number of pages, as it would lie on this one: pages that are gone are out, new
- *  ones at the end. null where there is none to offer. */
-export function fittedOrder(ord: Ord | undefined, count: number): OrderPage[] | null {
-  const was = ord?.length ? madeFor(ord) : count;
-  if (was === count) return null;
-  const kept = listOf(ord!).filter(e => e.p <= count), more = Array.from({ length: Math.max(0, count - was) }, (_, i) => ({ p: was + 1 + i }));
+export const orderFor = (ord: Ord | undefined, count: number, of: string): OrderPage[] | null => (ord?.length && of && madeFor(ord).of === of && madeFor(ord).n === count ? listOf(ord) : null);
+/** An order made for another copy, as it would lie on this one: pages that are gone are out, new ones at the end. null where
+ *  there is none to offer. */
+export function fittedOrder(ord: Ord | undefined, count: number, of: string): OrderPage[] | null {
+  if (!ord?.length || orderFor(ord, count, of)) return null;
+  const was = madeFor(ord).n, kept = listOf(ord).filter(e => e.p <= count), more = Array.from({ length: Math.max(0, count - was) }, (_, i) => ({ p: was + 1 + i }));
   return kept.some(e => e.p) || more.length ? [...kept, ...more] : null;
 }
 export const asPosted = (count: number): OrderPage[] => Array.from({ length: count }, (_, i) => ({ p: i + 1 }));
@@ -69,7 +69,7 @@ export function layOrder(parts: readonly PartSpan[], pages: number, ordOf: (path
     const s = parts.find(p => n >= p.start && n < p.start + p.count);
     from.set(n, rows.length + 1);
     if (!s) { rows.push({ raw: n++, q: 0 }); continue; }
-    const count = Math.min(s.count, pages - s.start + 1), own = orderFor(ordOf(s.path), count);
+    const count = Math.min(s.count, pages - s.start + 1), own = orderFor(ordOf(s.path), count, s.sha256);
     if (own) any = true;
     let was = -1;
     for (const { p, q = 0 } of own ?? asPosted(count)) {
@@ -97,6 +97,16 @@ export const copyAt = (order: Order | null, raw: number, c = 1): number => {
   const there = order.rows.flatMap((r, i) => (r.raw === raw ? [i + 1] : []));
   return there[Math.min(c, there.length) - 1] ?? 0;
 };
+/** The step Undo takes next, or -1: the last one that changed a page which is shown. One on a page that is taken out would change it
+ *  unseen: it waits for the page to come back, and so does every step before it that reached the same page, or the two would be
+ *  undone the wrong way round. `path`: a part's own, or one of its layers'. `parts`: as posted. */
+export function lastShown(steps: readonly (readonly { path: string; page: number }[])[], order: Order | null, parts: readonly PartSpan[]): number {
+  const waits = new Set<string>(), key = (w: { path: string; page: number }) => `${w.path}|${w.page}`;
+  const out = ({ path, page }: { path: string; page: number }) => { const on = parts.filter(s => path === s.path || path.startsWith(`${s.path}#`)); return !!on.length && !on.some(s => placeOf(order, s.start + page - 1)); };
+  let i = steps.length - 1;
+  if (order) for (; i >= 0 && (steps[i].every(out) || steps[i].some(w => waits.has(key(w)))); i--) for (const w of steps[i]) waits.add(key(w));
+  return i;
+}
 /** ...and the open document's page behind a reader's page: for a blank one, the page before it. */
 export function rawOf(order: Order | null, n: number): number {
   if (!order) return n;
