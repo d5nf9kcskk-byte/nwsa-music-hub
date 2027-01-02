@@ -56,6 +56,7 @@ import './readerMotion.css';
 import './pageCurl.css';
 import { FIRST_PENS, OFF_BAR, PENS_MAX, STYLE_IDS, changedPen, cleanPens, keepSetup, openSetup, penIn, samePen, styledAs, type SavedPen, type Style, type StyleId } from './readerSetup';
 import { curlPage, curls, endCurl, type Band } from './pageCurl';
+import { ReaderAsk } from './ReaderAsk';
 import { keptSplit, splitAt, splitOn, withSplit, withoutSplit, type Split } from './halfSplit';
 import SplitLine, { type SplitGrip } from './SplitLine';
 import { SLOW_MS, markAt, scrollFirst } from './scrollFirst';
@@ -1165,6 +1166,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The groups (#reader-groups): the one panel picked, if any, and the button that opened it (focus goes back there).
   // `sheet` (below) is the panel actually on screen.
   const [picked, setSheet] = useState<Sheet | null>(null);
+  const [question, setQuestion] = useState<{ here: string | undefined } & ({ to: 'page' } | { to: 'send'; say: string } | { to: 'clear'; every: boolean; say: string; of: string } | { to: 'mine'; ref: PageRef }) | null>(null);
   /** The reader's Settings (#reader-newzik), the account's (#reader-setup). */
   const [rs, setRs] = useState(readSettings);
   /** Settings → Page turn → Next piece after last page: the next piece's opener, kept from the last render. */
@@ -1656,7 +1658,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // stay drawn for the size it no longer has.
     let asked: Box = { w: 0, h: 0 };
     const ask = (b: Box) => { asked = b; setBox(b); };
+    // The reader's width, not the page area's: that one wraps the page, and shrinks with it.
+    let wide = panel.current?.clientWidth, tall = panel.current?.clientHeight ?? 0;
     const ro = new ResizeObserver(() => {
+      // A keyboard raised for the reader's question (#reader-ask) takes height only, on Android: the music stays as it is.
+      // Shorter than when last fitted, and no narrower or wider. A turn with the box up still fits.
+      if (panel.current?.clientWidth === wide && (panel.current?.clientHeight ?? 0) < tall && panel.current?.querySelector('.rd-ask[open] input')) return;
+      wide = panel.current?.clientWidth;
+      tall = panel.current?.clientHeight ?? 0;
       fitNow();
       const next = drawBoxNow();
       clearTimeout(wait);
@@ -2247,7 +2256,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** Send: every page of THE PART ON THE PAGE that differs replaces what this writer sent before on it, with one line
    *  in their log. One part a Send, a book too: its other parts' drafts stay drafts until each is sent from its own pages. */
-  const sendLayer = async () => {
+  const sendLayer = async (note?: string, asked?: string) => {
     const s = seat, path = onPart;
     if (!marks || !s || !path || sending) return;
     const pages = unsentOn(path), draft = drafts.get(draftPath(path, s.kind)), key = keys.current.get(path);
@@ -2255,9 +2264,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const whose = book && partName ? `“${partName}”` : 'this part';
     const others = waiting.length ? ` Your marks on ${waiting.length === 1 ? 'one other part' : `${waiting.length} other parts`} of this book are not sent with it.` : '';
     const bare = pages.filter(n => !draftLive(draft, n).length);
-    if (bare.length && !window.confirm(`This takes your ${LAYER_NAME[s.kind]} marks off ${bare.length === 1 ? 'a page' : `${bare.length} pages`} of ${whose} for everyone. Send?`)) return;
-    const note = window.prompt(`Send your ${LAYER_NAME[s.kind]} marks to everyone with ${whose}.${others} A note for them, if you like:`, '');
-    if (note === null) return;
+    const off = bare.length ? ` This takes your ${LAYER_NAME[s.kind]} marks off ${bare.length === 1 ? 'a page' : `${bare.length} pages`} of it for everyone.` : '';
+    const say = `Your ${LAYER_NAME[s.kind]} marks go to everyone with ${whose}.${off}${others}`;
+    if (note === undefined || asked !== say) { flushSync(() => setQuestion({ to: 'send', here: path, say })); return; }
     setSending(true);
     setInkNote('');
     setSaid('');
@@ -2372,7 +2381,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** Every mark the pen would write on (one's own, or a shared layer's draft), on this page or on every page of the part on
    *  it, gone with ONE Undo (#reader-trash, Newzik's Trash). Asked first, with the count. */
-  const clearMarks = (every: boolean) => {
+  const clearMarks = (every: boolean, asked?: string) => {
     if (!marks) return;
     const mine = pageRef(marks.parts, page);
     if (!mine) return;
@@ -2384,7 +2393,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // On a layer's draft the Undo list starts afresh when the pen leaves the layer (aim), so the promise says so.
     const at = penRef(mine).path, onDraft = penOn(mine.path) !== 'mine', own = liveOwn(ownOn(mine.path)), layer = own.length > 1 ? own.find(l => ownPath(mine.path, l.id) === at) : undefined;
     if (layer?.hidden) { setInkNote(`“${layer.name}” is hidden. Show it first.`); return; }
-    if (!n || !window.confirm(`Clear ${n === 1 ? '1 mark' : `${n} marks`}${layer ? ` of “${layer.name}”` : ''} on ${every ? `every page of ${partSaid}` : 'this page'}? Undo brings them back${onDraft || layer ? ' while you are still writing on this layer' : ''}.`)) return;
+    if (!n) return;
+    const say = `Clear ${n === 1 ? '1 mark' : `${n} marks`}${layer ? ` of “${layer.name}”` : ''} on ${every ? `every page of ${partSaid}` : 'this page'}? Undo brings them back${onDraft || layer ? ' while you are still writing on this layer' : ''}.`;
+    // `at`: the layer it was asked of. Another layer, or another count, is another question.
+    if (asked !== `${at}\n${say}`) { setQuestion({ to: 'clear', here: `${onPart}|${page}`, every, say, of: `${at}\n${say}` }); return; }
     const now = stamp();
     for (const [ref, list] of lists) for (const sp of SPILLS) {
       const patch = Object.fromEntries(list.filter(e => e.spill === sp).map(e => [e.id, { x: now }]));
@@ -2395,9 +2407,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setHeld(null);
     remember(lists.flatMap(([ref, list]) => unerase(ref, list)));
   };
-  const clearPage = (ref: PageRef) => {
+  const clearPage = (ref: PageRef, sure = false) => {
     const lists = ownRefs(ref).map(on => [on, strokesOn(on)] as const).filter(([, list]) => list.length);
-    if (!lists.length || !window.confirm('Clear your marks on this page? Undo brings them back.')) return;
+    if (!lists.length) return;
+    if (!sure) { setQuestion({ to: 'mine', here: `${onPart}|${page}`, ref }); return; }
     const now = stamp();
     for (const [on, list] of lists) for (const sp of SPILLS) {
       const patch = Object.fromEntries(list.filter(e => e.spill === sp).map(e => [e.id, { x: now }]));
@@ -4322,9 +4335,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (at === 1) setSaid('No half turn on this page');
     else if (all) setSaid('Half turn here on every page');
   };
-  const goTo = () => {
-    const n = Number(window.prompt(`Go to page (1 to ${pCount})`, String(page - pFirst + 1)));
-    if (Number.isInteger(n) && n >= 1) turnTo(pFirst + Math.min(n, pCount) - 1);
+  const goTo = () => flushSync(() => setQuestion({ to: 'page', here: `${onPart}|${page}` }));
+  /** What the reader is asking (#reader-ask). It was asked of one page, or for a Send one part: gone from there, as an automatic
+   *  turn can take it while the box is open, the question goes. */
+  if (question && question.here !== (question.to === 'send' ? onPart : `${onPart}|${page}`)) setQuestion(null);
+  const answer = (typed: string) => {
+    const a = question;
+    setQuestion(null);
+    if (!a) return;
+    if (a.to === 'send') void sendLayer(typed, a.say);
+    else if (a.to === 'clear') clearMarks(a.every, a.of);
+    else if (a.to === 'mine') clearPage(a.ref, true);
+    else {
+      const n = Number(typed);
+      if (Number.isInteger(n) && n >= 1) turnTo(pFirst + Math.min(n, pCount) - 1);
+    }
   };
   // Spots on the music (#reader-jumps). They are the part's own (prefs.btn), at its own pages: here is where those are now.
   const spotsOf = (path: string): readonly Spot[] => prefs.get(path)?.btn ?? [];
@@ -4394,13 +4419,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (e ? e.type === 'pointerdown' || e.type === 'keydown' : !wasQuiet.current) byHand.current = false;
       wasQuiet.current = quiet;
       window.clearTimeout(t);
-      if (idleMs && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);
+      // A question up is something open: marking must not end under it, or its Clear would land on another layer.
+      if (idleMs && !question && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);
     };
     const kinds = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'];
     for (const k of kinds) el.addEventListener(k, again, true);
     again();
     return () => { window.clearTimeout(t); for (const k of kinds) el.removeEventListener(k, again, true); };
-  }, [idleMs, quiet, inSight, panel]);
+  }, [idleMs, quiet, question, inSight, panel]);
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   /** The shared layers the Menu has a switch for: one this person writes, or one with marks on this part. */
@@ -4956,6 +4982,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </div>
       )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
+      {!concert && question && <ReaderAsk key={question.to} onNo={() => setQuestion(null)} onYes={answer}
+        {...(question.to === 'page' ? { title: 'Go to page', yes: 'Go', field: { label: `Page, 1 to ${pCount}`, type: 'number', inputMode: 'numeric' as const, min: 1, max: pCount, placeholder: String(page - pFirst + 1) } }
+          : question.to === 'send' ? { title: 'Send to everyone', say: question.say, yes: 'Send', field: { label: 'A note for them, if you like', maxLength: 200 } }
+          : { title: 'Clear marks', say: question.to === 'clear' ? question.say : 'Clear your marks on this page? Undo brings them back.', yes: 'Clear' })} />}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
       {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}</p>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
