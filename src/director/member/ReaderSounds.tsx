@@ -162,7 +162,7 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
       if (wait === 0) { back(); return; }
       if (wait !== null) goBack.current = window.setTimeout(back, wait);
       // The metronome goes with it, where that is on, and begins its bar again where the music does: Repeat, or the timeline at its start.
-      beat.now?.music(v.playing, v.at < at && v.at <= (part.current ?? v).from);
+      beat.now?.music(v.playing && !v.waits, v.at < at && v.at <= (part.current ?? v).from);
       at = place.current = v.at;
       setView(was => viewKept(was, v));
     };
@@ -221,6 +221,9 @@ export default function ReaderSounds({ show, onShow, bar, concert, owner, piece,
     return () => window.clearTimeout(id);
   }, [show, last]);
   const card = show || last;
+  // Its card goes with what was loaded (a video closed by its own X): what is left on it would do nothing.
+  const bare = useEffectEvent(() => { if (show === 'tune' && !sound) onShow(''); });
+  useEffect(() => { bare(); }, [show, sound]);
   /** In the bar as Newzik has it, and at the top of the list. On a phone the timeline has its own row, so it stays there too (#reader-sound-room). */
   const recordBtn = (cls = 'dir-reader-record') => onRecord && canAdd && piece && <button type="button" className={cls} onClick={e => onRecord(e.currentTarget)} aria-label="Record" title="Record yourself"><Mic size={20} aria-hidden /></button>;
   // A video's speed is set in its own window.

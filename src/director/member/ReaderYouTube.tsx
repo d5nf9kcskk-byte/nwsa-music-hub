@@ -234,7 +234,7 @@ function Search({ owner, piece, missed, onPlay, onClose }: { owner: string; piec
 
 /** How long "Added to this piece" and its Undo stay. Later, it is Delete in the list. */
 const SAY_MS = 8000;
-const AT_REST: TubeView = { playing: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
+const AT_REST: TubeView = { playing: false, waits: false, at: 0, to: 0, rate: 1, loop: false, trouble: '' };
 
 export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom, onNarrow }: YouTubeProps) {
   /** Until the list is there to hear it: nothing. */
@@ -277,7 +277,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
 
   /** One object until the speed changes: the bar is drawn again only when something on it differs (`viewKept`). */
   const tune = useRef(NO_VIEW.tune);
-  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, at: v.at, from: 0, to: v.to, tune: tune.current.rate === v.rate ? tune.current : (tune.current = { ...NO_VIEW.tune, rate: v.rate }), loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
+  const tell = (v: TubeView, closed?: true) => teller.current?.({ playing: v.playing, waits: v.waits, at: v.at, from: 0, to: v.to, tune: tune.current.rate === v.rate ? tune.current : (tune.current = { ...NO_VIEW.tune, rate: v.rate }), loop: v.loop, trouble: v.trouble ? 'sound' : '', ...(closed ? { closed } : {}) });
   const heard = (v: TubeView) => {
     // YouTube's own buttons, a headphone's, or a slow start: nothing plays while it is out of sight.
     if (v.playing && hidden.current) { goOn.current = true; tube.current?.pause(); return; }

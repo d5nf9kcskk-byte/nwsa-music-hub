@@ -117,7 +117,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Metronome, Count in: one to four bars are counted before a recording plays. Not before a YouTube video.',
       'Metronome, Metronome during playback: it clicks at your tempo while a recording plays.',
-      'The button beside the time has Start here and End here. That passage then repeats.',
+      'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
     ],
   }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.

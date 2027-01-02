@@ -44,7 +44,8 @@ interface StretchNode extends AudioNode {
 type Stretch = ((ctx: AudioContext, o: object) => Promise<StretchNode>) & { moduleUrl?: string };
 
 /** `from` and `to`: where the music starts and ends, in the file's own seconds; `to` is 0 until that is known. `tune`: the speed and pitch in use. */
-export interface PlayerView { playing: boolean; at: number; from: number; to: number; tune: Tune; loop: boolean; trouble: '' | 'sound' | 'pitch' }
+/** `waits`: a video asked to play and not heard yet. */
+export interface PlayerView { playing: boolean; waits?: boolean; at: number; from: number; to: number; tune: Tune; loop: boolean; trouble: '' | 'sound' | 'pitch' }
 export const NO_VIEW: PlayerView = { playing: false, at: 0, from: 0, to: 0, tune: { rate: 1, semis: 0, cents: 0 }, loop: false, trouble: '' };
 export interface Player {
   /** Call these inside the tap: an iPhone lets no other play a sound. */

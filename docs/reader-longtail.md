@@ -56,12 +56,12 @@ take starts the metronome first: a dot a beat and a row a bar stand over the
 music and fill as it clicks, and the recording starts on the next beat. It is
 the metronome's own click, so its tempo, beats, sound, accent, volume and
 Visible count too. A tap anywhere stops it, and so do Pause, another sound,
-the microphone, concert mode and the background. Repeat going round does not count
+the microphone, a phone call, concert mode and the background. Repeat going round does not count
 again. No count before a YouTube video (an iPad lets one start only in the
 tap itself), nor during a take (it would be recorded). The recorder keeps its own 3, 2, 1.
 
 **Metronome during playback** (#reader-metro-along; off by default, same
-card). The click starts with a recording, a take or a video, on the first beat
+card). The click starts with a recording, a take or a video, once it is heard, on the first beat
 of the bar, and stops when it does. After a count-in it runs straight on. Where
 the music goes back to its start (Repeat, the timeline), the bar begins again
 too. It clicks at the metronome's tempo and knows nothing of the recording's. The
