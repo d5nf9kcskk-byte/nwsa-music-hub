@@ -203,7 +203,7 @@ mock.timers.tick(LOAD_MS);
 
 // ── What only a browser shows, so that it is not taken out by mistake ──
 const windowSrc = readFileSync(new URL('./ReaderYouTube.tsx', import.meta.url), 'utf8');
-assert.match(windowSrc, /const play = \(\) => \{ clearTheWay\(\);/, 'on a phone the list of recordings goes before a video is asked to play, or it is hidden and silent');
+assert.match(windowSrc, /playNow\.current = \(\) => \{ if \(away\) \{ fromAway\(null, true\); return; \} clearTheWay\(\);/, 'on a phone the list of recordings goes before a video is asked to play, or it is hidden and silent');
 assert.match(windowSrc, /clearTheWay\(\); rest\(corner, ''\); back\(\);/, 'and before a video put away is brought back');
 assert.match(windowSrc, /const toLine = \(byKey: boolean\) => \{ putAway\(\); rest\(corner, 'line'\);/, 'a line is paused before it is drawn: YouTube allows no sound without its picture');
 assert.equal(windowSrc.match(/<iframe /g)?.length, 1, 'and its frame stays the one it is, where it is');
@@ -238,7 +238,7 @@ assert.doesNotMatch(windowSrc, /window\.open\(/, 'and nothing here opens a windo
 assert.deepEqual([videoPage('M7lc1UVf-VE'), videoPage('M7lc1UVf-VE', 0.9), videoPage('M7lc1UVf-VE', 83.7)], ['', '', '&t=83s'].map(t => `https://www.youtube.com/watch?v=M7lc1UVf-VE${t}`));
 assert.doesNotMatch(listSrc, /<img|ytimg/, 'the list shows no picture of YouTube\'s: one may open it before they agreed');
 
-assert.match(windowSrc, /SAY_MS\);\n.*\n\s+\}, \[now\.step\]\);/, '"Added to this piece" goes after its time, though a playing video draws the window again every second');
+assert.match(windowSrc, /SAY_MS\);\n.*\n\s+\}, \[now\.step, full\]\);/, '"Added to this piece" goes after its time, though a playing video draws the window again every second');
 // ── The words Grant approved on 2026-12-31, word for word: a change goes to him first ──
 const words = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\{\/\*.*?\*\/\}/gs, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
 const has = (file: string, all: string[]) => { const page = words(file); for (const w of all) assert.ok(page.includes(w), `${file} no longer says: ${w}`); };
