@@ -182,7 +182,7 @@ function useAdding(owner: string, missed: (what: string) => void) {
     again: () => { if (now.step === 'wrong' && now.off) undo(); else if (last.current) add(last.current.v, last.current.piece); },
     undo,
     /** Asked to be a window or a line where there is no place for it: it stays what it was, and says so. */
-    tight: () => setFull(true),
+    tight: setFull,
     clear: () => { turn.current++; setNow({ step: '' }); setFull(false); },
   };
 }
@@ -388,9 +388,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     hidden.current = asideNow.current;
     seen.current = AT_REST;
     clear(); // what was said of the video before
-    flushSync(() => { setFramed(true); setVideo(id); setName(called); setView(AT_REST); setAway(line ? 'line' : ''); setSheet(''); });
-    // No place for it now: it waits until there is. A line stays one until it is played, or with no place it would be gone.
-    if (outNow.current || line) hidden.current = true;
+    flushSync(() => { setFramed(true); setVideo(id); setName(called); setView(AT_REST); setSheet(''); });
+    // No place for it now: it waits until there is. Put away, it stays so until it is played, or with no place it would be gone.
+    if (outNow.current || away) hidden.current = true;
     tube.current ??= steer(frame.current!, v => heardNow.current(v));
     tube.current.show(id);
     sayPlaying();
@@ -654,9 +654,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     rest(full ? `${at[0] === 't' ? 'b' : 't'}${at[1]}` as Corner : CORNERS[(CORNERS.indexOf(at) + 1) % CORNERS.length], line ? away : '');
   };
   // A key pressed it: the keys go on to what took its place. A finger's go to the reader, or a pedal would press what it touched.
-  const keysOn = (byKey: boolean) => { if (byKey) box.current?.querySelector('button')?.focus(); else toReader(); };
+  const keysOn = (byKey: boolean) => { if (byKey) (layer.current?.querySelector<HTMLElement>('.dir-reader-tube-tab') ?? box.current?.querySelector('button'))?.focus(); else toReader(); };
   /** A line with its name (#reader-tube-line). YouTube allows no sound without its picture, so it pauses. With no place for the line it stays a window. */
-  const toLine = (byKey: boolean) => { putAway(); rest(corner, 'line'); if (outNow.current) { rest(corner, ''); back(); tight(); } keysOn(byKey); };
+  const toLine = (byKey: boolean) => { putAway(); rest(corner, 'line'); if (outNow.current) { rest(corner, ''); back(); tight(true); } keysOn(byKey); };
   /** And the window again, where it was and as large. `go`: to play, whatever it did before.
    *  With no place for the window it stays a line, or its tab, or the tap would leave nothing on the screen, and the video would start by itself later.
    *  `byKey` null: the player bar or the list asked, and the keys stay there. */
@@ -664,7 +664,9 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const went = goOn.current;
     if (go) goOn.current = true;
     clearTheWay(); rest(corner, ''); back();
-    if (away && outNow.current) { goOn.current = went; rest(corner, away); if (line) tight(); }
+    const none = !!away && outNow.current;
+    if (none) { goOn.current = went; rest(corner, away); }
+    tight(none);
     if (byKey !== null) keysOn(byKey);
   };
   useLayoutEffect(() => {
@@ -925,6 +927,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       {tabbed && !out && (
         <button type="button" className="dir-reader-tube-tab" data-at={corner} onClick={e => fromAway(!e.detail)} aria-label="Bring the video back"><Side size={22} aria-hidden="true" /><Mark /></button>
       )}
+      {/* Beside the tab: the strip that says it elsewhere is off the page. There all along, or it would not be read out. */}
+      {framed && <p className="dir-reader-tube-full" role="status" data-at={corner}>{tabbed && !out && adding.step === 'tight' && SAID.tight}</p>}
       {sheet === 'agree' && <Agree onAnswer={answered} />}
       {sheet === 'search' && <Search owner={owner} piece={piece} missed={missed} onClose={() => setSheet('')} onPlay={(v, kept) => { bar.current({ id: v.id, title: v.title }, to => drive(v.id, to, v.title)); if (piece.key && !kept) add(v, piece); }} />}
     </div>
