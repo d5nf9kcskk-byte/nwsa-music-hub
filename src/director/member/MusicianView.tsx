@@ -33,11 +33,10 @@ let here: Page | undefined;
 const loadMemberApp = () => import('./MemberApp').then(m => { here = m.default; return m; });
 const LazyMemberApp = lazy(loadMemberApp);
 
-/** What stands on the dark bar is white with navy words in both themes: the bar is outside .dir-app and has no theme.
- *  Never the `background` shorthand on a picker: it wipes the arrow .dir-select draws. */
-const ON_BAR = { minHeight: 44, backgroundColor: '#fff', color: '#0f172a', fontFamily: 'inherit' };
-/** The bar's two pickers: the words in the middle of the box however many lines they take; 16px, or an iPhone zooms the page. */
-const BAR_PICK = { ...ON_BAR, display: 'flex', alignItems: 'center', padding: '6px 34px 6px 14px', border: 0, borderRadius: 12, fontSize: 16, lineHeight: 1.3 };
+/** The bar's two pickers: white with navy words in both themes (the bar is outside .dir-app and has no theme), the words
+ *  in the middle of the box however many lines they take; 16px, or an iPhone zooms the page. Never the `background`
+ *  shorthand: it wipes the arrow .dir-select draws. */
+const BAR_PICK = { minHeight: 44, backgroundColor: '#fff', color: '#0f172a', fontFamily: 'inherit', display: 'flex', alignItems: 'center', padding: '6px 34px 6px 14px', border: 0, borderRadius: 12, fontSize: 16, lineHeight: 1.3 };
 
 type Row = Record<string, unknown>;
 const rows = <T extends { id: string }>(list: T[]) => list.map(x => ({ id: x.id, data: x as unknown as Row }));
@@ -131,12 +130,13 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
         </div>
         {/* Always here (Grant, 2026-12-19: "I can't go back to the admin side"), and the one way out: the page's own
             header scrolls away under this bar. */}
-        <button className="dir-tool-btn dir-musician-exit" style={{ ...ON_BAR, marginLeft: 'auto' }} onClick={onExit}>Back to the Office</button>
+        <button className="dir-tool-btn dir-musician-exit" style={{ marginLeft: 'auto' }} onClick={onExit}>Back to the Office</button>
       </div>
-      {/* Player view stays open: what a player's link opens (a call, a form, a link in a post) opens beside it. */}
+      {/* Player view stays open: what a player's link opens (a call, a form, a link in a post) opens beside it. The link
+          itself is followed, never window.open: an installed app on an iPad can leave that window blank (#tube-link). */}
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative' }} onClickCapture={e => {
         const a = (e.target as Element).closest<HTMLAnchorElement>('a[href^="/"], a[href^="http"]');
-        if (a) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
+        if (a) { a.target = '_blank'; a.rel = 'noopener'; e.stopPropagation(); }
       }}>
         {view ? (
           <Suspense fallback={<p className="dir-loading" role="status">Loading…</p>}>
