@@ -1083,7 +1083,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 .dir-part-reader[data-finger] :is(.dir-part-reader-room, .dir-part-reader-duo[data-on] .dir-part-reader-area) { box-shadow: inset 0 0 0 4px var(--dir-primary); }
 .dir-part-reader-page > .dir-part-reader-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
 /* White-out (#reader-tools): the page's own colour over the print, under the ink, so it is NOT multiplied. */
-.dir-part-reader-loupe { position: fixed; z-index: 3; width: 132px; height: 132px; border-radius: 50%; border: 2px solid #1d4ed8; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); background: white; pointer-events: none; }
+.dir-part-reader-loupe { position: fixed; z-index: 3; border-radius: var(--dir-radius); border: 2px solid #1d4ed8; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); background: white; pointer-events: none; }
 .dir-part-reader-loupe[hidden] { display: none; }
 .dir-part-reader-page > .dir-part-reader-wo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .dir-part-reader-note > button { min-height: 44px; margin: 2px 0 2px 4px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -1172,7 +1172,7 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 /* A pen not saved yet: a broken edge until plus keeps it. */
 .dir-part-reader-tools button[data-new]:not([aria-pressed="true"]) { box-shadow: none; outline: 2px dashed var(--rd-muted); outline-offset: -4px; }
 .dir-part-reader-tools .dir-part-reader-plus { color: var(--rd-accent); }
-.dir-part-reader-tools .dir-part-reader-layerbtn { display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 2px 4px; flex-direction: column; }
+.dir-part-reader-tools .dir-part-reader-layerbtn { display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 2px 6px; flex-direction: column; }
 /* The layer the pen is on (#reader-layer-name) is always in sight, however its row is scrolled: it says who will see the next mark.
    A shared one is filled in its colour, by PartReader. On a narrow bar the name is under its sign, as Send's word is. */
 /* Short of room, the name goes onto two lines between its words before the button lies over an arrow. */
@@ -1237,13 +1237,21 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
 /* The tools' panels (Color, the layers, the stamps, Select's actions, the grip's menu) open from them on the side with more room
    (barRoom), hung from the point set on the kit and never larger than the room there. Out of sight while the tools move. */
 .dir-part-reader-kit[data-bar-moving] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { visibility: hidden; }
-.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--bar-room-x); top: var(--bar-room-y); }
+.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--aim); top: var(--bar-room-y); }
 .dir-part-reader-kit[data-bar-open] > .dir-part-reader-tray { max-width: var(--bar-room-w); max-height: min(62vh, 480px, var(--bar-room-h)); overflow-y: auto; overscroll-behavior: contain; }
 .dir-part-reader-kit[data-bar-open] > .dir-part-reader-sheet { max-width: min(392px, var(--bar-room-w)); max-height: min(70vh, 560px, var(--bar-room-h)); }
-/* Each grows out of its own button (readerMotion.css), along the edge of the bar it hangs from. */
-.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform-origin: calc(100vw - var(--rd-sheet-aim, 50vw) - var(--bar-room-x)) 0; }
-.dir-part-reader-kit[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
-.dir-part-reader-kit[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
+/* Each stands over (or under) the middle of its own button, `--aim`, as far as the room lets it (`--back` is how far its left
+   edge is from there), grows out of it (readerMotion.css) and points at it (#reader-bar-points). The point is the kit's own,
+   since a panel scrolls and would cut it off. */
+.dir-part-reader-kit { --aim: calc(100vw - var(--rd-sheet-aim, 50vw)); }
+.dir-part-reader-kit > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { --back: clamp(var(--bar-room-x) - var(--bar-room-w) / 2 - var(--aim), -50%, var(--bar-room-x) + var(--bar-room-w) / 2 - var(--aim) - 100%); }
+.dir-part-reader-kit[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform-origin: 0 0; } /* measured before `transform` moves it: the button */
+.dir-part-reader-kit[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(var(--back), -100%); }
+.dir-part-reader-kit[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(var(--back)); }
+@media (min-height: 501px) {
+  .dir-part-reader-kit[data-bar-open]:not([data-bar-moving]):has(> :is(.dir-part-reader-tray, .dir-part-reader-sheet:not(.dir-layers)):not([data-open="off"]))::before { content: ''; position: fixed; z-index: 4; left: calc(clamp(var(--bar-room-x) - var(--bar-room-w) / 2 + 22px, var(--aim), var(--bar-room-x) + var(--bar-room-w) / 2 - 22px) - 7px); top: calc(var(--bar-room-y) - 7px); width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--dir-border); background: var(--dir-bg, #fff); clip-path: var(--cut, polygon(0 0, 100% 0, 0 100%)); transform: rotate(45deg); pointer-events: none; }
+  .dir-part-reader-kit[data-bar-open="up"] { --cut: polygon(100% 0, 100% 100%, 0 100%); }
+}
 /* On a short screen (a phone on its side) no room beside the tools holds the stamps whole, and a stamp's swipe scrolls
    them sideways only: there the tray opens at the bottom of the screen, whole, over the tools. Picking a stamp shuts it.
    Color and the grip's menu open there too, where they have most of the screen; a touch on the page shuts them. */

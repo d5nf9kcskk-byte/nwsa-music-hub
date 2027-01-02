@@ -3,6 +3,7 @@ paths:
   - "src/director/member/ownLayers.ts"
   - "src/director/member/ownLayers.selfcheck.ts"
   - "src/director/member/LayersCard.tsx"
+  - "src/director/member/layerCopy.ts"
   - "src/director/member/layersCard.css"
   - "src/director/member/SwipeDelete.tsx"
   - "src/director/member/typingUndo.ts"
@@ -50,6 +51,11 @@ for the player's own marks. The shared Section and Orchestra layers are `aiso-pl
 - **Gray is for the screen while marking only** (`grayed`, `GRAY_INK`): never in reading, concert mode, Save or Print, the
   browser's own Print included (`onSheet`: painted again in full colour as the print begins, one row of pixels taller, for Chrome prints a hole where a canvas is cleared at its own size). Only `paintInk` names the bright layer to `drawMarks`. Run
   `node scripts/reader-layers.browser-check.mjs` after a change to the card or the gray.
+- **A copied layer is in memory only** (`layerCopy.ts`, #reader-layer-copy), for the person who copied it: never on the
+  device, never sent. `fillOwn` gives the new layer its key BEFORE it writes, since `send` keeps nothing without one, and
+  the card offers a copy only once that layer's marks have loaded, or half a layer would be kept as the whole. Its marks get
+  new ids (`anew`): the screen lifts a mark by its id on every layer, so one dragged on the copy hid the first. A part
+  opened by itself has an endless `count`, so the file's pages say what is past its end.
 - **`MAX_OWN` (8) limits adding, never showing.** One too many from a second device is still drawn.
 - **No browser box in the card** (#reader-swipe): a new layer's name has a page of its own, Edit renames in the row, and
   a delete is done at once with Undo (it only sets `x`). The pen goes back to a layer put back only once the list in hand

@@ -106,6 +106,13 @@ try {
     return { lines: marks().length - n, turned: paper().getAttribute('aria-label') !== was };`);
   check(byPen.lines === 1 && byPen.turned, `the same where the Pencil opened marking: ${JSON.stringify(byPen)}`);
 
+  // The tool last in hand is in hand again when Mark is tapped; a Pencil that lands with the tools shut writes all the same (#reader-last-tool).
+  const tools = await ev(`const hand = () => [...document.querySelectorAll('.dir-part-reader-tools [aria-pressed="true"]')].map(b => b.getAttribute('aria-label').split(/[:,]/)[0]).join(' and '), out = [];
+    const shut = async () => { btn('Done marking').click(); await sleep(600); }, open = async () => { btn('Mark').click(); await until(() => btn('Done marking')); await sleep(300); };
+    for (const t of ['Eraser', 'Select', 'Snippet']) { btn(t).click(); await sleep(60); await shut(); await open(); const back = hand(), n = marks().length; await shut(); dash(20, 900); await until(() => btn('Done marking')); await sleep(300); out.push([t, back, marks().length - n, hand()]); }
+    return out;`);
+  for (const [t, back, lines, after] of tools) { check(back === (t === 'Snippet' ? 'Select' : t), `${t} in hand, Done, then Mark: ${back} is in hand`); check(lines === 1 && /pen$/.test(after), `and a Pencil that lands with the tools shut wrote ${lines} line, erased and took hold of nothing, and has the pen: ${after}`); }
+
   // The Hub answers each write a moment later, as the next line begins (#reader-pen-lag): nothing is painted under it, and what
   // is on the page is what painting it all again would show. `same`: the pixels that differ from that (Undo and Redo paint it all).
   const INK = `

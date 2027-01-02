@@ -30,7 +30,7 @@ This file holds only what every session needs. Everything else moved, word for w
 | `.claude/rules/ui-look.md` | The Hub 2.0 look, the glass, dissolve motion, student colors and seasonal looks | any stylesheet, look and season code, the shells, vite.config.ts |
 | `.claude/rules/aiso-reader-practice.md` | The reader's metronome, its green beat frame, the tuner and pitch pipe, their cards | `ReaderTools.tsx`, `practice.ts`, `readerTools.css` |
 | `.claude/rules/aiso-reader-layers.md` | A player's own layers on a part: where they are kept, deleting, what is never sent, the gray while marking | `ownLayers.ts`, the layers' card, `layers.ts`, `markStore.ts` |
-| `.claude/rules/aiso-reader-select.md` | Select's menu and its two fingers, Paste at the touch, turned pictures, words typed on the page | `SelectMenu.tsx`, `PageText.tsx`, `selectPlace.ts`, `markings.ts`, their checks |
+| `.claude/rules/aiso-reader-select.md` | Select's menu and its two fingers, Paste at the touch, turned pictures, words typed on the page | `SelectMenu.tsx`, `PageText.tsx`, `words.ts`, `selectPlace.ts`, `markings.ts`, their checks |
 | `.claude/rules/aiso-reader-crop.md` | Crop page by page: the still frame, the two stored fields, the one place a touch becomes a page point | `CropMode.tsx`, `pagePoints.ts`, `usePagePicture.ts`, their check |
 | `.claude/rules/aiso-reader-bookmarks.md` | Bookmarks: the list, the card, the colour, which part one is saved under | `BookmarksPanel.tsx`, `bookmarks.ts`, `layers.ts`, their checks |
 | `.claude/rules/aiso-reader-jumps.md` | Jumps and smart buttons on the music: the stored list, the placing screens | `PlaceMode.tsx`, `SmartMode.tsx`, `spots.ts`, their check |

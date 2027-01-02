@@ -349,7 +349,7 @@ const cards = async (w, h) => {
   await g.done();
   // The marking tools' panels too, from the pen in hand and from Stamps, though those stand by `transform`.
   const m = await open(w, h, { motion: true }); await m.until(`document.querySelector('.dir-part-reader-markbtn')`); await m.ev(`document.querySelector('.dir-part-reader-markbtn').click()`); await m.until(`document.querySelector('.dir-part-reader-bar')`); await sleep(400);
-  for (const [button, card] of [['.dir-part-reader-pens > button[aria-pressed="true"]', '.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])'], ['[aria-label="Stamps"]', '.dir-part-reader-tray']]) {
+  for (const [button, card] of [['.dir-part-reader-pens > button[aria-pressed="true"]', '.dir-part-reader-kit > .dir-part-reader-sheet:not([data-open="off"])'], ['[aria-label="Stamps"]', '.dir-part-reader-tray:not([data-open="off"])']]) {
     const got = await m.ev(`(async () => { const b = document.querySelector('${button}'); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); const q = b.getBoundingClientRect(), x = q.left + q.width / 2; b.click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const c = document.querySelector('${card}'), all = document.getAnimations().filter(a => a.effect.target === c && a.transitionProperty === 'scale'); for (const a of all) { a.pause(); a.currentTime = 0; } const s = c.getBoundingClientRect(); for (const a of all) a.finish(); const r = c.getBoundingClientRect();
       return { n: all.length, x, small: [s.left, s.right], box: [r.left, r.top, r.right, r.bottom] }; })()`);
@@ -548,7 +548,7 @@ const notch = async (w, h) => {
   await g.tap('Mark'); await g.until(HAS('Done')); await sleep(300);
   const bars = '.dir-part-reader-tools';
   check(!await g.ev(OUT(bars)), `${name}: and what marking shows ${await g.ev(OUT(bars))}`);
-  for (const [tray, box] of [['Stamps', '.dir-part-reader-tray'], ['Shapes', '.dir-part-reader-shapecard']]) {
+  for (const [tray, box] of [['Stamps', '.dir-part-reader-tray:not([data-open="off"])'], ['Shapes', '.dir-part-reader-shapecard:not([data-open="off"])']]) {
     // By script: on a phone on its side the tray that is open lies over the bar.
     await g.ev(`[...document.querySelectorAll('.dir-part-reader-tools button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith('${tray}')).click()`); await g.until(`document.querySelector('${box}')?.getAttribute('aria-label')?.startsWith('${tray}')`); await sleep(300);
     check(!await g.ev(OUT(box)), `${name}: the tray of ${tray}`); await g.shot(`${w}x${h}-notch-${tray}`);

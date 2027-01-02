@@ -61,7 +61,9 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   the button as the panel opens, and again when the reader's size changes: `--rd-sheet-aim` for a panel, `--rd-tool-aim` for the tuner, metronome and recorder (two
   names, since a take's card stays up while a panel opens), `--rd-sheet-top` for how tall it may be. `scale`, never `transform`:
   the marking tools' panels are placed by `transform`. Its point is on the holder, since the panel scrolls and would cut it off.
-  Shutting is at once. A group in the "…" menu is a `Sub`, one box inside a grid row that opens over 300 ms.
+  Shutting is at once, but for the marking bar's trays, Color and Shapes (#reader-bar-points): `shrinkBack.ts` puts back what
+  React took away for 180 ms, as `data-open="off"` and inert, so look for a panel with `:not([data-open="off"])`. Those stand by
+  their button (`--back`, a clamp of the panel's own width) and the kit draws their point. A group in the "…" menu is a `Sub`, one box inside a grid row that opens over 300 ms.
 - **The tuner is there at every width.**
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.
