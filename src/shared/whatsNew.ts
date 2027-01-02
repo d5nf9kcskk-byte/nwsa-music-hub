@@ -2106,6 +2106,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Enter the school email you check in with and each past concert says whether you got credit for it. If one looks wrong, ask a director.',
     ],
   },
+  {
+    id: '2027-01-02-stalled-uploads',
+    date: '2027-01-02',
+    title: 'Lost the internet while sending a file? The Hub tells you',
+    audience: 'both',
+    expires: '2027-01-16',
+    bullets: [
+      'If the connection drops while a file is going up, you see a message in about half a minute. Before, the bar could sit still for ten minutes.',
+      'What you typed and the file you picked stay. Press the button again when you are back online. A video carries on from where it stopped.',
+      'A slow connection is fine: as long as you are online, it keeps going.',
+    ],
+  },
 ] satisfies WhatsNewEntry[]),
   // A lost connection while a file goes up (#stalled-uploads). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
