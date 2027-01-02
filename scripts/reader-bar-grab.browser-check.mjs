@@ -32,6 +32,8 @@ const raw = (method, params = {}, sessionId) => new Promise(r => { wait.set(++id
 
 const size = async (w, h) => {
   const say = (ok, what) => check(ok, `${w} by ${h}: ${what}`);
+  /** Something to drag by that is not there: a narrow bar may have no room for it, a wide one fails. */
+  const gone = what => { if (w > 830) say(false, `there is ${what}`); return false; }, roomy = e => e[2] > 12 || gone('an empty part before Done');
   const { result: { browserContextId } } = await raw('Target.createBrowserContext');
   const { result: { targetId } } = await raw('Target.createTarget', { url: 'about:blank', browserContextId });
   const { result: { sessionId } } = await raw('Target.attachToTarget', { targetId, flatten: true });
@@ -78,19 +80,19 @@ const size = async (w, h) => {
     for (let n = 0; n < 4; n++) { s.textContent = ''; await sleep(); const on = ${boxes}; s.textContent = '.dir-part-reader-nav::after, .dir-part-reader-out::before { display: none; }'; await sleep(); out.push(on === ${boxes}); const b = o.querySelector('.dir-part-reader-done').cloneNode(true); more.push(b); o.prepend(b); }
     more.forEach(b => b.remove()); s.remove(); await sleep(); return out; })()`);
   const fill = await ev(`[['nav', '::after'], ['out', '::before']].map(([c, side]) => { const row = document.querySelector('.dir-part-reader-' + c), r = row.getBoundingClientRect(), kids = [...row.children].filter(b => b.offsetWidth).map(b => b.getBoundingClientRect()); return [Math.round(c === 'nav' ? r.right - Math.max(...kids.map(k => k.right)) : Math.min(...kids.map(k => k.left)) - r.left), Math.round(parseFloat(getComputedStyle(row, side).width)) || 0]; })`);
-  say(fill.every(([room, filled]) => room < 20 || filled > room - 12), `dots fill the empty room on both sides of the grip: ${JSON.stringify(fill)}`);
+  say(fill.every(([room, filled]) => (room < 20 ? w <= 830 : filled > room - 12)), `dots fill the empty room on both sides of the grip: ${JSON.stringify(fill)}`);
   say(dots.every(Boolean), `no button is anywhere else for the dots, with one to four buttons at the bar's right: ${dots}`);
 
   let start = await home();
   for (const kind of ['touch', 'pen', 'mouse']) {
     const e = await empty();
-    if (e[2] > 12) {
+    if (roomy(e)) {
       const at = await drag(e, 0, up, { kind });
       say(near(at, start + up) && near(await top(), start + up) && !(await pressed()), `${kind}: the empty part between the page number and Done drags the bar`);
       start = await home();
     }
     for (const name of ['Done marking', 'Undo', 'Clear page', 'Black pen', 'Next page', 'My marks']) {
-      if (!await ev(`!!(${named(name)})`)) continue;
+      if (!await ev(`!!(${named(name)})`)) { gone(name); continue; }
       const at = await drag(await mid(name), 0, up, { kind });
       say(near(at, start + up) && !(await pressed()) && await ev(`!!(${named('Done marking')}) && !document.querySelector('${SHEET}')`), `${kind}: a press on ${name} that moves drags the bar, and presses nothing`);
       start = await home();
@@ -108,7 +110,7 @@ const size = async (w, h) => {
   }
   const far = Math.round(h * 0.28);
   const e = await empty(), bare = await ev(`JSON.stringify([document.querySelector('${SHEET}, .dir-part-reader-tray')?.className, localStorage.getItem('hub.fixture.marks')])`);
-  if (e[2] > 12) {
+  if (roomy(e)) {
     await touch('touchStart', e); await sleep(40); await touch('touchEnd'); await sleep(150);
     say(near(await top(), start, 0.1) && bare === await ev(`JSON.stringify([document.querySelector('${SHEET}, .dir-part-reader-tray')?.className, localStorage.getItem('hub.fixture.marks')])`), 'a tap on an empty part does nothing');
     await fling(empty, -far);
@@ -153,7 +155,7 @@ const size = async (w, h) => {
   const KIT = `const c = document.querySelector('.dir-part-reader-page > canvas'), r = c.getBoundingClientRect(), fire = (t, x, y, i) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: i, isPrimary: true, pointerType: 'pen', pressure: 0.5, button: 0, buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
     const marks = () => Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).flatMap(d => Object.values(d.strokes ?? {})).filter(s => s && s.tool && !s.x).length, x0 = r.left + 70, y0 = Math.max(r.top, 0) + 60, sleep = ms => new Promise(f => setTimeout(f, ms));`;
   const stroke = (type, x, y) => mouse(type, x, y, { pointerType: 'pen', force: 0.5 }), at0 = await ev(`(() => { ${KIT} return [x0, y0 + 100]; })()`), kept = () => ev(`(() => { ${KIT} return marks(); })()`);
-  for (const [where, at] of [...(e[2] > 12 ? [['an empty part', () => empty()]] : []), ['a button', () => mid('Clear page')]]) {
+  for (const [where, at] of [...(roomy(e) ? [['an empty part', () => empty()]] : []), ['a button', () => mid('Clear page')]]) {
     const pt = (await at()).slice(0, 2), [x, y] = at0, n0 = await kept();
     await sleep(600);
     await stroke('mousePressed', x, y); for (let k = 1; k <= 8; k++) await stroke('mouseMoved', x + k * 4, y);
@@ -161,8 +163,18 @@ const size = async (w, h) => {
     for (let k = 9; k <= 16; k++) await stroke('mouseMoved', x + k * 4, y); await stroke('mouseReleased', x + 64, y);
     await touch('touchStart', pt); await touch('touchMove', [pt[0], pt[1] - 60]); await touch('touchEnd'); await sleep(200);
     const got = [await kept() - n0, Math.round(await top() - start), await pressed()];
-    say(got.join() === '1,0,', `a palm that lands on ${where} in the middle of a line whose Pencil rests, or just after it: the line is whole, and the palm moves and presses nothing (${got})`);
+    say(got.join() === '1,0,', `a palm that lands on ${where} in the middle of a line whose Pencil rests, or slides over it just after: the line is whole, and the palm moves and presses nothing (${got})`);
   }
+  // A wrong line, and at once the other hand on Undo: pressed. A palm that lands as soon after a line and lies there as the next is written: not.
+  for (const rests of [false, true]) {
+    await sleep(600); const [x, y] = at0, u = await mid('Undo'), n0 = await kept(), line = async dy => { await stroke('mousePressed', x, y + dy); for (let k = 1; k <= 8; k++) await stroke('mouseMoved', x + k * 4, y + dy); await stroke('mouseReleased', x + 32, y + dy); };
+    await line(30); await sleep(100); await touch('touchStart', u); if (rests) await line(60); await touch('touchEnd'); await sleep(300);
+    const got = [await kept() - n0, await pressed()]; say(rests ? got.join() === '2,' : got[0] === 0 && /^Undo[^|]*$/.test(got[1]), rests ? `a palm that lands on Undo just after a line, and lies there while the next is written, presses nothing (${got})` : `a finger's tap on Undo 100 ms after a Pencil's line takes the line back (${got})`);
+  }
+  // A hand moves the bar and stays on it, and the Pencil taps a pen: pressed, and the bar stays where the hand had it.
+  { await sleep(600); await ev(`(${named('Red pen')}).scrollIntoView({ inline: 'center', block: 'nearest' })`); await sleep(100); const g = await mid('Move the marking tools'); await touch('touchStart', g); for (let i = 1; i <= 6; i++) { await touch('touchMove', [g[0], g[1] - i * 10]); await sleep(16); } await sleep(160);
+    const q = await mid('Red pen'); await stroke('mousePressed', ...q); await sleep(40); await stroke('mouseReleased', ...q); await sleep(150); const hit = await pressed(); await touch('touchEnd'); await sleep(150); const at = await top();
+    say(/^Red pen[^|]*$/.test(hit) && near(at, start - 60) && !(await pressed()), `the Pencil taps a pen while a hand that moved the bar stays on it: the pen is pressed, and the bar stays (${hit}, ${Math.round(at - start)})`); await sleep(600); await press('Black pen'); await pressed(); await home(); }
   // A line whose end never came: the bar still answers a finger.
   await ev(`(() => { ${KIT} fire('pointerdown', x0, y0 + 100, 801); for (let k = 1; k <= 8; k++) fire('pointermove', x0 + k * 4, y0 + 100, 801); })()`); await sleep(700);
   await ev(`(${named('Red pen')}).scrollIntoView({ inline: 'center', block: 'nearest' })`);

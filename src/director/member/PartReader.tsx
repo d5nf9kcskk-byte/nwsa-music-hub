@@ -1169,15 +1169,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const el = barRef.current, held = barDrag.current, touch = e.pointerType === 'touch';
     palms.current.delete(e.pointerId);
     // A palm by the Pencil (handTurns' rule: the tools can sit over the page it rests on) neither moves the tools nor presses anything.
-    // By the Pencil is: it writes, it rests on the bar or carries a pen along it, or it did within PALM_MS.
-    if (touch && ((ink && !ink.touch) || (held?.pen && held.by.hasPointerCapture(held.id)) || e.timeStamp - lastPen.current < PALM_MS)) { palms.current.add(e.pointerId); return; }
+    // By the Pencil is: it writes, it rests on the bar or carries a pen along it.
+    if (touch && ((ink && !ink.touch) || (held?.pen && held.by.hasPointerCapture(held.id)))) { palms.current.add(e.pointerId); return; }
     if (e.pointerType === 'pen') { freeGrip(); lastPen.current = e.timeStamp; }
     if (touch) barHands.current.set(e.pointerId, null);
     // While one finger moves the tools, another moves and presses nothing; one that only rests there gives way to the one that moves. Nor does the
     // hand beside a finger that writes move them, nor a mouse's other buttons. A drag whose pointer is no longer held (its lift or
-    // cancel never came) is over.
-    if (held?.moved && held.id !== e.pointerId && held.by.hasPointerCapture(held.id)) { palms.current.add(e.pointerId); return; }
+    // cancel never came) is over, and so is one the Pencil has just ended (`freeGrip`).
+    if (held?.moved && barDrag.current === held && held.id !== e.pointerId && held.by.hasPointerCapture(held.id)) { palms.current.add(e.pointerId); return; }
     if (ink || e.button !== 0 || !el) return;
+    // Just after the Pencil a touch moves nothing (a palm), but a tap is the button's: a wrong line, and at once the other hand on Undo.
+    if (touch && e.timeStamp - lastPen.current < PALM_MS) return;
     // Caught mid-slide, the tools stop under the finger: where they are on screen is read before the slide is ended. On a button the
     // last few points of a slide are no catch: the tools are home, and the press is the button's.
     const slid = el.hasAttribute('data-glide'), oy = el.getBoundingClientRect().top;
@@ -4448,6 +4450,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       el.removeEventListener('touchmove', still);
       screen.orientation?.removeEventListener('change', again);
       barDrag.current = null;
+      barHands.current = new Map();
       barStill();
     };
   }, [barOn, barStill, barFollow]);

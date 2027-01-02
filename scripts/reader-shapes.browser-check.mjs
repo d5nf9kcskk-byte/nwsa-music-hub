@@ -47,8 +47,6 @@ async function open(w, h, hide = false) {
   const tap = async name => {
     const at = await ev(`(() => { const b = ${FIND(name)}; if (!b) return null; b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     if (!at) { check(false, `there is a button ${name}`); return; }
-    // A finger on the marking bar within half a second of the Pencil is a palm and presses nothing (#reader-bar-grab), so it waits as a hand does.
-    await sleep(await ev(`window.penOn ??= (addEventListener('pointerup', e => { if (e.pointerType === 'pen') window.penAt = performance.now(); }, true), 1), Math.max(0, (window.penAt ?? -1e9) + 520 - performance.now())`));
     await touch('touchStart', [at]); await touch('touchEnd', []); await sleep(120);
   };
   const line = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
