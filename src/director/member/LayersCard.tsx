@@ -1,6 +1,5 @@
 import { LineBox } from '../../shared/LineBox';
 import { SwipeDelete, UndoLine } from './SwipeDelete';
-import { typingUndo } from './typingUndo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, ClipboardPaste, Copy, CopyPlus, Eye, EyeOff, MinusCircle, Plus, Settings, UserRound } from 'lucide-react';
 import type { LayerKind } from './layers';
@@ -162,7 +161,7 @@ export function LayersCard({ open, own, shared, none, at, owner, onPick, mayAdd,
   );
 
   return (
-    <div ref={root} className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={inPage ? 'on' : undefined} role="group" aria-label="Layers" onKeyDown={typingUndo}>
+    <div ref={root} className="dir-part-reader-sheet dir-layers" data-open={open ? 'on' : 'off'} data-page={inPage ? 'on' : undefined} role="group" aria-label="Layers">
       <div className="dir-layers-in">
         <section className="dir-layers-list">
           <header>

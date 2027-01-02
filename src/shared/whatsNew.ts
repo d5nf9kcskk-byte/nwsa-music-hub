@@ -129,6 +129,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The name decides who gets the part: "Trumpet 2 & 3" goes to both chairs. The music and everyone\'s marks stay as they are.',
     ],
   }] : []),
+  // Small reader fixes. Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-typing-undo',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Reader: undo while typing',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['With a keyboard, Cmd or Ctrl and Z in a box you are typing in now undoes your typing, not a pen line on the page.'],
+  }] : []),
   // Select takes a whole mark by any part of it (#reader-select-part). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-02-reader-select-part',
