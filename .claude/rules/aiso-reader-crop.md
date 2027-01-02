@@ -67,6 +67,10 @@ paths:
   first: once it left Crop with all that was not saved.
 - **A touch beside the menu shuts it on the click, never on `pointerdown`.** An iPad sends the click after the lift, to what is
   there by then: with the menu gone that was Cancel, and every crop was lost. Look in the iPad Simulator.
+- **Another page comes up under the reader's page curl** (`curlPage`, once it is drawn), none with Animation off. The page
+  arrows lie over it.
+- **The menu stays in the page when shut** (`data-off`, `inert`), so the style sheet can shrink it back into its button.
+  `.crop-menu:not([data-off])` is the open one.
 - After a change here run `node scripts/reader-crop.browser-check.mjs` (about five minutes, by hand).
 
 Pinned in `layers.selfcheck.ts` and `pagePoints.selfcheck.ts`.

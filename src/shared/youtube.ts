@@ -46,8 +46,8 @@ export function videoIn(text: string): string | null {
   return isVideoId(id) ? id : '';
 }
 
-/** Where a video is on YouTube itself. */
-export const videoPage = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+/** Where a video is on YouTube itself, from `at` seconds on. */
+export const videoPage = (id: string, at = 0) => `https://www.youtube.com/watch?v=${id}${at >= 1 ? `&t=${Math.floor(at)}s` : ''}`;
 export const searchPage = (words: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`;
 
 /** "1:02:03", "4:09". */

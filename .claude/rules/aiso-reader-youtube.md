@@ -27,6 +27,11 @@ row in the piece's recordings (#reader-recordings).
   never by speed: a hard throw at a corner lands in the corner (`landing()`).
 - **The frame is never moved in the page tree.** Moved, a frame loads again
   and stops. Another video goes into the same frame.
+- **The way to YouTube is a real link, never `window.open`** (#tube-link). In
+  a Home Screen app a window opened by script stays blank over the reader once
+  the YouTube app has the video (WebKit 199029). YouTube's own "Watch on
+  YouTube" does that and we cannot close its window: the X at its top left
+  does. Test a way out of the Hub as an installed app, never in a Safari tab.
 - **No script of YouTube's runs in the Hub's page.** `steer()` sends the
   frame messages. They are not documented, so YouTube's own buttons stay on
   the video. Only `https://www.youtube-nocookie.com` is written to or heard.
@@ -42,8 +47,10 @@ row in the piece's recordings (#reader-recordings).
   or something plays unseen. After concert mode it waits for a tap.
 - **One thing sounds at a time** (`soundsNow` in `takePlayer.ts`): the window
   takes its turn there, also when YouTube's own button starts it, and stops
-  when the microphone opens. A video found by search has no player bar, so
-  nothing else would stop it.
+  when the microphone opens.
+- **A video found by search has the player bar too** (#reader-found-video): `found` hands it to `ReaderSounds`, which
+  opens it with nothing awaited before `play()`, since this is still the tap. Adding it comes after, as before. It is known
+  there by the video (`isIt`), so the row it becomes is shown as the one that is loaded. Its title is only shown, never stored.
 - **It stands clear of what the reader has at the foot** (the foot, the page
   strip, the piano, and the floating pills where the reader is 900 points
   tall), read by class name from the reader's own children. Rename one and it
@@ -55,7 +62,8 @@ row in the piece's recordings (#reader-recordings).
   piano and its cards, notes with their buttons, and Crop, which has the whole
   screen. Its tab, when it is put away, keeps off menus too. It takes a free corner, or with none it is out of sight and paused.
   A tool's card (`data-tool`) under it is made shorter (`--tube-cap`), no
-  shorter than `CARD_LEAST`. A new thing that opens over the page is one
+  shorter than `CARD_LEAST`. Not a finished take's, which stands in the middle (#reader-rec-screen):
+  the window steps aside for that one. A new thing that opens over the page is one
   of those class names, or it is added to `lay()`.
   A note alone never keeps a video away: with no room clear of it, the
   window lies over the note. (Under the row over the marking tools on a
@@ -64,6 +72,8 @@ row in the piece's recordings (#reader-recordings).
   an iPad ends the drag part way (#reader-ink-ipad). The list of videos has
   none, so a finger scrolls it. Chrome shows neither: check in the iPad
   Simulator, where the window works though YouTube plays nothing.
+- **A sheet slides up as it opens** (#reader-search-slide; 330 ms, none with reduced motion), and goes at once. The layer is
+  `overflow: clip`, never only `hidden`: the keys go into the sheet while it is still below the screen, and that would scroll it.
 - **On a phone the list of recordings goes when a video is asked to play**
   (`clearTheWay()`): the timeline, the page strip and the list leave the window
   no corner, so it would be hidden and paused with nothing said. In the same
