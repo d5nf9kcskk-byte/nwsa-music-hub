@@ -66,10 +66,12 @@ const emOf = (g: unknown, size: number): number =>
   (size * STAMP_EM * (g === 'stac' ? 1.33 : g === 'br' ? 1.47 : g === 'up' ? 0.7 : stampOf(g)?.cat === 'fing' ? 1.15 : 1)) / 1000;
 /** Words on a stamp are this share of its size. */
 const WORDS = 0.8;
-/** Typed text: one line, this long at most. */
-export const MAX_TYPED = 80;
-/** What a mark may hold, here and in the function that sends a copy (#reader-wider-marks): more than can be made yet, so that it is live before the reader makes it. */
-export const MAX_TEXT = 1000, LEAST_ALPHA = 0.05;
+/** Typed text is this long at most (#reader-page-text), and twice that as it is kept, with a line break after every letter at
+ *  worst. A build from before 2027 skips one over 80, and a tab open since 1 January 2027 cuts it to 80 when it is opened there. */
+export const MAX_TYPED = 500;
+export const MAX_TEXT = 1000;
+/** From one line of typed text to the next, as a share of its size. */
+const LINE = 1.2;
 export interface Stroke {
   tool: Tool;
   color: Color;
@@ -81,7 +83,7 @@ export interface Stroke {
   g?: Glyph;
   /** Typed text only: the words. Its one point is the left end of the line, half-way up the letters. */
   s?: string;
-  /** How see-through it is, 0.1 to 1 (#reader-opacity). Absent: the tool's own (ALPHA). */
+  /** How see-through it is, MIN_ALPHA to 1 (#reader-opacity). Absent: the tool's own (ALPHA). */
   a?: number;
   /** A pen line whose points are joined straight, corners kept (#reader-shapes): a shape, or a line held still to
    *  straighten. Absent: drawn smooth. A build before shapes draws it smooth, which only rounds its corners. */
@@ -107,7 +109,7 @@ export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, w
  * size slider, in PDF points. Kept on the stroke as `w`, so every reader, the marked copy and the
  * batch print draw it from the stroke alone. Never past what `isStroke` reads (40).
  */
-export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 8], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30], im: [1, 1] };
+export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 10], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30], im: [1, 1] };
 /** A width as stored: inside its tool's range, in tenths of a point. */
 export const clampWidth = (tool: Tool, w: number): number =>
   Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
@@ -153,8 +155,11 @@ export const swatchOf = (tool: Tool | 'erase', c: Color) => {
 };
 /** How see-through each tool draws when nobody chose (#reader-opacity): the highlighter lets the notes through. White-out is always solid. */
 export const ALPHA: Record<Tool, number> = { pen: 1, hi: 0.45, st: 1, tx: 1, wo: 1, im: 1 };
-export const MIN_ALPHA = 0.1;
-/** An opacity as stored: 0.1 to 1 in hundredths, or undefined when it is the tool's own (so an ordinary mark is no bigger than before). */
+export const MIN_ALPHA = 0.05;
+/** A pen of the bar is no fainter than this for now: an app opened before January 2, 2027 and not refreshed drops a fainter one
+ *  from the list as it reads it, and sends the list without it, for every device. Shapes and marks are not on that list. */
+export const PEN_ALPHA = 0.1;
+/** An opacity as stored: MIN_ALPHA to 1 in hundredths, or undefined when it is the tool's own (so an ordinary mark is no bigger than before). */
 export const keptAlpha = (tool: Tool, a?: number): number | undefined => {
   if (a === undefined || tool === 'wo' || !Number.isFinite(a)) return undefined;
   const v = Math.min(1, Math.max(MIN_ALPHA, Math.round(a * 100) / 100));
@@ -403,9 +408,9 @@ const withAlpha = (s: Stroke, a?: number): Stroke => { const k = keptAlpha(s.too
 export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke =>
   withAlpha({ tool: 'st', g, color: keptColor('st', color), w: clampWidth('st', w ?? WIDTH.st), pts: encodePts([x, y]), t }, a);
 
-/** A line of typed text, ready to store; null when there is nothing to keep. */
+/** Typed text, ready to store; null when there is nothing to keep. (x, y): the left end of its first line, half-way up. */
 export const makeText = (text: string, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke | null => {
-  const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TYPED);
+  const s = text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).join('\n').trim().slice(0, MAX_TEXT);
   return s ? withAlpha({ tool: 'tx', s, color: keptColor('tx', color), w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
 };
 
@@ -437,7 +442,7 @@ export function isStroke(v: unknown): v is Stroke {
     && isColor(s.color)
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
     && (s.r === undefined || (typeof s.r === 'number' && Number.isFinite(s.r)))
-    && (s.a === undefined || (typeof s.a === 'number' && s.a >= LEAST_ALPHA && s.a <= 1))
+    && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
@@ -520,8 +525,8 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   }
   // A picture: its box.
   if (s.tool === 'im') { const xy = upright(decodePts(s.pts), s.r), [px, py] = onPicture(s, xy, x, y); return px >= xy[0] - r && px <= xy[2] + r && py >= xy[1] - r && py <= xy[3] + r; }
-  // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
-  if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
+  // Typed text: the box its lines sit in.
+  if (s.tool === 'tx') { const b = markBox(s); return x >= b.x0 - r && x <= b.x1 + r && y >= b.y0 - r && y <= b.y1 + r; }
   const reach = r + s.w / 2;
   if (s.f && inPoly(x, y, xy)) return true;
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
@@ -754,14 +759,16 @@ export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
 // ── Picking marks: the Select tool (#reader-select) ──
 /** A box in PDF points. */
 export interface Box { x0: number; y0: number; x1: number; y1: number }
-/** What a mark covers on the page, in PDF points: a line with its width, a stamp its box, text its line. */
+/** How far typed text reaches from its point, at size `w`: to the right, and down to the middle of its last line. A letter is about half as wide as it is tall. */
+const textSpan = (s: string | undefined, w: number): [number, number] => {
+  const lines = (s ?? '').split('\n');
+  return [Math.max(...lines.map(l => l.length)) * w * 0.55, (lines.length - 1) * w * LINE];
+};
+/** What a mark covers on the page, in PDF points: a line with its width, a stamp its box, text its lines. */
 export function markBox(s: Stroke): Box {
   const xy = decodePts(s.pts);
   if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
-  if (s.tool === 'tx') {
-    const lines = (s.s ?? '').split('\n');
-    return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + Math.max(...lines.map(l => l.length)) * s.w * 0.55, y1: xy[1] + s.w * (0.6 + 1.2 * (lines.length - 1)) };
-  }
+  if (s.tool === 'tx') { const [across, down] = textSpan(s.s, s.w); return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + across, y1: xy[1] + down + s.w * 0.6 }; }
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.tool === 'im' ? 0 : s.w / 2;
   if (s.tool === 'im') xy.splice(0, 4, ...corners(upright(xy, s.r), s.r));
   for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
@@ -838,9 +845,9 @@ export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0, 
   }
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k)), w = clampWidth(s.tool, s.w * k);
   if (deg) {
-    // Words are kept by their left end: it is their middle that goes round.
-    const half = s.tool === 'tx' ? ((s.s?.length ?? 0) * w * 0.55) / 2 : 0;
-    for (let i = 0; i + 1 < xy.length; i += 2) { const [x, y] = turned(xy[i] + half, xy[i + 1], cx, cy, deg); xy[i] = x - half; xy[i + 1] = y; }
+    // Words are kept by the left end of their first line: it is their middle that goes round.
+    const [hx, hy] = s.tool === 'tx' ? textSpan(s.s, w).map(v => v / 2) : [0, 0];
+    for (let i = 0; i + 1 < xy.length; i += 2) { const [x, y] = turned(xy[i] + hx, xy[i + 1] + hy, cx, cy, deg); xy[i] = x - hx; xy[i + 1] = y - hy; }
   }
   return { pts: encodePts(xy), w };
 }
@@ -939,7 +946,7 @@ export const TOMBSTONE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export const SPILLS = ['', 'b'] as const;
 export type Spill = typeof SPILLS[number];
 
-const entryBytes = (id: string, s: unknown) => id.length + 64 + (isStroke(s) ? s.pts.length : JSON.stringify(s ?? null).length);
+const entryBytes = (id: string, s: unknown) => id.length + 64 + (isStroke(s) ? s.pts.length + (s.s?.length ?? 0) * 3 : JSON.stringify(s ?? null).length);
 export const strokeBytes = (id: string, s: Stroke) => entryBytes(id, s);
 export const docBytes = (strokes: StrokeMap | undefined) => Object.entries(strokes ?? {}).reduce((n, [id, s]) => n + entryBytes(id, s), 0);
 
@@ -959,70 +966,8 @@ export function placeStroke(docs: readonly (StrokeMap | undefined)[], bytes: num
   return null;
 }
 
-// ── Which part and page a reader page is ──
-/** One part inside what the reader shows: its Storage path, the sha256 of the
- *  copy that is open, the reader page it starts on (from 1) and its pages. */
-export interface PartSpan { path: string; sha256: string; start: number; count: number; part?: string }
-export interface PageRef { path: string; sha256: string; page: number }
-
-/** What the reader is told so it can keep marks: whose they are (a player's
- *  personnelId, or staffOwnerId) and which part each of its pages is.
- *  A seat (#reader-layers, layers.ts) is the shared layer this person writes
- *  on ONE part: which layer, the id and name they publish under, and
- *  `grant`, which asks the Hub to let a Send through (a Section writer;
- *  false is a refusal, a throw is no answer). `layerFor` gives the seat by
- *  the part's path, so a book holds one on some of its parts and none on
- *  others; it is asked on every draw, so give it a table made as the part
- *  opens, not a search. `layer`: the same seat on every part here (a single
- *  part opened from Repertoire). */
-export interface LayerSeat { kind: 'o' | 's'; by: string; name: string; grant?: (path: string) => Promise<boolean> }
-export interface ReaderMarks { ownerId: string; parts: PartSpan[]; layer?: LayerSeat; layerFor?: (path: string) => LayerSeat | undefined }
-
-/** A single part: every reader page is that part's page. */
-export const wholePart = (path: string, sha256: string, part?: string): PartSpan[] => [{ path, sha256, start: 1, count: Infinity, ...(part ? { part } : {}) }];
-
-/** A part's name in words, written with its marks (`part`): the piece, then the part. A Storage path names a file; this names the music. */
-export const partWords = (pieceTitle: string, label: string): string => `${pieceTitle}: ${label}`;
-
-/** A concert book's parts, in order, with their page counts. A TACET page has no path: it takes no marks. */
-export function bookSpans(entries: readonly { path?: string; sha256?: string; pages: number; part?: string }[]): PartSpan[] {
-  const out: PartSpan[] = [];
-  let start = 1;
-  for (const e of entries) {
-    if (e.path) out.push({ path: e.path, sha256: e.sha256 ?? '', start, count: e.pages, ...(e.part ? { part: e.part } : {}) });
-    start += e.pages;
-  }
-  return out;
-}
-
-/** One piece of a book (#book-pieces): its title and the reader page it begins on. Never stored: the reader lists it from the book's own entries. */
-/** `no`: its number in the concert's program (#concert-front), when the book does not hold every piece; 0 for none. */
-export interface BookPiece { title: string; at: number; composer?: string; no?: number }
-
-/** Which piece reader page `n` is in: its index in `pieces`, or -1 before the first one. */
-export const pieceAt = (pieces: readonly BookPiece[], n: number): number => pieces.reduce((c, p, i) => (p.at <= n ? i : c), -1);
-
-/**
- * A book's pieces, in the order the book runs, each at its first reader page. Entries are the same ones `bookSpans`
- * takes, each with the title of its piece (`piece`); a TACET entry has one too, so a piece the player sits out is there,
- * at its TACET page. Parts of one piece that run together (a flute and its piccolo) are one piece. An entry with no
- * title takes its pages and starts nothing. ponytail: two pieces with one title side by side read as one piece.
- */
-export function pieceStarts(entries: readonly { pages: number; piece?: string; composer?: string }[]): BookPiece[] {
-  const out: BookPiece[] = [];
-  let start = 1;
-  for (const e of entries) {
-    if (e.piece && out[out.length - 1]?.title !== e.piece) out.push({ title: e.piece, at: start, ...(e.composer ? { composer: e.composer } : {}) });
-    start += e.pages;
-  }
-  return out;
-}
-
-/** The part and its own page number behind reader page `n`, or null (a TACET page). */
-export function pageRef(spans: readonly PartSpan[], n: number): PageRef | null {
-  const s = spans.find(p => n >= p.start && n < p.start + p.count);
-  return s ? { path: s.path, sha256: s.sha256, page: n - s.start + 1 } : null;
-}
+// Which part and page a reader page is, the part's key and staffOwnerId: partPages.ts, so that a first page needs none of this file.
+export * from './partPages.ts';
 
 // ── Score view (#reader-score-view): two pages side by side ──
 /** The reader pages on screen at page `n` of `pages`: n alone, or with `two`, n and the next beside it (a last odd page alone, on the left). */
@@ -1130,6 +1075,9 @@ export const BAR_EDGE = 4;
 /** Tools let go moving at least this fast, in points a second, are thrown (#reader-throw): they go all the way to the edge
  *  they were headed for. Slower, they stay where they were let go. (Newzik throws at 1,440 and not at 120.) */
 export const BAR_THROW = 500;
+/** Slower than a throw, the tools take hold of an edge this near (#reader-bar-edge), the finger still down, and of no more
+ *  than a quarter of the way between the edges, so a small screen keeps a middle. */
+export const BAR_PULL = 90;
 /** A press on the grip moves the tools only once it has gone this far; less is a tap, which opens the grip's menu. */
 export const BAR_LIFT = 6;
 /** A panel opens this far from the tools. */
@@ -1145,6 +1093,18 @@ export function barArea(stage: ScreenBox, safe: ScreenBox): ScreenBox {
 }
 /** Tools whose top is put at `y`, held wholly inside the area. Too tall to fit, they start at its top and scroll. */
 export const barKeep = (y: number, size: { h: number }, area: ScreenBox) => Math.min(Math.max(y, area.y), area.y + Math.max(0, area.h - size.h));
+/** Where the tools are under a finger that puts their top at `y`, moving at `speed` points a second: on an edge that is
+ *  near, unless it is fast enough to be a throw. Off it in this drag (`was`, where they were a moment ago), it takes hold
+ *  again only at half that speed, and on it, it lets go a little farther off than it takes hold: a shaky hand near either
+ *  line would throw them back and forth. */
+export function barHeld(y: number, speed: number, size: { h: number }, area: ScreenBox, was?: number): number {
+  const top = area.y, low = barKeep(Infinity, size, area), at = barKeep(y, size, area), on = was === top || was === low;
+  const near = Math.min(BAR_PULL + (on ? 12 : 0), (low - top) / (on ? 3 : 4)), fast = on || was === undefined ? BAR_THROW : BAR_THROW / 2;
+  return Math.abs(speed) >= fast ? at : at - top <= near ? top : low - at <= near ? low : at;
+}
+/** Is `y` near enough to an edge to be taken by it, and not on it? Tools picked up or caught there stay under the finger (`loose`)
+ *  until they have been on the edge or clear of it: no edge takes them back from where they were put or caught. */
+export const barLoose = (y: number, size: { h: number }, area: ScreenBox) => Math.abs(barHeld(y, 0, size, area) - barKeep(y, size, area)) > BAR_LIFT;
 /** Where the tools sit for a place: their top left corner, in the middle across and wholly inside the area. */
 export const barAt = (at: number, area: ScreenBox, size: { w: number; h: number }) =>
   ({ x: area.x + Math.max(0, area.w - size.w) / 2, y: area.y + at * Math.max(0, area.h - size.h) });
@@ -1154,9 +1114,9 @@ export function barPlace(y: number, size: { h: number }, area: ScreenBox): numbe
   return free > 0 ? Math.round(Math.min(1, Math.max(0, (y - area.y) / free)) * 1e4) / 1e4 : BAR_START;
 }
 /** Where tools let go with their top at `y` come to rest: `speed` is the finger's or the Pencil's, down the page, in points a
- *  second. Thrown, they carry on to the edge they were headed for; else they stay. */
-export const barLand = (y: number, speed: number, size: { h: number }, area: ScreenBox): number =>
-  barKeep(Math.abs(speed) < BAR_THROW ? y : speed > 0 ? Infinity : -Infinity, size, area);
+ *  second. Thrown, they carry on to the edge they were headed for; else they stay, or take the edge that is near (not when `loose`). */
+export const barLand = (y: number, speed: number, size: { h: number }, area: ScreenBox, loose = false): number =>
+  barHeld(Math.abs(speed) < BAR_THROW ? y : speed > 0 ? Infinity : -Infinity, loose ? Infinity : speed, size, area);
 /** The edge tools at a place rest against, in a word; '' anywhere between. */
 export const barEdge = (at: number): 'top' | 'bottom' | '' => (at === 0 ? 'top' : at === 1 ? 'bottom' : '');
 /** A kept place read back: BAR_START for anything this version did not write (an older one could be docked in the bar under
@@ -1179,12 +1139,6 @@ export const madeOnOlderCopy = (marksSha: unknown, openSha: string): boolean =>
   typeof marksSha === 'string' && !!marksSha && !!openSha && marksSha !== openSha;
 
 // ── Where a page's marks live ──
-/** The part's key: 40 hex of the sha256 of its Storage path (as partLockKey, functions/src/partReplace.ts). */
-export async function markKey(path: string): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path)));
-  return Array.from(d, b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
-}
-export const staffOwnerId = (uid: string) => `staff:${uid}`;
 export const pagesPath = (ownerId: string, key: string) => `markings/${ownerId}/parts/${key}/pages`;
 export const pageDocId = (page: number, spill: Spill = '') => `${page}${spill}`;
 
@@ -1293,7 +1247,7 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
     ctx.font = `${w}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    if (m.s) ctx.fillText(m.s, xy[0], xy[1]);
+    if (m.s) m.s.split('\n').forEach((l, i) => { ctx.fillText(l, xy[0], xy[1] + i * w * LINE); });
     return;
   }
   const paint = tool === 'wo' ? paper : ink ?? paintOf(tool, m.color);

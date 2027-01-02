@@ -61,12 +61,16 @@ left no trace. Personnel builds only; the school has none of it.
   and only the Owner reads them. Never loosen either rule.
 - **No flood**: pen strokes, page turns, read stamps, counters and the sheet's
   heartbeat are `IGNORED` or `quiet`. A stamp the Hub moves by itself on a
-  recorded record goes in that record's `quiet`.
+  recorded record goes in that record's `quiet`. What is recorded and still
+  says nothing is left out as it is drawn: a device's alerts record, renewed
+  each time the Hub opens, is a pair `withoutRenewals` drops, and the same act
+  over and over by one person is one line with a count (`folded`).
 - **What changes no record is caught at the browser** (`historyOut.ts`): print,
   share, copy, download, mail link. A print from a window or frame dispatches
   `hub:print` beside it. A screen is said by `ScreenOpened`, a card by
   `useOpened`. On a player's own page the name of what was printed or saved is
-  not kept: their library is theirs alone.
+  not kept: their library is theirs alone. The sentence still says what was
+  done (`DID_OWN`).
 - **The screen asks by one field** (`t.<tag>`, each row's time under each tag),
   so there is no index to deploy. Two fields would need one.
 - **The sentence says it; the lines under it say only what it did not**

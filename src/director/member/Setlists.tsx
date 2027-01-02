@@ -5,7 +5,7 @@ import { useState, type CSSProperties } from 'react';
 import { ArrowDown, ArrowUp, FileMusic, ListMusic, Pencil, Plus, X } from 'lucide-react';
 import { MAX_SETLISTS, MAX_SETLIST_ITEMS, MAX_SETLIST_NAME, freeSetlistId, libraryPath, moveItem, type LibraryFile, type Setlist, type SetlistItem } from '../../shared/library';
 import { getPart, isUpdated, partFileName, putPart, sha256Hex } from './partStore';
-import { bookSpans, partWords, pieceStarts, type BookPiece, type ReaderMarks } from './markings';
+import { bookSpans, partWords, pieceStarts, type BookPiece, type ReaderMarks } from './partPages';
 import { PartRefused } from './playerPage';
 import { rightsBlock, type PartRights } from '../../shared/partRights';
 import { removeSetlist, saveSetlist } from './libraryStore';

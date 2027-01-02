@@ -63,7 +63,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Take Roll shows the calls around today. Other dates opens the rest.',
       'Player view: pick the player and the order from two lists. Back closes it.',
       'A form asks before it throws away what you typed, and Back closes what is open.',
-      'History names a posted part, and no longer lists what the Hub did by itself.',
+      'History names a posted part, says a thing done many times once, and no longer lists what the Hub did by itself.',
     ],
   }, {
     id: '2027-01-02-hub-check-players',
@@ -269,6 +269,99 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Metronome, Count in: one to four bars are counted before a recording plays. Not before a YouTube video.',
       'Metronome, Metronome during playback: it clicks at your tempo while a recording plays.',
       'With a recording loaded, the sliders button at the bottom has Start here and End here. That passage then repeats.',
+    ],
+  }] : []),
+  // The bar's edges (#reader-bar-edge). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-bar-edge',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'The marking bar finds the edge',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Move the bar near the top or bottom of the page and it goes the rest of the way. A throw works as before.',
+    ],
+  }] : []),
+  // The magnifier, thicker pens and fainter shapes (#reader-loupe, #reader-pen-range). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-larger-glass',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'A larger glass, thicker pens and fainter shapes',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'The glass over your finger shows more of the music while you place a stamp or a shape.',
+      'Pens and shapes can be thicker, up to 10 points, and a shape can be fainter, down to 5%.',
+    ],
+  }] : []),
+  // The lasso, the tools over a turn, a photo where you tap, more colours (#reader-lasso). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-select-page',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Turn the page and keep marking',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'The marking tools stay open when you turn the page, with the same tool in your hand. Done closes them.',
+      'With Select, the line you draw stays around your marks. Drag anywhere inside it to move them.',
+      'A photo now goes where you tap the music, not in the middle of the page.',
+      'There are 26 more colors, under More colors.',
+    ],
+  }] : []),
+  // A layer duplicated, or copied into another piece (#reader-layer-copy). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-layer-copy',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Copy a layer of your marks',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'While marking, tap the layer’s name, then the gear beside a layer. Duplicate makes a second one with the same marks.',
+      'Copy for another piece takes the whole layer with you. Open the other piece, tap the layer’s name there, and tap Paste.',
+    ],
+  }] : []),
+  // Typed words of more than one line, their size and colour while typing (#reader-page-text). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-words-lines',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Longer notes on your music',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'With Text, a note can have more than one line. Return starts a new line, and a long line goes on below by itself.',
+      'A blue bar beside the words holds their size and color while you type. Tap the check mark when you are done, or tap the page.',
+    ],
+  }] : []),
+  // Pens change where they stand; Duplicate; the shapes' own look (#reader-pen-copy, #reader-shape-look). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-pen-copy',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Pens: change one, or make a second like it',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap the pen in hand again and change its color, thickness or opacity: that same pen changes. It no longer makes another one.',
+      'Duplicate, in the same place, puts a second pen beside it. Plus adds a black pen at the end.',
+      'Shapes now keep their own color and size. Your pens stay as they are.',
+    ],
+  }] : []),
+  // The tool last in hand comes back with Mark (#reader-last-tool). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-01-reader-last-tool',
+    personnel: true,
+    date: '2027-01-01',
+    title: 'Mark opens with the tool you used last',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Tap Done with the eraser, a stamp or Select in hand, then Mark again: the same tool is ready.',
+      'An Apple Pencil that touches the page before you tap Mark always writes, as before.',
     ],
   }] : []),
   // The half turn's line and scroll first (#reader-half-split, #reader-scroll-first). Personnel orgs only.
@@ -953,7 +1046,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-29',
     bullets: [
       'Everything for marking is now on one bar: the page arrows, your layer, Undo and Redo, your pens, the tools and Done. The bar at the top of the page is gone while you mark.',
-      'Tap a pen to write with it. Tap it again to change its color, size or opacity, then tap plus to keep the new one.',
+      'Tap a pen to write with it. Tap it again to change its color, size or opacity.',
       'Move the bar by the gray handle in its middle.',
     ],
   }] : []),

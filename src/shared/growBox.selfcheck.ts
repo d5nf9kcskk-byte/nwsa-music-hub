@@ -15,7 +15,9 @@
  *      typed in is sized again when it changes, and it is scrolled into the
  *      visual viewport, not the layout one;
  *   3. GrowTextarea is a real <textarea> sized on every value, and is the
- *      only textarea in src/;
+ *      only textarea in src/. One is not a box at all: words typed on the
+ *      music itself (PageText.tsx, #reader-page-text) stand where and as big
+ *      as they will be kept, and the words themselves give it its size;
  *   4. the drag corner: `textarea { resize: vertical }` in base.css, and no
  *      stylesheet hides it, turns it sideways, or sizes a box by its content;
  *      on an iPhone or iPad, which draw none, a drawn corner a finger drags;
@@ -83,9 +85,11 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 const files = walk(join(root, 'src'));
 let boxes = 0;
+const ON_PAGE = 'src/director/member/PageText.tsx';
+check((read(ON_PAGE).match(/<textarea\b/g) ?? []).length === 1 && /<span aria-hidden>\{value \? /.test(read(ON_PAGE)), 'words typed on the music: one box, as big as its words');
 for (const f of files.filter(p => p.endsWith('.tsx'))) {
   const src = read(f.slice(root.length));
-  if (f.endsWith('GrowTextarea.tsx')) continue;
+  if (f.endsWith('GrowTextarea.tsx') || f.endsWith(ON_PAGE)) continue;
   check(!/<textarea\b/.test(src), `${f.slice(root.length)}: a bare <textarea>; use <GrowTextarea>`);
   boxes += (src.match(/<GrowTextarea\b/g) ?? []).length;
 }
@@ -107,7 +111,7 @@ check(/dragging \|\|= isDrag\(m\.clientX - x0, m\.clientY - y0\);\s*if \(draggin
 check(/if \(!dragging\) \{\s*if \(u\.type !== 'pointerup'\) return;[^}]*?t\.focus\(\);/.test(grow),
   '... and a tap in the corner opens the box for typing, as a tap anywhere else in it does');
 for (const f of files.filter(p => p.endsWith('.css'))) {
-  const css = noComments(read(f.slice(root.length)));
+  const css = noComments(read(f.slice(root.length))).replace(/^\.dir-part-reader-typing textarea \{[^}]*\}$/m, '');
   check(!/resize:\s*(none|both|horizontal)/.test(css), `${f.slice(root.length)}: a text box keeps its drag corner, downward only`);
   check(!/field-sizing/.test(css), `${f.slice(root.length)}: field-sizing would make the starting size the text's size`);
 }

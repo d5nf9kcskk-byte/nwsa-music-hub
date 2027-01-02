@@ -7,11 +7,17 @@ const mins = (n: number) => Date.now() - n * 60_000;
 const office = { by: 'person', email: 'office@example.org', name: 'Renata Villalobos', role: 'director' } as const;
 const owner = { by: 'person', email: 'fixtures@local', name: 'Fixture Owner', role: 'owner' } as const;
 const amara = [{ id: 'fx-p17', name: 'Okwuosa, Amara' }];
+const herself = { by: 'person', email: 'amara.okwuosa@example.org', name: 'Okwuosa, Amara', role: 'member' } as const;
 const CALL = 'Rehearsal, Sat, Jan 2, 2027, 7:00 PM';
 const mark = { kind: 'roll', col: 'serviceAttendance', doc: 'serviceAttendance/fx-dress__fx-p17', near: 'events/fx-dress', about: CALL, players: amara } as const;
 
 export const FIXTURE_HISTORY: (HistoryRow & { id: string; at: number })[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? ([
   { ...owner, at: mins(3), kind: 'opened', act: 'did', did: 'screen.open', col: 'activityLog', doc: 'activityLog/1', detail: 'History' },
+  // Alerts renewed as the Hub opened: a pair the list leaves out.
+  { ...owner, at: mins(4), kind: 'access', act: 'create', col: 'pushSubscriptions', doc: 'pushSubscriptions/1', changes: [{ f: 'staffEmail', was: '', now: 'fixtures@local' }] },
+  { ...owner, at: mins(4) - 400, kind: 'access', act: 'delete', col: 'pushSubscriptions', doc: 'pushSubscriptions/1', changes: [{ f: 'staffEmail', was: 'fixtures@local', now: '' }] },
+  // A player sending their parts to another app, one by one: one line.
+  ...[8, 9, 11, 12].map(m => ({ ...herself, at: mins(m), kind: 'out', act: 'did', did: 'share', col: 'activityLog', doc: `activityLog/s${m}`, detail: '(a player\u2019s page: the name is not kept)' })),
   { ...owner, ...mark, at: mins(20), act: 'delete', changes: [{ f: 'status', was: 'Excused', now: '' }] },
   { ...office, at: mins(45), kind: 'out', act: 'did', did: 'print', col: 'activityLog', doc: 'personnel/fx-p17', players: amara, detail: 'Orchestra contract, Amara Okwuosa' },
   { by: 'sheet', at: mins(70), kind: 'roster', act: 'update', col: 'personnelContacts', doc: 'personnelContacts/fx-p17', about: 'Okwuosa, Amara', players: amara, changes: [{ f: 'emailFromSheet', was: '', now: 'amara.okwuosa.violin.and.viola@example.org' }, { f: 'payHandle', was: '', now: '', hushed: true }] },

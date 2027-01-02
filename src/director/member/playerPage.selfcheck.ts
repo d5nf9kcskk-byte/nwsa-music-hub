@@ -865,7 +865,7 @@ check(/useModalA11y<HTMLDivElement>\(concert \? [^\n]* : onClose, true, \{ close
   'the reader is a dialog through useModalA11y, with Back');
 check(/useEffect\(\(\) => \{ closeRef\.current\?\.focus\(\); \}, \[\]\);/.test(reader) && (reader.match(/closeRef\.current\?\.focus\(\)/g) ?? []).length === 1,
   'Close takes focus once, not on every render');
-check(/e\.target !== closeRef\.current && !e\.target\.matches\('input\[type="color"\]:not\(:focus-visible\)'\) && e\.target\.closest\('button, a, input, select, textarea'\)\) return;/.test(reader),
+check(/e\.target !== closeRef\.current && !e\.target\.matches\('input\[type="color"\]:not\(:focus-visible\)'\) && e\.target\.closest\('button, a, input, select, textarea, summary'\)\) return;/.test(reader),
   'Space presses a focused Save or Print, and still turns the page from Close (a pedal never shuts the part) and from a colour box a touch left with the keyboard');
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /className="dir-part-reader-pageno" onClick=\{goTo\}/.test(reader),
   'Home, End, and a page number typed from the counter');
@@ -952,7 +952,8 @@ check(reader.includes('const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min
 check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
   && /const beside = spread && n < pages && !starts\.includes\(n \+ 1\) \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
-  && (reader.match(/getPage\(/g) ?? []).length === 5 && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
+  // The sixth asks a page's size only, for a layer copied from it or pasted onto it.
+  && (reader.match(/getPage\(/g) ?? []).length === 6 && /const v = \(await doc!\.getPage\(n\)\)\.getViewport\(\{ scale: 1 \}\); return \{ width: v\.width, height: v\.height \}; \} catch \{ return undefined; \}/.test(reader) && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
   'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes); a snippet draws its one page once, when it is taken');
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader), 'two fingers pinch; a double tap zooms in or back out');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
@@ -964,7 +965,7 @@ check(/\{doc && !concert && <>\s*<button type="button" className="dir-part-reade
   && /\.dir-part-reader-arrow \{ position: absolute;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8'))
   && !/data-bars="off"\][^{]*dir-part-reader-arrow/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
   'a visible previous and next arrow on every reader view but concert mode, one turn a tap, still there when the bars hide');
-check(/if \(e\.key !== 'Enter' && pedalBy\(rs\.pedal, e\.key\) === 1\) \{ e\.preventDefault\(\); if \(fingerMode\) flushSync\(stopDraw\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/const by = e\.key === 'Enter' \? 0 : pedalBy\(rs\.pedal, e\.key\);\s*if \(by\) \{/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/=> box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\);/.test(reader) && /\(byWidth \? room\.w \/ pg\.width : Math\.min\(room\.w \/ pg\.width, room\.h \/ pg\.height\)\);/.test(reader) && /const SHORT_AREA = 450;/.test(reader),
@@ -1055,12 +1056,12 @@ check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.
 check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /const fingerMode = draw && !pencil && !concert;/.test(reader) && /data-finger=\{fingerMode \|\| undefined\}/.test(reader)
   && /\.dir-part-reader\[data-finger\] :is\(\.dir-part-reader-room, \.dir-part-reader-duo\[data-on\] \.dir-part-reader-area\) \{ box-shadow: inset 0 0 0 4px var\(--dir-primary\); \}/.test(css)
-  && /<button type="button" className="dir-part-reader-done" onClick=\{toggleMark\} aria-label="Done marking" title="Done marking">Done<\/button>/.test(reader)
+  && /<button type="button" className="dir-part-reader-done" onClick=\{\(\) => toggleMark\(\)\} aria-label="Done marking" title="Done marking">Done<\/button>/.test(reader)
   // The marking bar holds the page arrows, Undo and Redo, and Done. Reading, Undo shows once there is something to undo.
-  && /<span className="dir-part-reader-nav">\s*<button type="button" onClick=\{\(\) => \{ turn\(-1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
+  && /<span className="dir-part-reader-nav">\s*<button type="button" onClick=\{\(\) => \{ setSheet\(null\); setTray\(false\); turn\(-1\); \}\}/.test(reader)
   && /<button type="button" onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader) && /<button type="button" onClick=\{redoLast\} disabled=\{!canRedo\} aria-label="Redo"/.test(reader)
   && /\{!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ const last = undo\.current\.length <= 1; undoLast\(\); if \(last\) panel\.current\?\.focus\(/.test(reader)
-  && /setDraw\(!draw\);\s*setTool\(wrote\.current\);/.test(reader),
+  && /setDraw\(!draw\);\s*setTool\(t\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with Done in plain sight; while marking the bar holds the page arrows, Undo, Redo and Done, and reading, Undo shows once there is something to undo');
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
   && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;[\s\S]*?if \(db \|\| late\) \{\s*\/\/[^\n]*\n\s*const mine = \{ \.\.\.patch \};\s*const id = pageDocId\(page, spill\), store = db;\s*const sent = track\([^\n]*\(store \? setDoc\(doc\(store, path, id\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\) :[\s\S]*?return sent\.then\(\(\) => \{ settled\(\); markSubs\.get\(path\)\?\.forEach\(f => f\(false, \{ id, patch: mine \}\)\); \}, e => \{ settled\(\); tell\(false\); throw e; \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
@@ -1068,7 +1069,7 @@ check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.pa
 // Stamps (#reader-stamps, #reader-stamp-tray): one button on the strip opens a tray of pages (the last used, the starred, and
 // the musician's groups), a tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
 check(/\['st', 'Stamps', StampIcon\]/.test(reader)
-  && /\{tool === 'st' && tray && \(\s*<div className="dir-part-reader-tray" role="group" aria-label="Stamps">/.test(reader)
+  && /\{tool === 'st' && tray && \(\s*<div ref=\{shrinkBack\} className="dir-part-reader-tray" role="group" aria-label="Stamps">/.test(reader)
   && /\{\[\{ id: 'recent', word: 'Recent' \}, \{ id: 'fav', word: 'Starred' \}, \.\.\.STAMP_CATS\]\.map\(k => \(\s*<button key=\{k\.id\} type="button" role="tab" aria-selected=\{cat === k\.id\}/.test(reader)
   && /\(cat === 'recent' \? recent : cat === 'fav' \? favs : stampsIn\(cat\)\.map\(d => d\.id\)\)\.filter\(g => stampBox\(g, 1\)\)\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{stampName\(g\)\} title=\{stampName\(g\)\} onClick=\{\(\) => \{ setGlyph\(g\); setTray\(false\); if \(!justPut\.current\) choose\(null\); justPut\.current = false; \}\}/.test(reader)
   && /justPut\.current = !!p;\s*if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader)
@@ -1147,17 +1148,17 @@ check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Reg
 check(/const settle = \(\) => \{\s*const at = ink\.still;\s*if \(gesture\.current !== ink \|\| ink\.straight \|\| ink\.snap \|\| !at\) return;\s*\/\/[^\n]*\n\s*const got = snapOn\(ink\.on, ink\.xy, \(3 \* MOVED_PX\) \/ ink\.pxPerPt\);\s*if \(!got\) return;\s*if \(got\.kind === 'shape'\) \{ ink\.snap = got; ink\.xy = got\.pts\.slice\(\); \}\s*else if \(Math\.hypot\(at\.x - ink\.xy\[0\], at\.y - ink\.xy\[1\]\) \* ink\.pxPerPt < 3 \* MOVED_PX\) return;\s*else \{ ink\.straight = true; ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], at\.x, at\.y\]; \}/.test(reader)
   && /if \(ink\.snap\) ink\.xy = ink\.snap\.pts\.slice\(\);\s*else if \(ink\.shape \|\| ink\.straight \|\| ink\.snip\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
   && /const HOLD_MS = 600;/.test(reader) && /const LATE_MS = 50;/.test(reader) && /if \(gesture\.current === ink && performance\.now\(\) - due > LATE_MS \/ 5\) late\(\); else settle\(\); \}, LATE_MS\);\s*\};\s*holdTimer\.current = window\.setTimeout\(late, HOLD_MS\);/.test(reader)
-  && /const sh = shapeOn\(g\.on, g\.shape, colorOn\(g\.on, 'pen'\), g\.xy, stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*const kept = sh && keepMark\(g\.on, sh, sh\.t\);\s*(?:\/\/[^\n]*\s*)*if \(kept\) setHeld\(holdable\(g\.on, \[\{ \.\.\.kept, s: sh \}\]\)\);\s*else if \(g\.t0 - cardShut\.current > \(g\.touch \? 0 : PALM_MS\)\) setHeld\(null\);/.test(reader)
-  && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{heldOne\?\.tool === 'pen' \? \{ c: heldOne\.color, w: heldOne\.w, a: alphaOf\(heldOne\), \.\.\.lookNow\?\.v \} : styles\.pen\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*\/\/[^\n]*\s*\(selNow \? restyle : tune\)\('pen', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
+  && /const sh = shapeOn\(g\.on, g\.shape, colorOn\(g\.on, 'sh'\), g\.xy, stamp\(\), styles\.sh\.w, styles\.sh\.a\);\s*const kept = sh && keepMark\(g\.on, sh, sh\.t\);\s*(?:\/\/[^\n]*\s*)*if \(kept\) setHeld\(holdable\(g\.on, \[\{ \.\.\.kept, s: sh \}\]\)\);\s*else if \(g\.t0 - cardShut\.current > \(g\.touch \? 0 : PALM_MS\)\) setHeld\(null\);/.test(reader)
+  && /\{tool === 'sh' && tray && \(\s*<ShapesCard id=\{shape\} look=\{heldOne\?\.tool === 'pen' \? \{ c: heldOne\.color, w: heldOne\.w, a: alphaOf\(heldOne\), \.\.\.lookNow\?\.v \} : styles\.sh\} colors=\{pen === 'mine'\} recent=\{recentColors\}\s*onShape=\{id => \{ setShape\(id\); keepJson\(SHAPE_KEY, id\); \}\}\s*onLook=\{\(v, done\) => \{\s*\/\/[^\n]*\s*restyle\('sh', v\);\s*if \(done && v\.c && !recentColors\.includes\(v\.c\)\) noteColor\(v\.c\);\s*(?:\/\/[^\n]*\s*)?if \(selNow\) \{ if \(done && v\.c && looking\.current\?\.c\) oneColour\(selNow, \(\) => lookHeld\(selNow, v, true\)\); else lookHeld\(selNow, v, done\); \}\s*\}\} \/>/.test(reader)
   && /const openTool = [^\n]*setSheet\(null\); setTray\(false\);/.test(reader)
   && /const shutCard = \(e: ReactPointerEvent\) => \{\s*if \(tool !== 'sh' \|\| !tray\) return;\s*cardShut\.current = e\.timeStamp;\s*setTray\(false\);\s*if \(\(e\.pointerType === 'touch' && pencil\) \|\| \(e\.target as Element\)\.closest\('\.dir-part-reader-arrow'\) \|\| !onPage\(e\)\?\.g\.ref\) \{ e\.stopPropagation\(\); hushed\.current = true; \}/.test(reader)
-  && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
-  && /onClick=\{\(\) => \{ if \(tool === 'sh'\) tune\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
-  && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) tune\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),
-  'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line, or, drawn as a box, circle, triangle, hairpin, accent or slur, is made that shape clean and stays put (#reader-snap); a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); one card holds the shapes, colours, size and opacity, and stays open until the page is touched');
+  && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(ink\.tool === 'pen' \|\| ink\.tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
+  && (reader.match(/onClick=\{\(\) => \{ pick\(inHand, c\); closeSheet\(\); \}\}/g) ?? []).length === 2 && !/tune\('pen'/.test(reader)
+  && /if \(isColor\(c\)\) pick\(inHand, c, true\); \}\}/.test(reader),
+  'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line, or, drawn as a box, circle, triangle, hairpin, accent or slur, is made that shape clean and stays put (#reader-snap); a shape has a colour, width and opacity of its own, and no pen changes with it (#reader-shape-look) (on a shared layer, the layer\'s); one card holds the shapes, colours, size and opacity, and stays open until the page is touched');
 check(/for \(let i = 2; i < g\.xy\.length; i \+= 2\) far = Math\.max\(far, Math\.hypot\(g\.xy\[i\] - g\.xy\[0\], g\.xy\[i \+ 1\] - g\.xy\[1\]\)\);\s*const tap = far < MOVED_PX \/ g\.pxPerPt;\s*const words = tool === 'tx' && tap \? strokesOn\(ref\)\.filter\(h => h\.s\.tool === 'tx' && hitsStroke\(h\.s, g\.xy\[0\], g\.xy\[1\], \(g\.touch \? ERASER_PX \/ 2 : 1\) \/ g\.pxPerPt\)\)\.pop\(\) : undefined;\s*if \(tool === 'tx'\) \{ typeAt\(g\.on, g\.xy\[0\], g\.xy\[1\], words\); return; \}/.test(reader)
-  && /const now = makeText\(value, 'k', 0, 0, 0\)\?\.s;\s*if \(!now \|\| now === old\.s\.s\) return old;\s*change\(\{ on, at: page, list: \[old\] \}, \(\) => \(\{ s: now \}\)\);/.test(reader),
-  'with Text in hand a tap on typed words changes them: only the words, one Undo; blank or unchanged changes nothing');
+  && /const now = makeText\(value, 'k', 0, 0, 0\)\?\.s;\s*if \(!now\) return old;/.test(reader) && /const next = now === s\.s && w === s\.w \? s : laidText\(on, \{ \.\.\.s, s: now, w \}\);\s*change\(\{ on, at: page, list: \[old\] \}, \(\) => \(\{ s: next\.s \?\? null, w: next\.w, color: next\.color, pts: next\.pts \}\)\);/.test(reader),
+  'with Text in hand a tap on typed words changes them, their size and colour: only what differs, one Undo; blank or unchanged changes nothing');
 check(/const UNDO_STEPS = 1000;/.test(reader)
   && /const runs = cutsPart\(s\) \? cutLine\(decodePts\(s\.pts\), cx, cy, r \+ s\.w \/ 2\) : rubsOut\(s, cx, cy, r\) \? \[\] : null;/.test(reader)
   && /if \(!runs \|\| \(runs\.length === 1 && sameLine\(runs\[0\], decodePts\(s\.pts\)\)\)\) continue;/.test(reader)
@@ -1203,7 +1204,7 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
   && /if \(pulling\.current && \(pulling\.current\.key !== heldShown \|\| pulling\.current\.n !== gripsShown \|\| pulling\.current\.pts !== heldOne\?\.pts\)\) \{ pulling\.current = null; setPullPts\(null\); noLoupe\(\); \}/.test(reader)
   && /\}, \[heldShown, draw, tool, gripsShown, heldOne\?\.pts\]\);/.test(reader)
   && /\.dir-part-reader-pulls > span \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-pulls > span::before \{ content: ''; position: absolute; inset: -19px; \}/.test(css)
-  && /const pxOn = \(on: Region\) => \(drawnSize \? \(fitScale\(drawnSize, box, fitsWidth\(box, wide\)\) \* zoom \* drawnSize\.width \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width : 0\);/.test(reader)
+  && /const pxOn = \(on: Region\) => \(laidWide \* zoom \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width;/.test(reader) && /setLaidWide\(pg\.width \* fit\);/.test(reader)
   && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*r\.moved = true;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}/.test(reader)
   && /sx: e\.clientX, sy: e\.clientY, moved: false \};\s*\};\s*const pickMove/.test(reader),
   'a held shape has its own handles, two on its ends or up to eight round a box, and the round one is for the rest: pull one and the other end or side stays, one Undo; it keeps its distance from the pointer and stays on the page; a palm, a tap or a jitter pulls nothing; a drag ends if the marks held change or the handles go; an iPad never takes the pull for a scroll');
@@ -1211,8 +1212,8 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
 {
   const taps = reader.slice(reader.indexOf('const tapped = ('), reader.indexOf('\n  };', reader.indexOf('const tapped = (')));
   check(/if \(n === 3 && onPart && !__ORG_STANDALONE__\) \{ if \(draw\) toggleMark\(\); else panel\.current\?\.focus\(\{ preventScroll: true \}\); openCrop\(\); return; \}/.test(taps), 'three fingers open the one Crop mode, only where its row in the menu is offered, and never over the marking tools');
-  check(/if \(n !== 2 \|\| !\(WRITES && marks && ready\)\) return;/.test(taps) && /const toggleMark = \(\) => \{ toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader), 'two fingers open the marking tools only for someone who has the Mark button, and a pedal still turns pages after, opened or shut');
-  check(/const twice = t0 - lastTwoTap\.current < TWO_TAP_MS;/.test(taps) && /if \(__ORG_STANDALONE__\) return;\s*if \(draw\) \{ tapTimer\.current = window\.setTimeout\(toggleMark, TWO_TAP_MS\); return; \}\s*openTap\.current = t;\s*toggleMark\(\);\s*passThrough\(TWO_TAP_MS\);/.test(taps), 'they open at once; shutting them waits for the second tap that means Undo');
+  check(/if \(n !== 2 \|\| !\(WRITES && marks && ready\)\) return;/.test(taps) && /const toggleMark = \(byPen = false\) => \{ toggleDraw\(byPen\); panel\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader), 'two fingers open the marking tools only for someone who has the Mark button, and a pedal still turns pages after, opened or shut');
+  check(/const twice = t0 - lastTwoTap\.current < TWO_TAP_MS;/.test(taps) && /if \(__ORG_STANDALONE__\) return;\s*if \(draw\) \{ tapTimer\.current = window\.setTimeout\(\(\) => toggleMark\(\), TWO_TAP_MS\); return; \}\s*openTap\.current = t;\s*\/\/[^\n]*\n\s*toggleMark\(pencil\);\s*passThrough\(TWO_TAP_MS\);/.test(taps), 'they open at once; shutting them waits for the second tap that means Undo');
   check(/onPointerDownCapture=\{e => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(e\.isPrimary\) hushed\.current = false;/.test(reader) && /onKeyDownCapture=\{\(\) => window\.clearTimeout\(tapTimer\.current\)\}/.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);/.test(reader)
     && /useEffect\(\(\) => \(\) => \{ setTray\(false\); window\.clearTimeout\(tapTimer\.current\); if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); \} \}, \[draw\]\);/.test(reader), 'a touch, a pinch, a key or a pedal meanwhile, or marking ended some other way, calls that off, and leaves no stamp half carried and no card or tray open unseen');
   check(/if \(sheet\) \{ setSheet\(null\);[^}]*\{ e\.stopPropagation\(\); hushed\.current = true; \} \}/.test(reader) && /if \(hushed\.current\) return;/.test(reader) && /const arrow = \(e: React\.MouseEvent, by: 1 \| -1\) => \{\s*if \(e\.detail && hushed\.current\) return;/.test(reader), 'a touch that shuts a panel does nothing else: not its other fingers, nor its click on a page arrow');
@@ -1230,7 +1231,7 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
 {
   const part = (from: string, to = '\n  };') => reader.slice(reader.indexOf(from), reader.indexOf(to, reader.indexOf(from)));
   const taps = part('const tapped = ('), down = part('const down = (e: ReactPointerEvent, stage'), end = part('const end = (e: ReactPointerEvent)'), ink = part('const startInk = '), fit = part('const fitPage = ');
-  check(/const kept = commit\(ink\);\s*dotOn\.current = [^\n]*\n\s*(\/\/[^\n]*\n\s*)+if \(kept && e\.pointerType === 'pen' && !draw && !concert && !__ORG_STANDALONE__\) \{ toggleMark\(\); penOpened\.current = e\.timeStamp; palms\.current = new Set\(touches\.current\); \}\s*else if \(!draw\) letSettle\(\);/.test(end), 'the Pencil\'s first line is kept first, and only then do the marking tools come; never in concert mode');
+  check(/const kept = commit\(ink\);\s*dotOn\.current = [^\n]*\n\s*(\/\/[^\n]*\n\s*)+if \(kept && e\.pointerType === 'pen' && !draw && !concert && !__ORG_STANDALONE__\) \{ toggleMark\(true\); penOpened\.current = e\.timeStamp; palms\.current = new Set\(touches\.current\); \}\s*else if \(!draw\) letSettle\(\);/.test(end), 'the Pencil\'s first line is kept first, and only then do the marking tools come; never in concert mode');
   check(/return !!s && !!keepMark\(/.test(reader), 'a line that was not kept (a full page) opens nothing');
   check(/const inks = pen && !!\(WRITES && marks && ready\) && \(draw \|\| rs\.direct\);/.test(down) && /const writes = !!\(WRITES && marks && ready\) && role === 'ink' && \(!pen \|\| inks\);/.test(down) && /if \(inks && !pencil\) setPencil\(true\);/.test(down), 'switched off, a Pencil outside marking never writes, and changes nothing of what fingers do');
   check(/if \(touch && was\?\.kind === 'one' && was\.pen\) return;/.test(down), 'a hand under a Pencil that moves the page does nothing');
@@ -1267,15 +1268,15 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   && /<Opt Icon=\{Trash2\} word="Clear page"/.test(reader) && /<Opt Icon=\{Trash2\} word="Clear part"/.test(reader),
   'while marking, one key picks a tool (never in concert mode, with a modifier or while typing); two fingers tapped twice is Undo; Clear page and Clear part erase what the pen writes on, asked first, with ONE Undo');
 check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(keptJson<unknown\[\]>\(PENS_KEY, \[\]\)\) : FIRST_PENS\)/.test(reader)
-  && (reader.match(/keepJson\(PENS_KEY/g) ?? []).length === 1 && (reader.match(/keepPens\(/g) ?? []).length === 4
-  && /if \(on\) \{ openSheet\('style', e\.currentTarget\); return; \}\s*setSheet\(null\); setTray\(false\);\s*making\.current = null;\s*restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); pick\(p\.t\);/.test(reader)
-  && /if \(penAt >= 0\) \{ openSheet\('style', plus\); return; \}\s*flushSync\(\(\) => \{ setSheet\(null\); setTray\(false\); keepPens\(\[\.\.\.pens, penNow\]\); \}\);/.test(reader)
-  && /penAt >= 0 && <div className="dir-part-reader-opts">\s*\{pens\.length > 1 && <>\s*<Opt Icon=\{ArrowLeft\} word="Move left"[^\n]*off=\{penAt === 0\}[^\n]*\n\s*<Opt Icon=\{ArrowRight\} word="Move right"[^\n]*off=\{penAt === pens\.length - 1\}[^\n]*\n\s*<\/>\}\s*<Opt Icon=\{Trash2\} word="Delete pen"[^\n]*onClick=\{removePen\}/.test(reader) && /const rest = pens\.filter\(\(_, i\) => i !== penAt\)/.test(reader)
+  && (reader.match(/keepJson\(PENS_KEY/g) ?? []).length === 1 && (reader.match(/keepPens\(/g) ?? []).length === 5
+  && /if \(on\) \{ openSheet\('style', e\.currentTarget\); return; \}\s*setSheet\(null\); setTray\(false\);\s*setPenPick\(i\);\s*restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); pick\(p\.t\);/.test(reader)
+  && /p: SavedPen = penAt < 0 \? penNow : \{ \.\.\.FIRST_PENS\[0\] \};\s*flushSync\(\(\) => \{ setSheet\(null\); setTray\(false\); pick\(p\.t\); keepPens\(\[\.\.\.pens, p\]\); setPenPick\(pens\.length\); restyle\(p\.t, [^\n]*\);/.test(reader)
+  && /penAt >= 0 && <div className="dir-part-reader-opts">\s*\{pens\.length > 1 && <>\s*<Opt Icon=\{ArrowLeft\} word="Move left"[^\n]*off=\{penAt === 0\}[^\n]*\n\s*<Opt Icon=\{ArrowRight\} word="Move right"[^\n]*off=\{penAt === pens\.length - 1\}[^\n]*\n\s*<\/>\}\s*<Opt Icon=\{CopyPlus\} word="Duplicate"[^\n]*off=\{pens\.length >= PENS_MAX\} onClick=\{copyPen\} \/>\s*<Opt Icon=\{Trash2\} word="Delete pen"[^\n]*onClick=\{removePen\}/.test(reader) && /const rest = pens\.filter\(\(_, i\) => i !== penAt\)/.test(reader)
   && /const penRow = pen === 'mine' \? \[\.\.\.pens, /.test(reader) && /data-new=\{i >= pens\.length \|\| undefined\}/.test(reader)
   && /if \(el\) el\.onchange = \(\) => \{ const c = el\.value\.toLowerCase\(\); if \(isColor\(c\)\) noteColor\(c\); \};/.test(reader)
   && /if \(PALETTE\.some\(h => h\.ink === c \|\| h\.hi === c\)\) return;\s*const now = performance\.now\(\);\s*if \(now - lastNoted\.current >= COLOR_MERGE_MS\) noteBase\.current = recentColors;\s*lastNoted\.current = now;\s*const next = \[c, \.\.\.noteBase\.current\.filter\(x => x !== c\)\]\.slice\(0, RECENT_COLORS_MAX\);/.test(reader)
   && /word="Recent" tip=\{`Recent colour \$\{c\}: one you picked lately`\}/.test(reader),
-  'pens are on the bar as they are made (#reader-setup): one tap takes one up (tool, colour, thickness, opacity), a second opens its settings, plus keeps the one in hand, Delete pen takes it off, Move left and Move right move it (#reader-pen-order); the first five are shown and never written until one is added or removed; a shared layer shows none; a custom colour joins the recent ones once the picker closes, never on each step of a drag');
+  'pens are on the bar (#reader-pens): one tap takes one up (tool, colour, thickness, opacity), a second opens its settings, plus puts a black one at the end, Duplicate a second one beside it, Delete pen takes it off, Move left and Move right move it (#reader-pen-order); the first five are shown and never written until one is added or removed; a shared layer shows none; a custom colour joins the recent ones once the picker closes, never on each step of a drag');
 // Select's menu, two fingers, Paste at the touch, words on the page (#reader-select-menu, #reader-twist, #reader-paste-here, #reader-page-text).
 {
   const menu = readFileSync(new URL('./SelectMenu.tsx', import.meta.url), 'utf8'), typing = readFileSync(new URL('./PageText.tsx', import.meta.url), 'utf8');
@@ -1292,11 +1293,11 @@ check(/const keptPens = \(\): SavedPen\[\] => \(kept\(PENS_KEY\) \? cleanPens\(k
     && /if \(e\.isPrimary && e\.pointerType === 'touch' && at\.closest\('\.dir-part-reader-selmenu'\)\) hushed\.current = true;/.test(reader)
     && /if \(v\.pts !== undefined\) Object\.assign\(v, pairOf\(h\.s, v\)\);/.test(reader)
     && /if \(gesture\.current\?\.kind === 'pinch' && \(pen \|\| e\.isPrimary\)\) twistEnd\(gesture\.current, false\);/.test(reader)
-    && /if \(keep && held && heldKeyOf\(held\) === h\.key\) change\(held, s => twistOf\(s, t\)\); else paintInk\(\);/.test(reader),
+    && /if \(keep && held && heldKeyOf\(held\) === h\.key\) \{ if \(t\.deg\) setHeld\(was => was && \{ \.\.\.was, loop: undefined \}\); change\(held, s => twistOf\(s, t\)\); \} else paintInk\(\);/.test(reader),
     'two fingers on the marks held never move the page; what they did is kept once, for the marks they began on, and dropped for a palm, a cancel or the Pencil');
   check(/useEffect\(\(\) => \(\) => typeEnds\.current\(true, false\), \[page, tool, draw, concert\]\);/.test(reader) && /if \(document\.hidden\) typeEnds\.current\(true\);/.test(reader)
-    && /if \(typing\.current\) \{ typeEnd\(true\); hushed\.current = true; return; \}/.test(reader) && /onBlur=\{\(\) => onDone\(true\)\}/.test(typing) && /size = Math\.max\(16, px\)/.test(typing),
-    'words typed are kept however the typing ends but by Escape: a turn, a tool, Done, the reader closed, the Hub put away; the letters are 16px, so an iPhone does not zoom');
+    && /if \(typing\.current\) \{ typeEnd\(true\); hushed\.current = true; return; \}/.test(reader) && /onBlur=\{e => \{ if \(!held\.current && !e\.currentTarget\.contains\(e\.relatedTarget\)\) onDone\(true\); \}\}/.test(typing) && /px16 = Math\.max\(16, px\)/.test(typing) && /window\.addEventListener\(k, lift, \{ once: true \}\)/.test(typing),
+    'words typed are kept however the typing ends but by Escape: a turn, a tool, Done, the reader closed, the Hub put away; the letters are 16px, so an iPhone does not zoom; a touch on their size and colours ends nothing');
 }
 // Two rows (#reader-two-rows), by the bar's own width (a container), one on a short screen; no top bar while marking.
 {
@@ -1349,14 +1350,14 @@ check(/const here = !pages \|\| inView\(on, xy\[0\], xy\[1\]\) === on, kind = /.
 check(/if \(began - \(g\.came \?\? 0\) > AHEAD_MS\) g\.guess = undefined;/.test(reader) && /if \(!document\.hidden\) \{ inkDue\.current = true; back\(\); \}/.test(reader),
   'the line comes back to the pen when it rests, and marks a device let go of while the Hub was away are painted again');
 // A mark on a shared layer is kept in black (the layer draws its own colour), so an older build and the batch print read it.
-check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : styles\[t\]\.c\);/.test(reader), 'a shared layer\'s mark is kept in black');
+check(/const colorOn = \(on: Under, t: StyleId\): Color => \(on\.ink \? 'k' : styles\[t\]\.c\);/.test(reader), 'a shared layer\'s mark is kept in black');
 check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.snap \|\| g\.straight \? g\.xy : smooth\(g\.xy, tool\)\.concat\(g\.guess \?\? \[\]\), g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy, undefined, paperNow\(\)\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
-  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) tune\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); setPasteAt\(null\); if \(t !== 'sel' && !\(t === 'sh' && \(tool === 'sh' \|\| \(held\?\.list\.length === 1 && held\.list\[0\]\.s\.tool === 'pen' && findShape\(held\.list\[0\]\.s\)\)\)\)\) setHeld\(null\); \};/.test(reader)
+  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh' \| 'snip', c\?: Color, fresh = false\) => \{ if \(t === 'pen' \|\| t === 'hi'\) wrote\.current = t; setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip'\) tune\(t, \{ c \}, fresh\); if \(t !== 'st'\) choose\(null\); setPasteAt\(null\); if \(t !== 'sel' && !\(t === 'sh' && \(tool === 'sh' \|\| \(held\?\.list\.length === 1 && held\.list\[0\]\.s\.tool === 'pen' && findShape\(held\.list\[0\]\.s\)\)\)\)\) setHeld\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
-  && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
-  && /const faded = inHand !== 'wo';/.test(reader),
+  && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{faintest\} max=\{1\} step=\{0\.05\}/.test(reader)
+  && /const sized = tool === inHand \|\| pen !== 'mine';\s*const faded = sized && inHand !== 'wo';/.test(reader),
   'every tool keeps its own colour, size and opacity on this device, and draws with them as it is drawn and as it is kept; white-out has no opacity');
 // A hand's line is cleaned once, as it is kept; one held into a clean shape, and what the precise eraser leaves of a line, are not (#reader-smooth).
 check(/makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a, !g\.snap\) : null;/.test(reader)
@@ -1371,7 +1372,7 @@ check(/if \(soft && a && inkStill\.current\) \{/.test(reader) && /inkOn\.current
   && /window\.innerWidth \* window\.innerHeight \* dpr \* dpr/.test(reader)
   && /const back = \(\) => inkNow\.current\.moves\(\), all = \(\) => \{ back\(\); window\.clearTimeout\(inkTimer\.current\); \};/.test(reader) && /window\.addEventListener\('beforeprint', all\);/.test(reader),
   'zoomed ink lies over what is on screen at the screen\'s own sharpness, goes over the whole page the moment it moves, and never holds more than a screenful');
-check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === 'sh' \|\| tool === 'snip' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo';/.test(reader)
+check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === 'sh' \|\| tool === 'snip' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo', faintest = inHand === 'pen' \|\| inHand === 'hi' \? PEN_ALPHA : MIN_ALPHA;/.test(reader)
   && /\{styled && <>\s*<h3>Color<\/h3>\s*<div className="dir-part-reader-opts dir-part-reader-colors">[\s\S]{0,200}\{PALETTE\.map\(h => \{\s*const c = \(inHand === 'hi' \? h\.hi : h\.ink\) as Color;/.test(reader)
   && /<input type="color" aria-label="Custom colour: any colour you like" value=\{paintOf\(inHand, style\.c\)\}/.test(reader),
   'every main colour on every tool (the highlighter\'s lighter shades), and any other from the device\'s picker; white-out and a shared layer show none, and with the eraser a colour picks the pen again');
@@ -1415,19 +1416,26 @@ check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > :is\(\.di
 check(/\.dir-part-reader-opts > button \{(?=[^}]*[;{ ]flex: 0 0 88px;)(?=[^}]*[;{ ]width: 88px;)(?=[^}]*[;{ ]min-width: min-content;)/.test(css) && /\.dir-part-reader-colors > button, \.dir-part-reader-custom \{(?=[^}]*[;{ ]flex: 0 0 56px;)(?=[^}]*[;{ ]width: 56px;)(?=[^}]*[;{ ]min-width: min-content;)/.test(css),
   'a sheet tile has its width, not only its flex-basis: WebKit clips a sheet that is sized from content alone');
 check(/setDraw\(false\);\s*aim\('mine'\);\s*setChanges\(null\);\s*(\/\/[^\n]*\n\s*)+setTool\(wrote\.current\);/.test(reader), 'concert mode puts the stamps and the eraser away: the Pencil writes with the pen or the highlighter');
-check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /const commit = \(g: Ink\): boolean \| void => \{\s*if \(g\.rub\) return;/.test(reader),
-  'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked');
+check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /const commit = \(g: Ink\): boolean \| void => \{\s*const \{ tool \} = g;\s*if \(g\.rub\) return;/.test(reader),
+  'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked; and a line is kept with the tool it began with');
 check(/const dpr = window\.devicePixelRatio \|\| 1, k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.innerHeight \* dpr \* dpr\) \/ Math\.max\(1, base\.width \* base\.height\)\)\);/.test(reader),
   'each ink canvas holds at most about a screenful of pixels, however far the page is zoomed');
 // Undo and Redo: a stroke, an erase and a cleared page all go back and forth; a new mark ends Redo.
+check(/const t = draw \|\| byPen \? wrote\.current : inHandLast\.current;/.test(reader) && /useEffect\(\(\) => \{ if \(draw\) inHandLast\.current = tool === 'snip' \? 'sel' : tool; \}, \[draw, tool\]\);/.test(reader),
+  'Mark brings back the tool last in hand (#reader-last-tool); the Pencil that opens the tools itself opens them on what it wrote with, and done marking is always the pen or the highlighter');
 check(/const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo\.current\); \};\s*const redoLast = \(\) => \{ choose\(null\); stepBack\(redo\.current, undo\.current\); \};/.test(reader)
   && /to\.push\(turnedRound\(back\)\);/.test(reader) && /redo\.current = \[\];/.test(reader)
   && /x: v && 'x' in v && v\.x === null \? stamp\(\) : null/.test(reader) && /remember\(lists\.flatMap\(\(\[on, list\]\) => unerase\(on, list\)\)\);/.test(reader)
   && /aria-label="Undo"/.test(reader) && /aria-label="Redo"/.test(reader),
   'Undo takes back a stroke, an erase or a cleared page, and Redo does it again');
-check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
+check(/for \(const h of strokesOn\(at\.ref\)\) if \(held\.list\.some\(x => x\.id === h\.id\) && !onPaper\(h\.s\) && !liftedMany\.current\.has\(h\.id\)\) drawMark\(/.test(reader)
+  && /setHeld\(b \? \{ on: g\.on, at: page, list, \.\.\.\(tap \? \{\} : \{ loop: \{ xy: g\.xy, b \} \}\) \} : null\);/.test(reader)
+  && /if \(b && held\?\.loop && !grips\.length && inPoly\(p\.x, p\.y, loopAt\(held\.loop, b\)\)\) return true;/.test(reader),
+  'the line a lasso drew stays round the marks and is where they are taken hold of; they are darker, drawn as they are now (#reader-lasso)');
+check(!/flushSync\(stopDraw\)|turn\(-?1\); if \(fingerMode\)/.test(reader), 'no turn puts the marking tools away (#reader-turn-marking)');
+check(/onClick=\{\(\) => \{ setSheet\(null\); setTray\(false\); turn\(1\); \}\}/.test(reader) && /if \(by\) \{ e\.preventDefault\(\); if \(draw\) \{ setSheet\(null\); setTray\(false\); \} step\(by\); \}/.test(reader)
   && /const stopDraw = \(\) => \{ letSettle\(\); aim\('mine'\); setDraw\(false\); setTool\(wrote\.current\); setHeld\(null\); \};/.test(reader),
-  'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
+  'the strip has a next-page arrow, so the Pencil never needs a finger to turn; the tools stay open over a turn, finger drawing too, and an open panel of theirs goes (#reader-turn-marking)');
 check(/const p = onPage\(e\);\s*\/\/[^\n]*\n\s*if \(!p\?\.g\.ref\) \{ if \(p\) \{ stopFirstOff\(\);[^\n]*if \(draw && onPart\) setOtherPart\(TACET_NOTE\);[^\n]*else setTacetTry\(page\); offAtLift\.current = false;[^\n]*\} return false; \}/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
 check(/marks here were made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
@@ -1606,7 +1614,7 @@ check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && pat
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
-check(/for \(const \[cv, wo\] of \[\[under, true\], \[c, false\]\] as const\) if \(cv\) inRegion\(cv, g, ctx => drawMarks\(ctx, wo, m, picOf, bright, paper\)\);/.test(reader) && /bright = !draw \|\| concert \|\| onSheet\.current \? undefined : t === 'mine' \? ownIdOn\(ref\.path\) : t;/.test(reader) && (reader.match(/drawMarks\(ctx, wo, m,/g) ?? []).length === 2
+check(/for \(const \[cv, wo\] of \[\[below, true\], \[c, false\]\] as const\) if \(cv\) inRegion\(cv, g, ctx => drawMarks\(ctx, wo, m, picOf, bright, paper\)\);/.test(reader) && /bright = !draw \|\| concert \|\| onSheet\.current \? undefined : t === 'mine' \? ownIdOn\(ref\.path\) : t;/.test(reader) && (reader.match(/drawMarks\(ctx, wo, m,/g) ?? []).length === 2
   && /paint: async \(ctx, wo\) => \{[\s\S]{0,300}?drawMarks\(ctx, wo, m, id => got\.get\(id\)\);/.test(reader),
   'the marked copy is drawn by the code that draws the screen: the same marks, the same order; only the screen, only while marking and never while the browser prints, is told which layer stays bright (#reader-own-layers)');
 check(/if \(onSheet\.current\) h\+\+;/.test(reader) && /onSheet\.current = on; if \(\(draw && !concert\) \|\| rs\.sepia\) paintInk\(\); \}\);[\s\S]{0,60}?const go = \(e: Event\) => \{ onPrint\(e\.type === 'beforeprint'\); \};\s*window\.addEventListener\('beforeprint', go\);\s*window\.addEventListener\('afterprint', go\);/.test(reader),
@@ -1653,9 +1661,10 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'the eraser takes ink on a picture without the picture, and a Select tap takes the ink before the picture under it');
   check(/useEffect\(\(\) => \{ const stop = onPictures\(\(\) => onInk\(\)\); return \(\) => \{ stop\(\); clearPictures\(\); \}; \}, \[\]\);/.test(reader),
     'the decoded pictures are let go when the reader closes');
-  check(/if \(marking\.current\) pick\('sel'\);/.test(reader) && /const list = keepNow\.current\(g, \[s\]\);\s*if \(!marking\.current\) return;\s*pick\('sel'\);/.test(reader)
-    && /useEffect\(\(\) => \{ marking\.current = draw; \}, \[draw\]\);/.test(reader),
-    'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select');
+  check(/const noteSaid = \(n: string, pencil: boolean\) => \(pencil \? n\.replace\('Tap the music where', 'Tap the music with the Pencil where'\) : n\);/.test(reader) && ['PHOTO_READY', 'SNIPPED'].every(k => new RegExp(`const ${k} = '[^']*Tap the music where you want it`).test(reader)) && /!liesOver\(inkNote\) && <p className="dir-part-reader-note" role="alert">\{noteSaid\(inkNote, pencil\)\}<\/p>/.test(reader), 'once a Pencil has been on the page, a photo and a snippet ask for the Pencil: a finger there is not asked where to paste');
+  check(/if \(marking\.current\) pick\('sel'\);/.test(reader) && /if \(!marking\.current\) \{ keepNow\.current\(g, \[s\]\); return; \}\s*keepClip\(g, \[s\]\);\s*setHasClip\(true\);\s*pick\('sel'\);\s*setHeld\(null\);[^\n]*\s*setInkNote\(PHOTO_READY\);/.test(reader)
+    && /useEffect\(\(\) => \{ marking\.current = draw; return \(\) => \{ marking\.current = false; \}; \}, \[draw\]\);/.test(reader),
+    'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select, and a photo that finishes after the reader is closed is on its page');
   check(/Math\.min\(x1 - x0, y1 - y0\) < MIN_PICTURE\) \{ setInkNote\(SNIP_SMALL\); return; \}/.test(reader) && /createImageBitmap\(file, \{ imageOrientation: 'from-image' \}\)/.test(reader),
     'a snippet too small to keep is refused before anything is made, and a photo is turned the way the camera says');
   check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /&& !missing \?/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
@@ -1717,7 +1726,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
       && !/^import ReaderTools|import ReaderTools from/m.test(reader) && /const ReaderTools = lazy\(/.test(reader),
       'the page number and the tools float over the page, from holders with no height (#reader-pills). The tools (#reader-foot-right) are Newzik\'s: one tuner button, drawn as a tuning fork (Grant, 2026-12-20: one button, not two), metronome with its tempo and an on/off switch, only while reading (the concert-mode foot has none, and entering it still stops the click), all through the lazy practice chunk');
   }
-  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'pieces' \|\| setlistOn\) && \(picked !== 'title' \|\| titled\)\) \? picked : null;/.test(reader),
+  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && tool !== 'sh' && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'pieces' \|\| setlistOn\) && \(picked !== 'title' \|\| titled\)\) \? picked : null;/.test(reader),
     'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the Setlist while reading, More either way), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
     && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
@@ -1759,7 +1768,7 @@ check(reader.includes("sees: `Everyone with this part${seat?.kind === k ? `, onc
   'who sees a layer is said under its name, where it is chosen');
 check(/role="status">\{!barOn \? '' : onPart \? `Writing on \$\{penName\}/.test(reader) && reader.includes(`'Only you see it.' : 'Everyone with this part sees it once you send it.'}\``),
   'a screen reader hears the layer as marking opens and whenever it changes');
-check(/const nowhere = draw && !onPart && tacetTry === page \? /.test(reader) && /\{!concert && \(liesOver\(inkNote\) \|\| nowhere \|\| otherPart\) && <div className="dir-part-reader-over">/.test(reader) && reader.includes('[STOP_FIRST, SAVE_FIRST, CLOSE_FIRST, SAVED_THERE].includes(n) || ')
+check(/const nowhere = draw && !onPart && tacetTry === page \? /.test(reader) && /\{!concert && \(liesOver\(inkNote\) \|\| nowhere \|\| otherPart\) && <div className="dir-part-reader-over">/.test(reader) && reader.includes('[STOP_FIRST, SAVE_FIRST, CLOSE_FIRST, SAVED_THERE, PHOTO_READY].includes(n) || ')
   && /\.dir-part-reader\[data-draw\] > \.dir-part-reader-over \{ top: var\(--rd-over, 0px\); \}/.test(css) && /none=\{onPart && anySeat && !seat \? NOT_YOURS : ''\}/.test(reader),
   'what the old row also said is said when it matters, over the page and moving nothing: a page that takes no marks, and the pen put back on their own; the card says when a part is not theirs to write on for everyone');
 { // Pinned whole: these say whose copy a mark went to.
@@ -1767,7 +1776,7 @@ check(/const nowhere = draw && !onPart && tacetTry === page \? /.test(reader) &&
   const say = at('const sayElsewhere = (', '\n  };');
   check(reader.includes('const nameOn = (path: string | undefined): string => { const t = penOn(path), id = ownIdOn(path); return t === \'mine\' ? liveOwn(ownOn(path)).find(l => l.id === id)!.name : `${LAYER_NAME[t]} layer`; };'),
     'the name on the bar is the layer the pen is on: a shared one by its own name');
-  check(say.includes("if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;") && say.includes('if (name !== nameOn(onPart)) setOtherPart(`That page is another part: what you changed there is on “${name}”.') && /\{liesOver\(inkNote\) \? inkNote : nowhere\} \{otherPart\}<\/p>/.test(reader) && /const stopFirstOff = \(\) => \{ setOtherPart\(''\); setTacetTry\(0\);/.test(reader)
+  check(say.includes("if (!draw || !marks || !part || part === onPart || !(halfOn || lastOn > page) || pageRef(marks.parts, page + 1)?.path !== part) return;") && say.includes('if (name !== nameOn(onPart)) setOtherPart(`That page is another part: what you changed there is on “${name}”.') && /\{liesOver\(inkNote\) \? noteSaid\(inkNote, pencil\) : nowhere\} \{otherPart\}<\/p>/.test(reader) && /const stopFirstOff = \(\) => \{ setOtherPart\(''\); setTacetTry\(0\);/.test(reader)
     && at('const remember = (', '\n  };').includes('for (const w of back) sayElsewhere(w.path);') && ['keepMark', 'keepMany', 'change', 'deletePicked'].every(f => at(`const ${f} = (`, '\n  };').includes('remember(')) && reader.split('undo.current.push(back)').length === 2,
     'a mark made, pasted, changed or taken on another part than the bar names, where the pen is on another layer, is said each time');
   check(/const seatLost = draw && !!onPart && target !== 'mine' && pen === 'mine';\s*(?:\/\/[^\n]*\n\s*)?useEffect\(\(\) => \{ if \(seatLost\) onSeat\(\); \}, \[seatLost\]\);/.test(reader) && /const onSeat = useEffectEvent\(\(\) => \{ aim\('mine'\); setOtherPart\(OWN_AGAIN\); \}\);/.test(reader),
@@ -1799,7 +1808,7 @@ check(/const unsent = onPart \? unsentOn\(onPart\)\.length : 0;/.test(reader) &&
     && /\.\.\.\(led\.size \? \{ layerFor: \(path: string\) => \(led\.has\(path\) \? seat : undefined\) \} : \{\}\),/.test(app) && !/openMarks\.parts\.every\(/.test(app)
     && /const seats = new Map\(m\.parts\.map\(s => \[s\.path, layerFor\(s\.path\)\] as const\)\);\s*return \{ \.\.\.m, layerFor: path => seats\.get\(path\) \};/.test(lib)
     && /const read = \(book: Book\) => \{ refreshKept\(\); setReading\(\{ \.\.\.book, marks: seated\(book\.marks\) \}\); \};/.test(lib) && (lib.match(/onRead=\{read\}/g) ?? []).length === 2
-    && /layer\?: LayerSeat; layerFor\?: \(path: string\) => LayerSeat \| undefined \}/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8')),
+    && /layer\?: LayerSeat; layerFor\?: \(path: string\) => LayerSeat \| undefined \}/.test(readFileSync(new URL('./partPages.ts', import.meta.url), 'utf8')),
     'a book carries layers per part: the concert book by the test a single part gets (no longer only when every part qualifies), and a setlist and a score book by the library\'s own');
 }
 // ── Bookmarks (#reader-bookmarks) ──
@@ -1845,8 +1854,11 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
     && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece \}\);/.test(setlists),
     'a concert book, a next-call book, a setlist and a score book each hand the reader their pieces, worked out from the entries as the book is built and never stored; a single part has none');
 }
+// ── The player's page shows without waiting for the marking code (#reader-first-page) ──
+check(['MemberApp', 'Library', 'MusicianView', 'Setlists'].every(f => !/^import (?!type )[^\n]*'\.\/markings'/m.test(readFileSync(new URL(`./${f}.tsx`, import.meta.url), 'utf8'))),
+  'the player\'s page and library take their page helpers from partPages.ts, never from markings.ts, which would have to come first');
 // ── Text and white-out (#reader-tools) ──
-check(/for \(const \[cv, wo\] of \[\[under, true\], \[c, false\]\] as const\)/.test(reader)
+check(/for \(const \[cv, wo\] of \[\[below, true\], \[c, false\]\] as const\)/.test(reader)
   && /\.dir-part-reader-page > \.dir-part-reader-wo \{[^}]*pointer-events: none;[^}]*\}/.test(css) && !/\.dir-part-reader-wo \{[^}]*mix-blend-mode/.test(css)
   && reader.indexOf('<canvas ref={woRef}') < reader.indexOf('<canvas ref={inkRef}'),
   'white-out is on its own canvas under all ink, everyone\'s, and is not multiplied over the page');
@@ -1868,7 +1880,7 @@ check(/path: t === 'mine' \? ownPath\(ref\.path, ownIdOn\(ref\.path\)\) : draftP
   && /if \(s\.grant && !\(await s\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}\s+const at = stamp\(\);/.test(reader)
   && /if \(!res\.ok && res\.status !== 404\) throw new Error\(/.test(app),
   'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat on that part before anything is written (no answer is not a refusal)');
-check(/\n {4}aim\('mine'\);\s+\/\/[^\n]*\n\s+if \(!draw\) setOwnAt\([^\n]*\n\s+if \(draw\) letSettle\(\); else tipDone\(\);\s+window\.clearTimeout\(barsTimer\.current\);\s+setBarsOff\(false\);\s+\/\/[^\n]*\n\s+setSaid\(draw \? 'Done marking\.' : 'Marking\.'\);\s+setDraw\(!draw\);/.test(reader)
+check(/\n {4}aim\('mine'\);\s+\/\/[^\n]*\n\s+if \(!draw\) setOwnAt\([^\n]*\n\s+if \(draw\) letSettle\(\); else tipDone\(\);\s+window\.clearTimeout\(barsTimer\.current\);\s+setBarsOff\(false\);\s+\/\/[^\n]*\n\s+const t = [^\n]*\n\s+setSaid\(draw \? 'Done marking\.' : [^\n]*\n\s+setDraw\(!draw\);/.test(reader)
   && /const freshUndo = \(\) => \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); setHeld\(null\); \};/.test(reader) && /if \(t !== target\) freshUndo\(\);/.test(reader) && /if \(ownIdOn\(onPart\) !== to\) freshUndo\(\);/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
 check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
 check(/return view && personnelId && libraryOwner === personnelId && piece && sectionWriterUntil\(view, piece, calls, path\) !== null\s*\? \{ kind: 's', by: personnelId, name: layerName, grant: grantSection \} : undefined;/.test(app)
@@ -2041,6 +2053,11 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   check(/\{book && <small>\{nowLine\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : onFront \? 'Concert information' : 'Tacet: nothing to play here';/.test(reader)
     && /<b>\{going \? `Opening \$\{going\.title\}…` : book \? nowLine : title\}<\/b>\{piecesOn && !onFront && <small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
     'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar), and says which piece of how many it is');
+  // A layer copied (#reader-layer-copy): its key first, since `send` keeps nothing without one; and never half a layer.
+  check(/keys\.current\.set\(space, await markKey\(space\)\);[\s\S]{0,300}const papers = await Promise\.all\([^\n]*\n\s*copied\.forEach\(\(p, i\) => send\(\{ path: space, page: p\.page \}, p\.spill, anew\(p\.strokes, papers\[i\], p\.paper\), from !== null \? p\.sha256 : part\?\.sha256\)\);/.test(reader)
+    // A part opened by itself has no count (`wholePart`): what is past the file's last page would be written and never seen.
+    && /fitting\(clip, Math\.min\(part\.count, pages - part\.start \+ 1\)\)/.test(reader) && /keepLayer\(clip\);\s*layerCopied\(\{\}\);\s*const papers = [^\n]*\n\s*if \(keptLayer\(owner\) === clip\) keepLayer\(\{ \.\.\.clip, pages: list\.map\(\(p, i\) => \(\{ \.\.\.p, paper: papers\[i\] \}\)\) \}\);/.test(reader)
+    && /if \(n === null\) setNote\('Its marks are still loading\./.test(readFileSync(new URL('./LayersCard.tsx', import.meta.url), 'utf8')), 'a copied layer is written whole, under a key it has, and only once its marks have loaded');
   check(/\{book \? <ChevronLeft size=\{22\} aria-hidden \/> : <X size=\{22\} aria-hidden \/>\}<span>\{book \? title : 'Close'\}<\/span>/.test(reader), 'the way out says Close beside its X, or in a book its name beside a back arrow');
 
   // ── The top bar, the writing bar, hidden bars and the page strip (#reader-top-bar, docs/reader-newzik-workflow.md) ──
@@ -2058,7 +2075,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       'in concert mode the top bar holds the lock and nothing else: Close, Bookmarks, More, the pieces, the layers and the page arrows are all out of it');
     // The marking bar: the layer the pen is on opens the layers' card (LayersCard), which writes on, shows and has this page's marks.
     check(/<button type="button" className="dir-part-reader-layerbtn" aria-expanded=\{sheet === 'layers'\} onClick=\{e => openSheet\('layers', e\.currentTarget\)\}/.test(reader)
-      && /<LayersCard open=\{sheet === 'layers'\} own=\{ownHere\} at=\{pen === 'mine' \? ownId : pen\} owner="You" shared=\{sharedRows\} none=\{[^}\n]*\}\s*mayAdd=\{WRITES && onPart && !__ORG_STANDALONE__ \? \{[\s\S]{0,1100}?\} : undefined\}\s*onPick=\{writeOn\} onShared=\{k => \{ if \(onPart\) toggleLayer\(onPart, k\); \}\}>\{WRITES && onPart && marksOpts\}<\/LayersCard>/.test(reader)
+      && /<LayersCard open=\{sheet === 'layers'\} own=\{ownHere\} at=\{pen === 'mine' \? ownId : pen\} owner="You" shared=\{sharedRows\} none=\{[^}\n]*\}\s*mayAdd=\{WRITES && onPart && !__ORG_STANDALONE__ \? \{[\s\S]{0,1700}?\} : undefined\}\s*onPick=\{writeOn\} onShared=\{k => \{ if \(onPart\) toggleLayer\(onPart, k\); \}\}>\{WRITES && onPart && marksOpts\}<\/LayersCard>/.test(reader)
       && /may: seat\?\.kind === k,/.test(reader),
       'the marking bar shows the layer the pen is on and a tap opens their card (a tap on a row writes on it, its eye shows or hides it, and this page is below; a shared layer takes the pen only from who may write on it)');
     // More: whether Save and Print carry the marks (never view only), your marks, what was sent, concert mode. Save and Print
@@ -2736,7 +2753,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the Assign panel is Personnel → Parts itself, with its one-chair save (savePartHolder): no second save path');
   // Who sees it (#office-assign): the paid-roster levels and the Librarian (the conductor's level), never a player.
   const roles = readFileSync(new URL('../scopedRoles.ts', import.meta.url), 'utf8');
-  check(/export function assignsParts\(d: RoleDoc\): boolean \{\n  return editsPayroll\(d\) \|\| \(!!d && scopedRolesOf\(d\)\.includes\('librarian'\)\);\n\}/.test(roles),
+  check(/export function assignsParts\(d: RoleDoc\): boolean \{\n {2}return editsPayroll\(d\) \|\| \(!!d && scopedRolesOf\(d\)\.includes\('librarian'\)\);\n\}/.test(roles),
     'Assign is for Owner, Admin, Personnel and Librarian: the levels AISO\'s rules let change a part holder');
   // A Librarian reads neither the roster nor the contracts: who a concert calls comes from the function, and the save is never queued.
   check(/const payroll = editsPayroll\(useCurrentDirector\(\)\) \|\| !db;/.test(panel) && /call<\{ players: Call\[\] \}>\('calls', \{ eventId: concertId \}\)/.test(panel)

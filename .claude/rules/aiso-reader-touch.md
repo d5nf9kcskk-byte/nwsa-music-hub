@@ -48,8 +48,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   away. Icons only, so each button needs an `aria-label` and a `title`. The layer's button is the one place that says whose copy
   the pen is on (`aiso-reader-layers.md`).
 - **The pens are on the bar** (#reader-pens): one tap takes one up, a second opens its settings, Delete pen (in those
-  settings) takes it off. A pen is on the bar AS IT IS MADE (`changedPen`): a changed one is a new pen, and nobody has to
-  know about plus (`aiso-reader-setup.md`). `FIRST_PENS` show until the first add or removal and are never written before
+  settings) takes it off. A change alters that pen where it stands, and nobody has to know about plus (`aiso-reader-setup.md`). `FIRST_PENS` show until the first add or removal and are never written before
   it. A pen in hand that is not on the bar (24 are) shows last with a broken edge. On a shared layer the pens are not drawn, since a layer
   has one colour: the plain Pen and Highlighter stand there.
 - **Up and down only**, as in Newzik. No side docks and no standing tools: do not bring them
@@ -61,7 +60,7 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   the grip go from `BAR_LIFT`. On a row that scrolls (`data-more`) sideways is the row's, and a pen held is moved
   along it. A press that slid off its button is no press. Until it is a drag the BUTTON holds the pointer, or its click would go to the bar. The hands on the bar are `barHands`:
   the Pencil's landing makes them `palms`, which press nothing, and so is any touch during its line, or while it rests on
-  the bar. Within `PALM_MS` after it a touch moves nothing, but a still tap presses its button (a wrong line, and the other hand on Undo at once). Of the hands at rest on the bar the one that MOVES has it (`barHands` keeps each press), whichever came
+  the bar. Within `PALM_MS` after it a touch moves nothing, but a still tap presses its button (a wrong line, and the other hand on Undo at once), unless the bar the Pencil threw is still on its way. Of the hands at rest on the bar the one that MOVES has it (`barHands` keeps each press), whichever came
   first; `restHands` forgets the presses when a drag begins, the page is touched or the bar is moved another way (`putBar`). The two that hold one pointer ask each other: `dragPens` lets a pen
   go once the bar moves, and the bar gives way only to a pen held by ITS pointer (`data-held`, never the row's `data-moving`). A new button on
   the bar needs nothing; one that does its work on `pointerdown` would break this. The dots (`::after` of the nav, `::before` of the
@@ -69,7 +68,10 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   after a change to any of it, and try the row that scrolls in the iPad Simulator.
 - **A throw carries on to the edge** (#reader-throw; Grant: "if I throw it or push it in one direction, it needs to
   keep going in that direction"). `BAR_THROW` (500 points a second over the last 100 ms) is the one line between a
-  throw and a drag; `barLand` decides where, `glide.ts` slides it there. Slower, it stays exactly where it was let go.
+  throw and a drag; `barLand` decides where, `glide.ts` slides it there. Slower, it stays exactly where it was let go, or takes an edge within
+  `BAR_PULL` (#reader-bar-edge, `barHeld`), but not when picked up or caught beside one (`barLoose`). Nothing that holds the tools may be asked at a throw's speed,
+  and once pulled off an edge they are held again only at half of it, and an edge lets go 12 points later than it takes hold: else a hand that shakes throws them about. With less motion asked
+  for, every style change is a transition of no length, so the bar's `onTransitionEnd` does nothing while a finger has it.
 - **All the reader's motion is `readerMotion.css`**: one transition, 350 ms on a measured curve, on for the length of a
   slide only (`data-glide`), and none for reduced motion. The tools rest at the end place from the first moment, so
   nothing depends on the slide finishing. The curve is Newzik's own, measured; change it only against a new
@@ -85,7 +87,9 @@ How each works, in full: `docs/reader-markings.md`, "Moving the tools" and "Two 
   to act must clear `tapTimer` too. A touch that shuts a panel is hushed until the next first finger, its other fingers and its
   click on a page arrow included (`hushed`). Help
   says both taps; no pop-up does.
-- **Marking opens with the pen or the highlighter**, whichever was last in hand (`wrote`), and never another tool: the
+- **Mark brings back the tool last in hand** (#reader-last-tool, 2027-01-01, as Newzik: `inHandLast`, for this reading only, never
+  stored). It counts for the Mark button, the two-finger tap and the keys. Two things stay the pen's or the highlighter's, whichever
+  wrote last (`wrote`): what the PENCIL opens by writing, or two fingers once it has been on the page (a resting hand) (`toggleMark(true)`), and the tool outside marking, since the
   Pencil writes with the tools shut and must not erase or take hold of marks. So outside marking the tool is ALWAYS
   `wrote.current` and `target` is 'mine': `stopDraw`, `toggleDraw` and `enterConcert` each see to it. Any new way out of
   marking goes through one of them.

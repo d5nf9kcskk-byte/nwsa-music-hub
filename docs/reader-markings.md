@@ -39,7 +39,7 @@ and blue, the highlighter's yellow, pink and blue) or the paint itself,
 ink and a lighter highlighter shade; no white, which multiplies to nothing) and
 Custom, the device's own colour picker. `w` is any width inside the tool's
 `WIDTH_RANGE` (a slider; a stamp's and text's size too). `a` is the opacity,
-0.1 to 1, stored only when it is not the tool's own (`ALPHA`: the highlighter
+0.05 to 1, stored only when it is not the tool's own (`ALPHA`: the highlighter
 0.45, everything else 1), so an ordinary mark is as small as before. White-out
 is always solid. Each tool keeps its own colour, size and opacity on the
 device (`hub.partReader.style`). Black, red and blue (a highlighter's yellow,
@@ -83,8 +83,9 @@ Nothing to save or cancel: every stroke is saved as it is made.
 - **Until a Pencil is seen, finger drawing is an explicit mode.** One tap on the
   Mark button: the page wears a coloured frame, the button becomes a large
   Done, one finger draws and two fingers move or zoom the page. It ends on
-  Done, a pedal press, a page arrow, or closing the part. There is no
-  timer. A stroke is kept only when the finger lifts, so a second finger
+  Done or closing the part. Since January 2027 a pedal press or a page arrow
+  turns the page and leaves the tools open with the same one in hand, as
+  Newzik does (#reader-turn-marking). There is no timer. A stroke is kept only when the finger lifts, so a second finger
   landing leaves no dot.
 - **Always in the header, in one place:** the tool in hand (its icon; a
   tap opens the tools) and Undo.
@@ -195,8 +196,12 @@ every other mark, so the merge, the eraser, Undo, Redo, the size cap and the
 shared layers treat them as they treat a stroke.
 
 - **Text** (`{ tool: 'tx', s, color, w, pts, t }`): pick it, tap the page,
-  and type there ("Words typed on the page", below). One line, 80 characters
-  at most, upright, drawn from the point tapped.
+  and type there ("Words typed on the page", below). 500 characters at
+  most, upright, its lines broken by `\n`, 1.2 times its size apart; the point
+  is the left end of the first line, half-way up. A build from before 2027
+  skips one of more than 80 characters (`isStroke`). A tab left open since 1
+  January 2027 draws it on one line and, when it is opened with Text and shut
+  there, keeps 80 characters of it; Undo there brings it back.
 - **White-out** (`{ tool: 'wo', color, w, pts, t }`): a broad stroke of
   paper white that covers what is printed. It is drawn on its own canvas
   UNDER all ink, the player's and every shared layer's, and that canvas is
@@ -247,6 +252,13 @@ blue menu beside them, as in Newzik. Then:
 - On a keyboard: Delete, and Cmd or Ctrl with C, X, V, D. A paste by key on
   the page it came from lands 12 points lower right.
 
+The lasso (#reader-lasso) is drawn with running dashes, and the line stays
+round the marks it took: a drag begun anywhere inside it moves them, and it
+moves and grows with them. Turned with two fingers, they get the plain box. The
+marks taken are drawn over themselves, so each shows in a darker shade of its
+own colour until let go; nothing is written for it. A shape taken alone keeps
+its handles and its frame instead of the line.
+
 A lasso takes a mark when the loop encloses or touches any part of it, and
 then the whole mark (#reader-select-part, Grant, 2 Jan 2027). A line or a shape
 by its ink as drawn, width and curves counted; a stamp and typed words by their
@@ -272,7 +284,7 @@ stops is kept as drawn. The kept mark is an ordinary stroke of two points.
 
 **Shapes** is a tool of its own, after Text: the 13 in "The 13 shapes" below. Pick one in its card (the last one picked is remembered on
 the device), then drag it out on the page: it follows the pointer and is kept
-on the lift. A shape takes the pen's colour, width and opacity (Color), and on
+on the lift. A shape takes the shapes' own colour, width and opacity (#reader-shape-look), and on
 a shared layer's draft the layer's colour. 
 A shape is a pen stroke with two optional fields: `k: 1` joins its points
 with straight lines (a line, an arrow, a hairpin, a box, a circle drawn as 48
@@ -313,14 +325,13 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
 
 - **Saved pens**: on the marking bar, as in Newzik (since 30 Dec 2026; before,
   in Color). One tap takes a pen up (the tool, its colour, thickness and
-  opacity); a second tap opens its settings. Change them and a new pen
-  stands at the end of the bar at once, and the one it began as stays as it
-  was (#reader-setup, 31 Dec 2026: pens made without tapping plus were lost).
-  The new one goes on changing while it is in hand; once it has written,
-  any change is another pen. Plus opens the settings to make another.
-  Delete pen, at the end of the settings, takes the one in hand off; what it
-  drew stays. There is no Duplicate for a pen: a changed pen is a second pen
-  already, and two alike would count as one. Up to 24
+  opacity); a second tap opens its settings. What is changed there is that
+  pen, where it stands, as in Newzik (#reader-pen-copy, 1 Jan 2027; for two
+  days before, a change made another pen). What it drew stays as it was. Plus
+  puts a black pen at the end, in hand. Duplicate puts a second one beside the
+  pen in hand, and its settings stay open on the copy. Delete pen takes the one
+  in hand off. A colour tapped with the eraser in hand repaints no pen: it takes
+  up the pen like that, or makes one. Nothing needs plus to be kept. Up to 24
   (`hub.partReader.pens`), the same on every device and behind every door:
   see "The same reader everywhere" below. Five stand there
   from the start (black, red, blue, green, a yellow highlighter); they are
@@ -333,9 +344,16 @@ like any other mark. `newShape` (`shapes.ts`) is pure and tested in
   colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
   (1.5 s) apart are one choice, the newest kept. A palette colour never
   joins them (it has its own swatch).
-- Shapes are drawn in the colour of the pen last in hand: take up a pen, then
-  Shapes, or use the colours in the Shapes card.
-- A pen line can now be 8 points thick (it was 6), as in Newzik.
+- **Shapes keep a colour, size and opacity of their own** (#reader-shape-look,
+  1 Jan 2027), set in the Shapes card: the next shape starts like the last. No
+  pen changes with them, and no shape with a pen. They start black, at the pen's
+  size, and follow the account (`style.sh`).
+- A pen line or a shape's can be 10 points thick, and a shape or a mark held with
+  Select as faint as 5%, as in Newzik (#reader-pen-range, 1 Jan 2027). An older copy
+  of the Hub does not draw a mark fainter than 10%, and a send drops it: the
+  functions go live before the site. **A pen on the bar stops at 10% for now**
+  (`PEN_ALPHA`): a device not refreshed yet drops a fainter one as it reads the
+  list, and sends the list without it, so it would be gone on every device.
 
 ## The same reader everywhere (#reader-setup, 31 Dec 2026)
 
@@ -369,12 +387,23 @@ letters are never under 16 pixels (an iPhone zooms the page for less) and are
 drawn down to the true size. A tap on words already there (one's own, or the
 layer draft the pen is on) opens them to be changed.
 
-However the typing ends, the words are kept: Return, a touch beside them, a
+Since 1 Jan 2027 they can be more than one line, as in Newzik. Return begins a
+line, and a line too long for the page goes on below (`wrapWords` in
+`words.ts` breaks the kept words where the box broke them on screen). Over the
+words, or under them near the top, a small blue bar holds their size, their
+colours (the recent ones first) and Done. A touch on it leaves the keyboard up.
+What is picked there is the next new words' too; for words that were there it
+is theirs alone. On a shared layer there are no colours. While words are typed
+the page lies over its two arrows. Not copied: Newzik's handles at the sides of
+the box, which make it wider or narrower. Here the edge of the page does that.
+
+However the typing ends, the words are kept: Done, Cmd or Ctrl with Return, a touch beside them, a
 turn, another tool, Done, the part closed, the Hub put away. Only Escape drops
 them. The touch that ends the typing does nothing else. Blank or unchanged
 changes nothing. New words are then held, with the menu and the handle, so
 they can be moved, sized and coloured with Text still in hand. A change writes
-only `{ s }`; one Undo each.
+only what differs (`s`, `w`, `color`, and `pts` when longer words had to come
+back into sight); one Undo each.
 
 ## The precise eraser and a longer Undo (#reader-eraser, 19 Dec 2026, the same request)
 
@@ -439,9 +468,10 @@ only `{ s }`; one Undo each.
 ## The magnifier (#reader-loupe, 19 Dec 2026, the same request)
 
 - A finger or a Pencil putting a stamp down, moving one, drawing a shape (at
-  the end being placed) or dragging the end of a held shape gets a round
-  glass (`LOUPE_PX`, 132px) above the fingertip, `LOUPE_GAP` clear of it,
-  showing the page under it `LOUPE_ZOOM` (2.5) times larger with the stamp
+  the end being placed) or dragging the end of a held shape gets a rounded
+  square of glass (`LOUPE_PX`, 200px, less on a phone on its side) above the
+  fingertip, `LOUPE_GAP` clear of it, showing the page under it `LOUPE_ZOOM`
+  (2) times larger, so about 100 points of the music, with the stamp
   or shape in hand and a ring where it lands (`placedAt`: a circle's corner,
   a hairpin's own tip or open end). Below the finger near the top of the
   screen; never off the side. Never for a mouse (the pointer hides
@@ -466,8 +496,11 @@ in `docs/reader-newzik-parity.md`.
 - **Picture** on the tool strip: the device's own file input
   (`accept="image/*"`), so the camera, the photo library or files. Made
   smaller on the device first (`toJpeg` in `member/markImages.ts`: on white,
-  1600 pixels on the long side, JPEG, under `MAX_PICTURE_BYTES`, 2 MB), put
-  in the middle of the page in view and selected.
+  1600 pixels on the long side, JPEG, under `MAX_PICTURE_BYTES`, 2 MB).
+  Then it waits on the Copy clipboard, a line over the page says so, and
+  Paste puts it where the music is tapped, on any page (#reader-photo-place).
+  Done tapped while it was being made small: it goes on the page at once, in
+  the middle, since nothing else would keep it.
 - Both are ONE new kind of mark, `im`, in the same `strokes` map: `{ tool:
   'im', color: 'k', w: 1, pts: <the box, top left then bottom right>, i:
   <the image's 20-letter id>, t, a?, r?, x? }` (`makePicture`). `r` is how far
@@ -1044,7 +1077,8 @@ does about it. Colours are #reader-colors (the same file).
   a Pencil writes in concert mode too). Bookmarks, Save, Print and More are plain
   line icons with no box; the one whose panel is open is filled. A panel grows out
   of its own button in a fifth of a second and points at it (#reader-cards), here
-  and on the marking bar; with reduced motion it is just there. Concert mode shows the title and the lock
+  and on the marking bar, where it stands by its button and goes back into it when
+  it shuts (#reader-bar-points); with reduced motion it is just there. Concert mode shows the title and the lock
   and nothing else, as before.
 - **The marking bar** (#reader-two-rows, 30 Dec 2026). While marking there is no
   top bar. One floating bar, the whole width, holds everything, in Newzik's two
@@ -1104,9 +1138,9 @@ such strip: the page has that room, and the page number is on the bar.
   Done button (anywhere at the top, or anywhere else where there isn't another
   button to grab) should be the grab area." Press any part of it, with a finger
   or the Pencil, and move up or down: the bar comes along. Let go slowly, or
-  hold still first, and it stays exactly there. It goes up and down only, as
-  Newzik's does. (Until 2026-12-30 it could also stand on the left or right
-  side.)
+  hold still first, and it stays exactly there, unless an edge is near. It
+  goes up and down only, as Newzik's does. (Until 2026-12-30 it could also
+  stand on the left or right side.)
 - **A button is a handle too, once the press moves.** Held still, or slipping
   less than 10 points up or down (`MOVED_PX`), a press is the button's. Farther,
   it drags the bar and the button is not pressed. An empty part and Move follow
@@ -1118,6 +1152,18 @@ such strip: the page has that room, and the page number is on the bar.
   the buttons at the right. They take only what is left over, so no button
   moves for them, and where there is no room there are none. A mouse shows a
   hand.
+- **An edge takes hold of it (#reader-bar-edge, 1 Jan 2027).** Moved slowly to
+  within 90 points of the top or bottom (`BAR_PULL`), the bar is on that edge,
+  the finger still down; pulled away, it holds for 12 points more and is then under
+  the finger again, so a hand that trembles on the line does not throw it back and
+  forth. On a small screen each edge has a quarter of the way at most, a third to
+  hold, so there is always a middle. Moving as fast as a throw it is never held
+  (`barHeld`), so the throw is as it was, but that one thrown off an edge can
+  stay on it for the first few hundredths of a second, until it is going that
+  fast; pulled off an edge, it is held again only below half that speed. Picked
+  up or caught beside an edge, it stays under the finger and where it is let go
+  (`barLoose`), until it has been on the edge or clear of it. The arrow keys stop
+  anywhere.
 - **The throw (#reader-throw).** Let go while moving, with a finger or the
   Pencil, and the bar carries on in that direction all the way to the top or the
   bottom (Grant: "It should slide all the way down there in a very Apple way").
@@ -1144,7 +1190,8 @@ such strip: the page has that room, and the page number is on the bar.
   there, the one that moves has it, whichever came first. When Done (or concert mode) ends marking in the middle of a drag,
   the place is not kept. A touch while the Pencil writes, or while it rests on the
   bar, neither moves the bar nor presses a button on it. Just after it (`PALM_MS`)
-  a touch does not move the bar, but a tap presses its button. A stamp let go on
+  a touch does not move the bar, but a tap presses its button, unless the bar the
+  Pencil threw is still on its way. A stamp let go on
   the bar is not put on the page under it.
   While it is being moved, another touch on the page does nothing. While it
   slides, a finger that reached for it and missed leaves no mark; the Pencil
@@ -1224,7 +1271,9 @@ they lift it up the first time, the marking bar should show up on the screen."
 
 - **Two fingers** tapped anywhere on the music open the marking tools, as Mark
   does and for whoever has Mark. The same tap closes them, as Done does.
-  They open with the pen or the highlighter, whichever was last in hand.
+  They open with the tool last in hand in this reading (#reader-last-tool); once a
+  Pencil has been on the page, with the pen or highlighter, since two touches can
+  then be a resting hand.
 - **Closing waits 400 ms** (`TWO_TAP_MS`), because two such taps while marking
   are Undo (once the tools have been open 800 ms, #reader-pencil). The second tap counts if it begins in that time. Any other touch, a
   key or a pedal in that time calls the closing off: the player is still at work.
@@ -1336,8 +1385,8 @@ line, arrow, staff, box, filled box, circle, filled circle.
 - **One card** (`ShapesCard.tsx`) holds the drawings, the colours, Size and
   Opacity. It grows from its button and stays open while they change. The first
   touch on the page shuts it: a drag draws at once, a tap only shuts it. So do
-  its button and Escape. What it changes is the pen's own colour, size and
-  opacity. On a shared layer it has no colours, since the layer has its own. On
+  its button and Escape. What it changes is the shapes' own colour, size and
+  opacity (#reader-shape-look). On a shared layer it has no colours, since the layer has its own. On
   a small phone it lies over most of the page, so its button is the way out.
   It goes with marking, however marking ends. The custom colour keeps the
   keyboard, or an iPad shuts its picker after one colour.

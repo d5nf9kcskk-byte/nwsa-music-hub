@@ -144,7 +144,7 @@ const DEEP = AISO ? [
   ['/director/directors?role=owner', 't:Add an admin'],
   // The musicians' page as the office opens it: its two lists, and what it opens.
   ['/director?role=owner', 't:Player view'],
-  ['/director?role=owner', 't:Player view', 's:By instrument, score order'],
+  ['/director?role=owner', 't:Player view', 's:Score order'],
   ['/director/concerts', '.dir-open-title'],
   ['/director/repertoire', 't:Edit', 't:Delete'],
   ['/director/documents', 't:New'],
