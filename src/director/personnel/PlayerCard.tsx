@@ -550,7 +550,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
               <span className="pc-field-label">Fee for this concert</span>
               <b>
                 {formatCents(contract.baseRateCents)}{basisSuffix(contract.baseRateBasis)}
-                {contract.baseRateQuantity != null && ` × ${contract.baseRateQuantity}`}
+                {contract.baseRateQuantity != null && `\u00a0×\u00a0${contract.baseRateQuantity}`}
                 {contract.baseRateBasis !== 'flat' && contract.baseRateQuantity != null && ` = ${formatCents(contract.baseRateCents * contract.baseRateQuantity)}`}
               </b>
               {edits && <span className="pc-note">{editable ? 'Change a per-service rate in the contract.' : 'A signed contract cannot be edited. To change it, void it and send a new one.'}</span>}
@@ -567,7 +567,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
               onSave={v => props.onCartage(parseCentsInput(v)!)} />
           )}
           {(contract.lineItems ?? []).filter(li => !editable || !(li.type === 'Doubling' && props.extraSeats.some(d => li.id === `double-${d.n}`)) && !(li.type === 'Cartage' && cartageIsOneAmount(contract.lineItems))).map(li => (
-            <div key={li.id} className="pc-note">Extra: {li.type}{li.label ? ` (${li.label})` : ''}: {formatCents(li.amountCents)}{basisSuffix(li.basis)}{li.quantity != null ? ` × ${li.quantity}` : ''}</div>
+            <div key={li.id} className="pc-note">Extra: {li.type}{li.label ? ` (${li.label})` : ''}: {formatCents(li.amountCents)}{basisSuffix(li.basis)}{li.quantity != null ? `\u00a0×\u00a0${li.quantity}` : ''}</div>
           ))}
           {total != null && (contract.lineItems ?? []).length > 0 && <b>Total {formatCents(total)}</b>}
           <div className="pc-paid">
@@ -586,7 +586,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           {noPaymentNote(contract) && <p className="pc-note">{noPaymentNote(contract, edits)}</p>}
           {mine.map(p => (
             <div key={p.id} className="pc-row pc-payment">
-              <span>{formatCents(p.amountCents)} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })} · {PAY_METHOD_LABEL[p.method]}</span>
+              <span>{formatCents(p.amountCents)}&nbsp;· {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}&nbsp;· {PAY_METHOD_LABEL[p.method]}</span>
               {!edits ? null : removingPay !== p.id ? <button className="dir-tool-btn" onClick={() => setRemovingPay(p.id)}>Remove</button> : (
                 <>
                   <span className="pc-note">{removePaymentQuestion(p.amountCents, formatDate(p.paidOn, { month: 'long', day: 'numeric' }), displayName(props.person.name))}</span>
@@ -653,7 +653,7 @@ function HistoryTab({ person, contracts, payments, signIns }: PlayerCardProps) {
   if (!rows.length) return <p className="pc-note">Nothing recorded yet.</p>;
   return (
     <ul className="pc-list pc-history">
-      {rows.map((r, i) => <li key={i}><b><EmailText>{r.what}</EmailText></b><span>{[r.who, dateOf(r.at)].filter(Boolean).join(' · ')}</span></li>)}
+      {rows.map((r, i) => <li key={i}><b><EmailText>{r.what}</EmailText></b><span>{[r.who, dateOf(r.at)].filter(Boolean).join('\u00a0· ')}</span></li>)}
     </ul>
   );
 }

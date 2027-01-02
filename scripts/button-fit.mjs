@@ -599,7 +599,8 @@ async function sweep() {
     for (const w of ws) {
       await t.size(w);
       await sleep(ws.length > 1 ? 180 : 60);
-      const faults = await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, ${w})`);
+      // With --text the boxes keep their size, a shortened post's too, so a cut through its line says nothing there.
+      const faults = (await t.ev(`(${measure})(${JSON.stringify(PREVIEWS)}, ${w})`)).filter(f => TEXT === 100 || f.kind !== 'half a line');
       for (const f of faults) {
         const key = `${f.kind}|${f.where}|${f.words}|${w}`;
         if (!found.has(key)) found.set(key, { screen, width: w, ...f, at });

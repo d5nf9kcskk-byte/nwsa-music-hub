@@ -9,7 +9,7 @@ import { lastFirst } from '../../shared/personName';
 import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { todayStr, addDays, formatDate, formatTime, formatTimeRange } from '../utils';
+import { todayStr, addDays, formatDate, formatTime, formatTimeRange, keepTimes } from '../utils';
 import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp, stillToCome, seatedAt } from './personnelOrder';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
@@ -204,8 +204,8 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
                     {/* One run of words: the row is a flex box, which would put a gap round every number. */}
                     <ClipboardList size={13} /> <span>
                       <strong>{here}</strong> of {roster.length} {ahead ? 'expected' : 'here'}
-                      {ROLL_MARKS.map(({ status }) => n(status) > 0 && <span key={status}> · <strong>{n(status)}</strong> {status.toLowerCase()}</span>)}
-                      {loading && ' · loading…'}
+                      {ROLL_MARKS.map(({ status }) => n(status) > 0 && <span key={status}>&nbsp;· <strong>{n(status)}</strong> {status.toLowerCase()}</span>)}
+                      {loading && '\u00a0· loading…'}
                     </span>
                   </p>
                   {/* The picker above says which call this is. A screen reader hears it from the list, end time and orchestra too. */}
@@ -275,7 +275,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, rosterLoading, in
                   {service && (
                     <div className="dir-signup-qedit-row pers-roll-stamp">
                       <span className="dir-field-hint">
-                        {stamp ? `Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${n('Absent')} absent` : ahead ? 'This call has not started yet.' : canFinish ? 'Roll not finished yet.' : 'Roll not finished yet. An Owner or Admin finishes it.'}
+                        {stamp ? keepTimes(`Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${n('Absent')} absent`) : ahead ? 'This call has not started yet.' : canFinish ? 'Roll not finished yet.' : 'Roll not finished yet. An Owner or Admin finishes it.'}
                       </span>
                       {canFinish && !ahead && (
                         <button className="dir-btn dir-btn-primary" onClick={() => void finishRoll()}>

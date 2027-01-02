@@ -231,7 +231,7 @@ export function PubEventCard({
                       {/* Title and composer in ONE text run: as two flex
                           items a long title and its composer wrapped into
                           two side-by-side columns. */}
-                      <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by"> · {p.composer}</span> : ''}</span>
+                      <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by">{__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}{p.composer}</span> : ''}</span>
                     </Link>
                     {myPart && (
                       <a className="pub-event-mypart" {...linkAttrs(myPart.url)}>
