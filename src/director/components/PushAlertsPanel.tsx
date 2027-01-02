@@ -13,6 +13,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import type { PushScope } from '../../shared/pushAlerts';
 import type * as PushClient from '../../shared/pushClient';
 import { plainError } from '../../shared/plainError';
+import { ask } from '../../shared/overlayBack';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -156,13 +157,13 @@ export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
 
   async function flipFamilies(next: boolean) {
     if (!db || !me) return;
-    if (next && !window.confirm(
+    if (next && !(await ask(
       `Open alerts to ${W}?\n\n`
       + 'Before you do this:\n'
       + '• App Check enforcement should be ON for Firestore. Turning this on adds a public write anyone on the internet can call.\n'
       + '• The two-week iPhone trial should be done, with subscriptions still delivering.\n\n'
-      + `${Wc} will see "Get alerts on this phone" on the Home page right away.`,
-    )) return;
+      + `${Wc} will see "Get alerts on this phone" on the Home page right away.`, 'Open alerts',
+    ))) return;
     setBusy(true);
     try {
       await setDoc(doc(db, 'pushSettings', 'global'), { familiesOpen: next, updatedAt: Date.now(), updatedBy: me.email });

@@ -36,10 +36,10 @@ export const FORM_KIND_HINT: Record<FormKind, string> = ADULT ? {
   registration: 'Your questions plus a signature: tours, special projects.',
   open: 'Anyone with the link, roster or not: new players, guests.',
 } : {
-  signup: 'Names, yes/no, time slots — auditions, interest lists.',
-  permission: 'The official PDF, filled in, signed and dated — field trips.',
-  registration: 'Your questions plus student and parent signatures — competitions, All-State.',
-  open: 'Anyone with the link, roster or not — new students, incoming families.',
+  signup: 'Names, yes/no, time slots: auditions, interest lists.',
+  permission: 'The official PDF, filled in, signed and dated: field trips.',
+  registration: 'Your questions plus student and parent signatures: competitions, All-State.',
+  open: 'Anyone with the link, roster or not: new students, incoming families.',
 };
 
 export function formKindOf(form: { formKind?: FormKind; signPdf?: unknown; audienceMode?: string }): FormKind {

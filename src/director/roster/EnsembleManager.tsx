@@ -145,7 +145,8 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
   const [term, setTerm] = useState(ensemble?.term ?? '');
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
+  const { typed, leave } = useLeaveForm({ name, conductorName, color, location, startTime, endTime, kind, collegeLevel, courseCode, term });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), true, { closeOnBack: true });
 
   async function handleSave() {
     if (!name.trim()) return;
@@ -186,14 +187,14 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={ensemble ? 'Edit Ensemble' : 'New Ensemble'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
+          <button className="dir-drawer-back" onClick={() => leave(onBack)}><ChevronLeft size={18} /> Back</button>
           <span className="dir-drawer-title">{__ORG_PERSONNEL__ ? (ensemble ? 'Edit Ensemble' : 'New Ensemble') : ensemble ? 'Edit Group' : 'New Group'}</span>
           {ensemble && <ShareButton className="dir-link-btn" url={publicLink(`/ensemble/${ensemble.id}`)} title={ensemble.name} />}
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field">
@@ -218,7 +219,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
             </div>
             <div className="dir-field-hint">
               {kind === 'ensemble'
-                ? 'Rehearses and performs — repertoire, concerts, the public ensembles list.'
+                ? 'Rehearses and performs: repertoire, concerts, the public ensembles list.'
                 : kind === 'class'
                   ? 'Meets, has a roster, and takes roll. Covers units and chapters instead of repertoire, and never lands on a concert.'
                   : 'A class the students play in: each meeting picks who performs and what they bring. Rosters and roll, but no concerts.'}
@@ -231,7 +232,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
                 <span className="dir-label-hint">
                   {kind === 'ensemble'
                     ? 'lists under College Ensembles, not All Ensembles'
-                    : 'dual enrollment — lists under College Classes'}
+                    : 'dual enrollment: lists under College Classes'}
                 </span>
               </span>
             </label>
@@ -312,7 +313,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
           )}
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onBack}>Back</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onBack)}>Back</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !name.trim()}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -329,6 +330,7 @@ import type { CalendarEvent } from '../types';
 import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
 import { backdropClose } from '../../shared/backdropClose';
+import { useLeaveForm } from '../useLeaveForm';
 
 function GenerateRehearsalsForm({ ensemble, onGenerate, onBack, onClose }: {
   ensemble: Ensemble;
@@ -343,6 +345,8 @@ function GenerateRehearsalsForm({ ensemble, onGenerate, onBack, onClose }: {
   const [startTime, setStartTime] = useState(ensemble.defaultStartTime ?? '');
   const [endTime, setEndTime] = useState(ensemble.defaultEndTime ?? '');
   const [location, setLocation] = useState(ensemble.defaultLocation ?? '');
+  const { typed, leave } = useLeaveForm({ fromDate, toDate, days, startTime, endTime, location });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), true, { closeOnBack: true });
   const [saving, setSaving] = useState(false);
 
   // A class generates meetings, an ensemble generates rehearsals — same form,
@@ -392,13 +396,13 @@ function GenerateRehearsalsForm({ ensemble, onGenerate, onBack, onClose }: {
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={`Generate ${Noun}`} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
-          <span className="dir-drawer-title">Generate {Noun} · {ensemble.name}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-back" onClick={() => leave(onBack)}><ChevronLeft size={18} /> Back</button>
+          <span className="dir-drawer-title">Generate {Noun}&nbsp;· {ensemble.name}</span>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field-row">
@@ -462,7 +466,7 @@ function GenerateRehearsalsForm({ ensemble, onGenerate, onBack, onClose }: {
           )}
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onBack}>Back</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onBack)}>Back</button>
           <button
             className="dir-btn dir-btn-primary"
             onClick={handleGenerate}

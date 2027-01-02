@@ -74,7 +74,7 @@ export function useAssignments() {
       const { id: _id, ...data } = gone;
       void _id;
       // Attachments are deleted with the assignment once undo lapses (rec #6).
-      offerUndo('assignments', id, data, `Deleted "${gone.title}" — restore?`, undefined,
+      offerUndo('assignments', id, data, `Deleted "${gone.title}". Restore?`, undefined,
         () => { void deleteStoredFiles((gone.attachments ?? []).map(a => a.url)); });
     }
   }

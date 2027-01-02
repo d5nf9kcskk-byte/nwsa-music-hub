@@ -9,6 +9,7 @@ import {
 import { classGroups, ensembleColor, isCollegeGroup, performingEnsembles } from '../utils';
 import { lastFirst } from '../../shared/personName';
 import type { Ensemble, SignupForm, SignupResponse, Student, StudentContact } from '../types';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * "Put these people in the roster" (#signups).
@@ -106,7 +107,7 @@ export function SignupRosterIntake({
       counts.create ? `add ${counts.create}` : '',
       counts.update ? `update ${counts.update}` : '',
     ].filter(Boolean).join(' and ');
-    if (!window.confirm(`This will ${label} student record${counts.create + counts.update === 1 ? '' : 's'}. Go ahead?`)) return;
+    if (!(await ask(`This will ${label} student record${counts.create + counts.update === 1 ? '' : 's'}. Go ahead?`, 'Go ahead'))) return;
     setRunning(true);
     setDone('');
     setFailed([]);
@@ -176,12 +177,12 @@ export function SignupRosterIntake({
               ? <>Everyone imported joins the groups you tick and keeps every group they are already in.
                   These are <strong>college students, so they are their own contact</strong>: their email
                   and their phone go on their record, no parent or guardian is collected, and the
-                  signature is theirs. Anything they typed that the roster has a box for — what they go
-                  by, their section — fills that box; the rest goes to their contact record, which
+                  signature is theirs. Anything they typed that the roster has a box for (what they go
+                  by, their section) fills that box; the rest goes to their contact record, which
                   stays staff-only.</>
               : <>Everyone imported joins the groups you tick and keeps every group they are already in.
-                  Email, phone, every parent/guardian the form names — the one who signed and any your own
-                  questions ask about — and the rest of the answers go to their contact record, which stays
+                  Email, phone, every parent/guardian the form names (the one who signed and any your own
+                  questions ask about) and the rest of the answers go to their contact record, which stays
                   staff-only.</>}
           </div>
 
@@ -210,7 +211,7 @@ export function SignupRosterIntake({
             </Pick>
             <div className="dir-signup-help">
               {yearQuestionId
-                ? `Freshman, sophomore, junior and senior are read from each student’s own answer — “1st year”, “Soph”, “Year 3” and the rest all land in the right place. Anyone whose answer isn’t one of the four gets “${grade}”, and what they typed stays on their contact record either way.`
+                ? `Freshman, sophomore, junior and senior are read from each student’s own answer: “1st year”, “Soph”, “Year 3” and the rest all land in the right place. Anyone whose answer isn’t one of the four gets “${grade}”, and what they typed stays on their contact record either way.`
                 : 'Pick the question that asks what year they are in and each student gets their own grade, instead of the whole cohort sharing one.'}
             </div>
           </div>
@@ -232,7 +233,7 @@ export function SignupRosterIntake({
           {counts.conflicts > 0 && (
             <div className="dir-signup-warn">
               <AlertTriangle size={13} /> {counts.conflicts} field{counts.conflicts === 1 ? '' : 's'} where
-              the roster and the form disagree. The fuller answer is picked for you — open a row to change it.
+              the roster and the form disagree. The fuller answer is picked for you: open a row to change it.
             </div>
           )}
 
@@ -255,7 +256,7 @@ export function SignupRosterIntake({
                 ? 'Working…'
                 : nothingToDo
                   ? 'Nothing to add'
-                  : <><UserPlus size={15} /> Add {counts.create} · update {counts.update}</>}
+                  : <><UserPlus size={15} /> Add {counts.create}&nbsp;· update {counts.update}</>}
             </button>
             <button className="dir-tool-btn" disabled={running} onClick={() => setOpen(false)}>Close</button>
             {done && <span className="dir-signup-tag done"><Check size={12} /> {done}</span>}
@@ -263,7 +264,7 @@ export function SignupRosterIntake({
           {failed.length > 0 && (
             <div className="dir-signup-warn">
               <AlertTriangle size={13} /> Didn’t go through for {failed.join(', ')}. Nothing else was
-              affected — press again to retry just those.
+              affected. Press again to retry just those.
             </div>
           )}
         </div>
@@ -378,7 +379,7 @@ function IntakeRowView({ row, choices, expanded, onToggle, onChoose }: {
                 </div>
               ))}
               <div className="dir-signup-intake-line note">
-                Added beside anyone already recorded — nobody is replaced.
+                Added beside anyone already recorded: nobody is replaced.
               </div>
             </>
           )}
@@ -403,7 +404,7 @@ function IntakeRowView({ row, choices, expanded, onToggle, onChoose }: {
           )}
 
           {row.action === 'same' && !writes.length && !answers.length && !row.extraGuardians.length && (
-            <div className="dir-signup-intake-line note">Nothing to write — this record already says all of it.</div>
+            <div className="dir-signup-intake-line note">Nothing to write: this record already says all of it.</div>
           )}
         </div>
       )}

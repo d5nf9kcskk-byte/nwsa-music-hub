@@ -191,17 +191,23 @@ const loaded = new Set(fontImports.map(m => m[1]));
 const vite = read('../../vite.config.ts');
 assert.ok(vite.includes("...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.woff2'])"),
   'vite.config.ts must keep the preview fonts out of the precache, and precache them once the look is on for everyone');
-// A personnel build gives each latin-ext file the range fontsource's whole-weight file gives it (#hub-check): without one
-// every page fetched them all.
+// Every build gives each latin-ext file the range fontsource's whole-weight file gives it, and the other letters it holds
+// (#hub-check): without one every page fetched them all; without those letters a Vietnamese name borrowed one from another font.
 {
   const range = /const LATIN_EXT = '([^']+)';/.exec(vite)?.[1];
-  assert.ok(range && /enforce: 'pre',\s*transform: \(code, id\) => \(\/@fontsource\\\/\[\^\/\]\+\\\/latin-ext-\\d\+\\\.css\$\/\.test\(id\)/.test(vite) && vite.includes('[fontPreload(), fontRanges(), quietPages()]'),
-    'a personnel build must give the latin-ext fonts a unicode-range (fontRanges in vite.config.ts)');
+  assert.ok(range && /enforce: 'pre',\s*transform: \(code, id\) => \(\/@fontsource\\\/\[\^\/\]\+\\\/latin-ext-\\d\+\\\.css\$\/\.test\(id\)/.test(vite) && /\n {4}fontRanges\(\),\n/.test(vite),
+    'every build must give the latin-ext fonts a unicode-range (fontRanges in vite.config.ts)');
+  const spans = (r: string) => r.split(',').map(p => p.trim().slice(2).split('-').map(h => parseInt(h, 16))).map(([a, b = a]) => [a, b]);
+  const ours = spans(range), has = (lo: number, hi = lo) => ours.some(([a, b]) => lo >= a && hi <= b);
+  for (const c of 'Dvořák Nguyễn Thị Phượng Trần Văn Trường'.normalize('NFC').match(/[\u0100-\uffff]/g)!) assert.ok(has(c.codePointAt(0)!), `latin-ext is asked for ${c}`);
+  for (const c of '\u0301\u0303\u0323') assert.ok(has(c.codePointAt(0)!), 'latin-ext is asked for an accent kept as a mark of its own');
+  for (const c of 'Aé\u00f1\u00bf\u2019\u2014\u20ac') assert.ok(c === '\u20ac' || !has(c.codePointAt(0)!), `an ordinary page fetches no latin-ext font for ${c}`);
   for (const f of fontFiles) {
     const m = /^(.*)\/latin-ext-(\d+)$/.exec(f.replace(/\.css$/, ''));
     if (!m) continue;
     const whole = readFileSync(new URL(`../../node_modules/@fontsource/${m[1]}/${m[2]}.css`, import.meta.url), 'utf8');
-    assert.equal(/-latin-ext-\d+-normal \*\/\s*@font-face \{[^}]*unicode-range: ([^;]+);/.exec(whole)?.[1], range, `${f}: LATIN_EXT in vite.config.ts is not the range fontsource gives this font`);
+    const own = /-latin-ext-\d+-normal \*\/\s*@font-face \{[^}]*unicode-range: ([^;]+);/.exec(whole)?.[1];
+    assert.ok(own && spans(own).every(([a, b]) => has(a, b)), `${f}: LATIN_EXT in vite.config.ts leaves out letters fontsource gives this font`);
   }
 }
 assert.ok(vite.includes("'assets/*-latin-ext-*.woff2',"), 'vite.config.ts must keep the latin-ext fonts out of the precache for every org');
@@ -609,8 +615,10 @@ let ambientLoops = 0;
   assert.ok(mainSrc2.indexOf('router.subscribe(') < mainSrc2.indexOf('createRoot('),
     'main.tsx: subscribe before the app renders, or the page being left is gone before it can be copied');
   for (const shell of ['./teacher/TeacherApp.tsx', './classroom/ClassroomTeacherApp.tsx', './assistant/AssistantApp.tsx']) {
-    assert.match(read(`../director/${shell}`), /const \[tab, setTab\] = useDissolvedState</,
-      `${shell}: its tabs are pages, so they change through the dissolve`);
+    const text = read(`../director/${shell}`);
+    assert.match(text, /const \[tab, show\] = useDissolvedState</, `${shell}: its tabs are pages, so they change through the dissolve`);
+    assert.ok(text.includes('const setTab = (t: typeof tab) => { if (t !== tab) mayLeave(() => show(t)); };') && text.split('show(').length === 2
+      && text.includes("mayLeave(() => navigate('/', { replace: leaveOverlays() }))"), `${shell}: a tab and Public site ask about typed words first`);
   }
   // And the screens that swap a whole page in place.
   for (const [file, state] of [

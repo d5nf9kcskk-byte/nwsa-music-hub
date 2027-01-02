@@ -90,8 +90,8 @@ html:has(.dir-app[data-dir-theme="dark"]), .dir-app[data-dir-theme="dark"] {
    The print path deliberately REUSES the sign-up module's classes —
    .dir-signup-print-host (positioned off-screen, never display:none; print
    engines skip display:none and printViaPopup serializes the node) and the
-   .signup-sheet-* head/fields/signature styles, which are always loaded
-   (SignupsView is a static import in DirectorApp). Below is only what a
+   .signup-sheet-* head/fields/signature styles, so ContractSheet and
+   RollScreens import signups.css themselves. Below is only what a
    contract has and a sign-up form doesn't. */
 
 /* Contract rows in the person sheet are buttons now — they open the

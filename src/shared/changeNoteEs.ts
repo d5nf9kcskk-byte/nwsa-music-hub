@@ -64,13 +64,16 @@ export function changeNoteBesideStatus(e: HasChangeNote & { status?: string }, l
   return changeNoteFor(e, lang);
 }
 
-/** A change's note where "Cancelled" or "Changed" has just been said (personnel
- *  builds): "Cancelled: the hall flooded" gives "The hall flooded", and the
- *  word alone gives nothing. */
-export const noteAlone = (note?: string): string =>
-  (note ?? '').trim().replace(/^(cancell?ed|changed)\s*([:.,!–—-]\s*|$)/i, '').replace(/^./, c => c.toUpperCase());
-/** The same at the end of a row. */
-export const noteAfterWord = (note?: string): string => noteAlone(note) && ` · ${noteAlone(note)}`;
+/** A change's note where "Cancelled" or "Changed" has just been said:
+ *  "Cancelled: the hall flooded" gives "The hall flooded", and the
+ *  word alone gives nothing. On a call that is still on (`live`) only "Changed"
+ *  goes: there "Cancelled: brass" is the news, and nothing else says it. */
+export const noteAlone = (note?: string, live = false): string =>
+  (note ?? '').trim().replace(live ? /^(changed|cambiad[oa])\s*([:.,!–—-]\s*|$)/i : /^(cancell?ed|changed|cancelad[oa]|cambiad[oa])\s*([:.,!–—-]\s*|$)/i, '').replace(/^./, c => c.toUpperCase());
+/** A change's note where nothing has said so yet (calendar notes): one that begins with the word already is left as it is. */
+export const noteWithWord = (note: string): string => (/^(cancell?ed|changed|cancelad[oa]|cambiad[oa])\b/i.test(note.trim()) ? note : `Changed: ${note}`);
+/** `noteAlone` at the end of a row. */
+export const noteAfterWord = (note?: string, live = false): string => noteAlone(note, live) && `\u00a0· ${noteAlone(note, live)}`;
 
 /**
  * Make an event write safe for the Spanish note. `before` is the event as it

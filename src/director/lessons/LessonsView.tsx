@@ -4,7 +4,7 @@ import { Download, GraduationCap } from 'lucide-react';
 import { useLessons } from '../hooks/useLessons';
 import { useStudents } from '../hooks/useStudents';
 import { useDirectors } from '../hooks/useDirectors';
-import { parseDate, formatTimeRange, todayStr } from '../utils';
+import { parseDate, formatTimeRange, keepTimes, todayStr } from '../utils';
 import { downloadLessonsCsv } from './lessonsCsv';
 import { LessonsFeedPanel, LESSONS_FEED_ENABLED } from './LessonsFeedPanel';
 import type { Lesson } from '../types';
@@ -93,7 +93,7 @@ export function LessonsView({ onNavigate }: { onNavigate?: DirNavigate } = {}) {
 
         <div className="dir-field-hint">
           {filtered.length} lesson{filtered.length === 1 ? '' : 's'}
-          {upcoming > 0 ? ` · ${upcoming} upcoming` : ''}
+          {upcoming > 0 ? `\u00a0· ${upcoming} upcoming` : ''}
         </div>
 
         {filtered.length === 0 ? (
@@ -129,16 +129,16 @@ function LessonDirectorRow({ lesson, studentName, onNavigate }: {
         <div className="dir-ens-name">
           <GraduationCap size={14} style={{ verticalAlign: '-2px', marginRight: 4 }} />
           {studentName ?? lesson.studentId}
-          {lesson.instrument ? ` · ${lesson.instrument}` : ''}
+          {lesson.instrument ? `\u00a0· ${lesson.instrument}` : ''}
           {lesson.status === 'Cancelled' && <span className="dir-status-badge absent" style={{ marginLeft: 8 }}>Cancelled</span>}
           {lesson.grade ? <span className="dir-status-badge" style={{ marginLeft: 8 }}>Grade {lesson.grade}</span> : null}
         </div>
         <div className="dir-ens-sub">
           {parseDate(lesson.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-          {'\u00a0· '}{formatTimeRange(lesson.startTime, lesson.endTime)}
+          {'\u00a0· '}{keepTimes(formatTimeRange(lesson.startTime, lesson.endTime))}
           {'\u00a0· '}<EmailText>{lesson.teacherName || lesson.teacherEmail || ''}</EmailText>
-          {lesson.payrollMinutes ? ` · ${lesson.payrollMinutes} min` : ''}
-          {lesson.location ? ` · ${lesson.location}` : ''}
+          {lesson.payrollMinutes ? `\u00a0· ${lesson.payrollMinutes} min` : ''}
+          {lesson.location ? `\u00a0· ${lesson.location}` : ''}
         </div>
         {(lesson.repertoireComposer || lesson.repertoireTitle) && (
           <div className="dir-ens-sub">
@@ -149,7 +149,7 @@ function LessonDirectorRow({ lesson, studentName, onNavigate }: {
         {(lesson.teacherInitials || lesson.studentInitials) && (
           <div className="dir-ens-sub">
             {lesson.teacherInitials ? `T: ${lesson.teacherInitials}` : ''}
-            {lesson.teacherInitials && lesson.studentInitials ? ' · ' : ''}
+            {lesson.teacherInitials && lesson.studentInitials ? '\u00a0· ' : ''}
             {lesson.studentInitials ? `S: ${lesson.studentInitials}` : ''}
           </div>
         )}

@@ -12,7 +12,7 @@ export function EditedByLine({ updatedAt, updatedBy }: Props) {
   if (!updatedAt) return null;
   return (
     <div className="dir-field-hint" style={{ marginTop: -2, marginBottom: 10 }}>
-      Edited by {updatedBy || 'a director'} · {relativeTime(updatedAt)}
+      Edited by {updatedBy || 'a director'}&nbsp;· {relativeTime(updatedAt)}
     </div>
   );
 }

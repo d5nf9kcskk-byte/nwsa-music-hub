@@ -6,7 +6,7 @@ import { useEnsembles } from '../hooks/useEnsembles';
 import { useStudents } from '../hooks/useStudents';
 import { useEvents } from '../hooks/useEvents';
 import {
-  todayStr, parseDate, formatTimeRange, ensembleColor,
+  todayStr, parseDate, formatTimeRange, keepTimes, ensembleColor,
   collegeEnsembles, collegeClasses, groupKindLabel,
 } from '../utils';
 import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
@@ -62,12 +62,12 @@ export function CollegeView({ onNavigate }: { onNavigate: DirNavigate }) {
             {e.name} <ChevronRight size={14} style={{ verticalAlign: '-2px', opacity: 0.5 }} />
           </div>
           <div className="dir-ens-sub">
-            {e.courseCode ? `${e.courseCode} · ` : ''}
-            {kind ? `${kind} · ` : ''}
+            {e.courseCode ? `${e.courseCode}\u00a0· ` : ''}
+            {kind ? `${kind}\u00a0· ` : ''}
             {count} student{count === 1 ? '' : 's'}
-            {e.term ? ` · ${e.term}` : ''}
-            {e.conductorName ? ` · ${e.conductorName}` : ''}
-            {next && ` · next ${parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${next.startTime ? ` ${formatTimeRange(next.startTime, next.endTime)}` : ''}`}
+            {e.term ? `\u00a0· ${e.term}` : ''}
+            {e.conductorName ? `\u00a0· ${e.conductorName}` : ''}
+            {next && `\u00a0· next ${parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${next.startTime ? ` ${keepTimes(formatTimeRange(next.startTime, next.endTime))}` : ''}`}
           </div>
         </button>
         <button

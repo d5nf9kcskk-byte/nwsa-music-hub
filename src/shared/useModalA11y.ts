@@ -35,6 +35,8 @@ export function overlayKeys(me: object, el: HTMLElement, close: () => void) {
     if (e.key === 'Escape') {
       answered = e;
       e.stopPropagation();
+      // The key is used up: left to the browser, it would also close the question `close` may just have put up.
+      e.preventDefault();
       close();
       return;
     }

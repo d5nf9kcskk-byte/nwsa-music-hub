@@ -8,14 +8,16 @@ import { useStudents } from '../hooks/useStudents';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { whenQueued } from '../writeStatus';
-import { parseDate, formatTimeRange, musicEnsembles, todayStr } from '../utils';
+import { parseDate, formatTimeRange, keepTimes, musicEnsembles, todayStr } from '../utils';
 import { currentTerm } from '../../shared/concertCheckin';
 import { ORG } from '../../org';
 import { appendInScoreOrder, sortIntoScoreOrder } from './runningOrder';
 import type { Jury } from '../types';
 import { studentMatchesQuery } from '../studentSearch';
 import { backdropClose } from '../../shared/backdropClose';
+import { useLeaveForm } from '../useLeaveForm';
 import { GrowTextarea } from '../../shared/GrowTextarea';
+import '../locations/locations.css';
 
 /**
  * Juries (#juries) — a place to start getting organized, on purpose.
@@ -40,7 +42,7 @@ export function JuriesView() {
         {loading && juries.length === 0 && <div className="dir-loc-empty">Loading…</div>}
         {!loading && juries.length === 0 && (
           <div className="dir-empty-inline">
-            No juries yet. Tap <strong>New Jury</strong> — “String Juries” and a term is enough to start.
+            No juries yet. Tap <strong>New Jury</strong>: “String Juries” and a term is enough to start.
           </div>
         )}
 
@@ -53,7 +55,7 @@ export function JuriesView() {
                 {[
                   j.term,
                   j.date
-                    ? `${parseDate(j.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${j.startTime ? ` ${formatTimeRange(j.startTime, j.endTime)}` : ''}`
+                    ? `${parseDate(j.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${j.startTime ? ` ${keepTimes(formatTimeRange(j.startTime, j.endTime))}` : ''}`
                     : 'date not set',
                   j.location,
                   j.studentIds?.length ? `${j.studentIds.length} in the order` : null,
@@ -104,7 +106,8 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  const { typed, leave } = useLeaveForm({ name, term, date, startTime, endTime, location, panel, notes, order });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
 
   const byId = useMemo(() => Object.fromEntries(students.map(s => [s.id, s])), [students]);
   // Classes included on purpose: a college theory section can sit juries too.
@@ -149,12 +152,12 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={jury ? 'Edit jury' : 'New jury'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{jury ? 'Edit Jury' : 'New Jury'}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           <div className="dir-field">
@@ -192,12 +195,12 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
 
           <div className="dir-field">
             <label className="dir-label">Panel</label>
-            <GrowTextarea className="dir-input" rows={2} value={panel} onChange={e => setPanel(e.target.value)} placeholder="Who's hearing them — one per line" />
+            <GrowTextarea className="dir-input" rows={2} value={panel} onChange={e => setPanel(e.target.value)} placeholder="Who's hearing them, one per line" />
           </div>
 
           <div className="dir-field">
             <label className="dir-label">Running order ({order.length})</label>
-            <div className="dir-field-hint">Add a whole group or search one student at a time; arrows move them. Nothing here fixes a time — the order is just an order.</div>
+            <div className="dir-field-hint">Add a whole group or search one student at a time; arrows move them. Nothing here fixes a time: the order is just an order.</div>
             {order.map((id, i) => (
               <div key={id} className="dir-ens-row">
                 <span className="dir-ens-swatch" style={{ background: 'var(--dir-border)' }}>{i + 1}</span>
@@ -233,7 +236,7 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
                 className="dir-btn dir-btn-ghost" style={{ flex: '1 0 auto' }}
                 disabled={order.length < 2}
                 onClick={() => setOrder(o => sortIntoScoreOrder(o, byId))}
-                title="Sort into score order — winds, brass, percussion, strings"
+                title="Sort into score order: winds, brass, percussion, strings"
               >
                 <ArrowDownWideNarrow size={15} style={{ verticalAlign: '-3px' }} /> Score order
               </button>
@@ -267,7 +270,7 @@ function JuryForm({ jury, onSave, onDelete, onClose }: {
 
           <div className="dir-field">
             <label className="dir-label">Notes</label>
-            <RichTextArea value={notes} onChange={setNotes} rows={4} placeholder="Anything not settled yet — requirements, scales, who still owes a form…" />
+            <RichTextArea value={notes} onChange={setNotes} rows={4} placeholder="Anything not settled yet: requirements, scales, who still owes a form…" />
           </div>
 
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>

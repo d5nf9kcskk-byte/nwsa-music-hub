@@ -8,6 +8,7 @@ import type { CampusLocation } from '../types';
 import './locations.css';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
+import { useLeaveForm } from '../useLeaveForm';
 
 interface Props {
   onClose: () => void;
@@ -48,8 +49,8 @@ export function LocationsManager({ onClose }: Props) {
         <div className="dir-drawer-body">
           {!loading && locations.length === 0 && (
             <div className="dir-loc-empty">
-              No locations yet. Add the rooms you use on events — students see
-              "Room 121 — Band Hall" plus directions instead of a bare room number.
+              No locations yet. Add the rooms you use on events; students see
+              "Room 121: Band Hall" plus directions instead of a bare room number.
             </div>
           )}
           {locations.map(loc => (
@@ -58,7 +59,7 @@ export function LocationsManager({ onClose }: Props) {
               <div className="dir-loc-info">
                 <div className="dir-loc-name">
                   {loc.room}
-                  {loc.label && <span className="dir-loc-label"> — {loc.label}</span>}
+                  {loc.label && <span className="dir-loc-label">: {loc.label}</span>}
                 </div>
                 {loc.directions && <div className="dir-loc-sub">{loc.directions}</div>}
               </div>
@@ -97,7 +98,8 @@ function LocationForm({ location, onSave, onDelete, onBack, onClose }: FormProps
   const [mapAnchor, setMapAnchor] = useState(location?.mapAnchor ?? '');
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
+  const { typed, leave } = useLeaveForm({ room, label, directions, mapAnchor });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), true, { closeOnBack: true });
 
   const valid = room.trim() && label.trim();
 
@@ -129,13 +131,13 @@ function LocationForm({ location, onSave, onDelete, onBack, onClose }: FormProps
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={location ? 'Edit Location' : 'New Location'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
+          <button className="dir-drawer-back" onClick={() => leave(onBack)}><ChevronLeft size={18} /> Back</button>
           <span className="dir-drawer-title">{location ? 'Edit Location' : 'New Location'}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           {location && <EditedByLine updatedAt={location.updatedAt} updatedBy={location.updatedBy} />}
@@ -173,7 +175,7 @@ function LocationForm({ location, onSave, onDelete, onBack, onClose }: FormProps
           )}
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onBack}>Back</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onBack)}>Back</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !valid}>
             {saving ? 'Saving…' : 'Save'}
           </button>

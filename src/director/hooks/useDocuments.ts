@@ -70,7 +70,7 @@ export function useDocuments() {
       // Once the undo window lapses the delete is final, so the uploaded file
       // goes too — otherwise a "deleted" handbook stays readable forever at
       // its old Storage URL (audit rec #6). External links are left alone.
-      offerUndo('documents', id, data, `Deleted "${gone.title}" — restore?`, undefined,
+      offerUndo('documents', id, data, `Deleted "${gone.title}". Restore?`, undefined,
         () => { void deleteStoredFile(gone.file?.url); });
     }
   }

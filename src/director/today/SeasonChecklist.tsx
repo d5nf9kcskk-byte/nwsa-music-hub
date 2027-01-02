@@ -9,6 +9,7 @@ import { todayStr, addDays } from '../utils';
 import type { DirNavigate } from '../types-nav';
 import './seasonChecklist.css';
 import { backdropClose } from '../../shared/backdropClose';
+import { ask } from '../../shared/overlayBack';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -42,7 +43,7 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
     {
       done: futureEvents > 10,
       label: 'Season calendar loaded',
-      detail: futureEvents > 10 ? `${futureEvents} upcoming events on the calendar` : 'Fewer than 10 upcoming events — load or import the season',
+      detail: futureEvents > 10 ? `${futureEvents} upcoming events on the calendar` : 'Fewer than 10 upcoming events: load or import the season',
       action: () => onNavigate(__ORG_PERSONNEL__ ? 'schedule' : 'setup'),
       actionLabel: __ORG_PERSONNEL__ ? 'Open Schedule' : 'Open Setup and tools',
     },
@@ -80,7 +81,7 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
   const doneCount = items.filter(i => i.done).length;
 
   async function graduateSeniors() {
-    if (!window.confirm(`Mark all ${seniors.length} active 12th-graders as Graduated? They leave rosters and rolls immediately.`)) return;
+    if (!(await ask(`Mark all ${seniors.length} active 12th-graders as Graduated? They leave rosters and rolls immediately.`, 'Mark graduated'))) return;
     setBusy(true);
     const label = `Class of ${new Date().getFullYear()}`;
     try {
@@ -116,7 +117,7 @@ export function SeasonChecklist({ onNavigate, onClose }: { onNavigate: DirNaviga
             </div>
           ))}
           <div className="dir-field-hint" style={{ marginTop: 10 }}>
-            This list recomputes from live data — items check themselves off as the work gets done.
+            This list recomputes from live data: items check themselves off as the work gets done.
           </div>
         </div>
       </div>

@@ -28,7 +28,7 @@ import { fmtAt as when, useBroadcastTo, useBroadcasts, useMailLeft, useSectionLi
 import { useMinuteTick } from '../hooks/useAnnouncements';
 import { WhenCard, SendWhen } from '../components/WhenFields';
 import { deviceElsewhere, fmtWhen, momentOf, tomorrowMorning } from '../../shared/whenPick';
-import { registerOverlayClose } from '../../shared/overlayBack';
+import { ask, registerOverlayClose } from '../../shared/overlayBack';
 import { keepTimes } from '../utils';
 import {
   BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, contractedSections, hasTaxId, linkOk, officeDraftKey, chosenPlayers, inboxRows, previewReach, sentCount, rowLabel, messageQuestion, newestLine,
@@ -328,7 +328,7 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
     if (hasTaxId(`${subject}\n${body}`)) { setTaxId(true); return; }
     const at = later ? momentOf(sendDate, sendTime, TZ) : undefined;
     if (later && (at === undefined || at <= Date.now())) return;
-    if (!window.confirm(messageQuestion(players.length, mails ? reach.send : 0, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined))) return;
+    if (!(await ask(messageQuestion(players.length, mails ? reach.send : 0, target, at ? fmtWhen(at, TZ, deviceElsewhere(TZ)) : undefined), 'Send'))) return;
     setBusy(true); setFailed(false);
     const ok = await send({
       audience, subject, body, sendAt: at, email: mails,
@@ -439,7 +439,7 @@ function Sent({ events, openId }: { events: CalendarEvent[]; openId: string | nu
   const now = useMinuteTick(); // a scheduled message turns to Waiting at its time
   const [cancelFailed, setCancelFailed] = useState<string | null>(null);
   async function cancelOne(b: Broadcast) {
-    if (!window.confirm(`Cancel “${b.subject}”? It will not be sent.`)) return;
+    if (!(await ask(`Cancel “${b.subject}”? It will not be sent.`, 'Cancel it', 'Keep it'))) return;
     setCancelFailed(null);
     if (!(await cancel(b.id))) setCancelFailed(b.id);
   }

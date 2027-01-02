@@ -1,6 +1,7 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
 import { useState } from 'react';
+import { useBackCloses, useLeaveForm } from '../useLeaveForm';
 import { customKey, tallyKey, TALLY_POINTS_MAX, type GradeCategory } from '../../shared/ensembleGrades';
 
 /**
@@ -18,12 +19,14 @@ export function OwnColumnForm({ mode, plan, onAdd, onCancel }: {
   const [name, setName] = useState('');
   const [catId, setCatId] = useState(plan[plan.length - 1]?.id ?? '');
   const [points, setPoints] = useState('2');
+  const { typed, leave } = useLeaveForm({ name, catId, points });
+  useBackCloses(() => leave(onCancel));
   const pts = Number(points);
   const catLabel = plan.find(c => c.id === catId)?.label ?? '';
   const key = mode === 'grade' ? customKey(catId, name) : tallyKey(catId, pts, name);
 
   return (
-    <form className="gb-form" onSubmit={e => { e.preventDefault(); if (key) onAdd(key); }}>
+    <form className="gb-form" data-typed={typed} onSubmit={e => { e.preventDefault(); if (key) onAdd(key); }}>
       <label className="gb-field">
         <span>{mode === 'grade' ? 'Column name' : 'What is being counted'}</span>
         <LineBox className="dir-input" value={name} maxLength={40} autoFocus
@@ -51,7 +54,7 @@ export function OwnColumnForm({ mode, plan, onAdd, onCancel }: {
       </p>
       <div className="gb-form-buttons">
         <button type="submit" className="dir-tool-btn primary" disabled={!key}>Add the column</button>
-        <button type="button" className="dir-tool-btn" onClick={onCancel}>Cancel</button>
+        <button type="button" className="dir-tool-btn" onClick={() => leave(onCancel)}>Cancel</button>
       </div>
     </form>
   );

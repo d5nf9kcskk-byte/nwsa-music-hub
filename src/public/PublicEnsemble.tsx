@@ -11,7 +11,7 @@ import { useAnnouncements, visibleAnnouncements, useMinuteTick } from '../direct
 import { useRepertoire } from '../director/hooks/useRepertoire';
 import { useDocuments } from '../director/hooks/useDocuments';
 import { useSeatingCharts } from '../director/hooks/useSeatingCharts';
-import { todayStr, formatTimeRange, formatTime, ensembleColor, ensembleDisplayName, pieceEnsembleIds, isPublished, isClassGroup, groupKindLabel, WEEKDAY_LABELS } from '../director/utils';
+import { todayStr, formatTimeRange, keepTimes, formatTime, ensembleColor, ensembleDisplayName, pieceEnsembleIds, isPublished, isClassGroup, groupKindLabel, WEEKDAY_LABELS } from '../director/utils';
 import { PubEventCard } from './components/PubEventCard';
 import { audienceEnsembleIds } from '../shared/requiredAudience';
 import { PubAnnouncements } from './components/PubAnnouncements';
@@ -261,7 +261,7 @@ export function PublicEnsemble() {
             // Which days it meets — "Tue · Thu" is half of "when is my class",
             // and the page only ever carried the other half.
             meetingDaysLabel(ensemble.meetingDays),
-            formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime) || null,
+            keepTimes(formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime)) || null,
           ].filter(Boolean).join('\u00a0· ')}
         </div>
         {/* The semester this group runs, stored on the group — a class with
@@ -275,7 +275,7 @@ export function PublicEnsemble() {
           <Link to={`/event/${nextEvent.id}`} className="pub-ghero-next">
             <span>{t('misc.next')}:</span>
             {fmtShortDate(nextEvent.date)}
-            {nextEvent.startTime ? `\u00a0· ${formatTime(nextEvent.startTime)}` : ''}
+            {nextEvent.startTime ? `\u00a0· ${keepTimes(formatTime(nextEvent.startTime))}` : ''}
             {'\u00a0· '}{nextEvent.title || nextEvent.type}
             <ChevronRight size={15} style={{ marginLeft: 'auto', flex: 'none' }} />
           </Link>

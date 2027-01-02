@@ -1,11 +1,11 @@
 import { registerSW } from 'virtual:pwa-register';
 import { ORG } from './org';
+import { ask } from './shared/overlayBack';
 
 // Injected by vite (`define` in vite.config.ts): the deployed commit's short
 // SHA, or 'dev' for a local build. Deterministic per commit, so it never
 // perturbs the precache hash across the deploy cron's 4-hourly rebuilds.
 declare const __BUILD_ID__: string;
-declare const __ORG_PERSONNEL__: boolean;
 
 /** Short SHA of the build this tab is RUNNING (not the one on the server). */
 export const BUILD_ID: string = __BUILD_ID__;
@@ -14,11 +14,10 @@ export const BUILD_ID: string = __BUILD_ID__;
 // without waiting for a cold start.
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
-// Personnel builds: the last field anyone typed in, for Refresh's question
-// below. Once its screen closes (saved or cancelled) it leaves the page and
-// no longer counts.
+// The last field anyone typed in, for Refresh's question below. Once its
+// screen closes (saved or cancelled) it leaves the page and no longer counts.
 let typedIn: EventTarget | null = null;
-if (__ORG_PERSONNEL__) document.addEventListener('input', e => { typedIn = e.target; }, true);
+document.addEventListener('input', e => { typedIn = e.target; }, true);
 
 /**
  * The live registration, kept so the director menu can force an update check
@@ -144,15 +143,15 @@ function promptRefresh(onAccept: () => void) {
     `<button type="button" data-act="later" style="${btn}border:1px solid currentColor;background:transparent;color:inherit;">Later</button>` +
     `<button type="button" data-act="refresh" style="${btn}border:none;background:${c.btn};color:${c.btnInk};">Refresh</button>` +
     '</span>';
-  // Personnel builds ask first while anything could hold unsaved words:
-  // Refresh reloads the page. Any dialog, drawer, sheet or editor page, or a
-  // field typed in that is still on the page.
-  toast.querySelector('[data-act="refresh"]')!.addEventListener('click', __ORG_PERSONNEL__ ? () => {
+  // Ask first while anything could hold unsaved words: Refresh reloads the
+  // page. Any dialog, drawer, sheet or editor page, or a field typed in that is
+  // still on the page.
+  toast.querySelector('[data-act="refresh"]')!.addEventListener('click', async () => {
     const busy = document.querySelector('[role="dialog"], [aria-modal="true"], .dir-drawer-overlay, .dir-assign-form-page')
       || (typedIn instanceof Node && typedIn.isConnected);
-    if (busy && !window.confirm('Refresh now? Anything on this screen you have not saved is lost.')) return;
+    if (busy && !(await ask('Refresh now? Anything on this screen you have not saved is lost.', 'Refresh'))) return;
     onAccept();
-  } : onAccept);
+  });
   toast.querySelector('[data-act="later"]')!.addEventListener('click', () => {
     laterThisVisit = true;
     toast.remove();

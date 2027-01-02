@@ -1,6 +1,6 @@
 import type { CalendarEvent } from '../../director/types';
 import { formatTime } from '../../director/utils';
-import { changeNoteFor } from '../../shared/changeNoteEs';
+import { changeNoteFor, noteWithWord } from '../../shared/changeNoteEs';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -13,7 +13,7 @@ declare const __ORG_PERSONNEL__: boolean;
  */
 export function eventDescription(event: CalendarEvent, note: string | undefined = event.changeNote): string {
   const descParts: string[] = [];
-  if (note) descParts.push(`⚠ Changed: ${note}`);
+  if (note) descParts.push(`⚠ ${noteWithWord(note)}`);
   // Before the logistics: whoever saves this to their phone needs to know the
   // block is not all ours before they read a call time against it.
   if (event.slot) descParts.push(event.slot);

@@ -1,4 +1,5 @@
 import { FileText, Trash2 } from 'lucide-react';
+import { ask } from '../../shared/overlayBack';
 
 export interface DraftItem {
   id: string;
@@ -19,7 +20,7 @@ export function DraftsList({ items, onOpen, onDelete, label = 'Drafts' }: {
   if (items.length === 0) return null;
   return (
     <section className="dir-drafts" aria-label={label}>
-      <div className="dir-label">{label} ({items.length}) · kept on this device</div>
+      <div className="dir-label">{label} ({items.length})&nbsp;· kept on this device</div>
       {items.map(d => (
         <div key={d.id} className="dir-ens-row" onClick={() => onOpen(d.id)}>
           <FileText size={18} aria-hidden="true" style={{ flex: '0 0 auto', color: 'var(--dir-text-muted)' }} />
@@ -32,9 +33,9 @@ export function DraftsList({ items, onOpen, onDelete, label = 'Drafts' }: {
             type="button"
             className="dir-icon-btn"
             aria-label={`Delete draft: ${d.title}`}
-            onClick={e => {
+            onClick={async e => {
               e.stopPropagation();
-              if (window.confirm('Delete this draft? It cannot be brought back.')) onDelete(d.id);
+              if (await ask('Delete this draft? It cannot be brought back.', 'Delete')) onDelete(d.id);
             }}
           >
             <Trash2 size={16} />

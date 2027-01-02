@@ -1,5 +1,6 @@
 import { LineBox } from '../../shared/LineBox';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackCloses, useLeaveForm } from '../useLeaveForm';
 import {
   Download, RefreshCw, Camera, Trash2, Settings, CheckCircle2, LogIn, ExternalLink, Radio, Clock, Search, Plus, Pencil,
   ChevronLeft, ChevronRight,
@@ -21,7 +22,7 @@ import { useMinuteTick } from '../hooks/useAnnouncements';
 import { addDays, checkinCandidateEvents, ensembleDisplayName, todayStr } from '../utils';
 import type { ConcertCheckin, CalendarEvent, Ensemble } from '../types';
 import type { DirNavigate } from '../types-nav';
-import { registerOverlayClose } from '../../shared/overlayBack';
+import { ask, mayLeave, registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 import './checkin.css';
 import { EmailText } from '../../shared/EmailText';
@@ -190,12 +191,12 @@ export function CheckinView({ onNavigate }: { onNavigate?: DirNavigate }) {
         <button type="button" className="dir-tool-btn" onClick={exportCsv} disabled={checkins.length === 0}>
           <Download size={16} /> Download CSV (all concerts)
         </button>
-        <button type="button" className="dir-tool-btn" onClick={() => setShowSettings(s => !s)}>
+        <button type="button" className="dir-tool-btn" onClick={() => mayLeave(() => setShowSettings(s => !s))}>
           <Settings size={16} /> Settings
         </button>
       </div>
 
-      {showSettings && <SettingsPanel settings={settings} save={save} domains={domains} />}
+      {showSettings && <SettingsPanel settings={settings} save={save} domains={domains} onClose={() => setShowSettings(false)} />}
 
       <section className="dir-card dir-checkin-concerts">
         <h3><Radio size={16} /> Concerts</h3>
@@ -295,7 +296,7 @@ function ScanBoard({ rows, loading, showConcert, tallies, stationOn, onPhoto, on
       {openCount > 0 && (
         <div className="dir-checkin-alert">
           {openCount} {openCount === 1 ? 'student has' : 'students have'} checked in but not out.
-          They get no credit until they do — worth an announcement from the stage
+          They get no credit until they do: worth an announcement from the stage
           before everyone leaves.
         </div>
       )}
@@ -412,7 +413,7 @@ function ConcertInfo({ event, ensembleMap, checkins, settings, domains, now, big
         )}
         {!enabled && <span className="dir-checkin-pill">No station</span>}
       </div>
-      <div className="dir-field-hint">{fmtShortDate(event.date)} · {ensText}</div>
+      <div className="dir-field-hint">{fmtShortDate(event.date)}&nbsp;· {ensText}</div>
       {enabled && (
         <div className="dir-field-hint">
           <span className={`dir-checkin-pill ${state}`}>
@@ -421,9 +422,9 @@ function ConcertInfo({ event, ensembleMap, checkins, settings, domains, now, big
               : state === 'closed' ? 'Closed'
               : 'Not collecting'}
           </span>
-          {win ? ` · station ${clock(win.opensAt)} – ${clock(win.closesAt)}` : ''}
-          {cutoff ? ` · arrivals until ${clock(cutoff)}` : ''}
-          {!big && <> · <strong>{ins.size} in, {outs.size} out</strong></>}
+          {win ? `\u00a0· station ${clock(win.opensAt)} – ${clock(win.closesAt)}` : ''}
+          {cutoff ? `\u00a0· arrivals until ${clock(cutoff)}` : ''}
+          {!big && <>&nbsp;· <strong>{ins.size} in, {outs.size} out</strong></>}
         </div>
       )}
       {!enabled && event.status === 'Cancelled' && (
@@ -473,12 +474,12 @@ function Row({ row, showConcert, tally, onPhoto, onRemove }: {
         <div className="dir-checkin-name">{row.studentName}</div>
         <div className="dir-field-hint">
           {[row.grade, row.instrument].filter(Boolean).join('\u00a0· ')}
-          {showConcert ? ` · ${row.eventTitle}` : ''}
-          {row.attendance ? ` · ${row.attendance === 'required' ? 'Required' : 'Optional'}` : ''}
+          {showConcert ? `\u00a0· ${row.eventTitle}` : ''}
+          {row.attendance ? `\u00a0· ${row.attendance === 'required' ? 'Required' : 'Optional'}` : ''}
         </div>
         <div className="dir-field-hint dir-checkin-email"><EmailText>{row.email}</EmailText></div>
         {tally && (
-          <div className="dir-field-hint">This semester: {tally.required} required · {tally.optional} optional</div>
+          <div className="dir-field-hint">This semester: {tally.required} required&nbsp;· {tally.optional} optional</div>
         )}
       </div>
       <div className="dir-checkin-times">
@@ -506,8 +507,8 @@ function Row({ row, showConcert, tally, onPhoto, onRemove }: {
         {(row.in || row.out) && (
           <button type="button" className="dir-tool-btn danger dir-checkin-remove" title="Remove the check-in"
             aria-label={`Remove ${row.studentName}'s check-in`}
-            onClick={() => {
-              if (!confirm(`Remove ${row.studentName}'s check-in?`)) return;
+            onClick={async () => {
+              if (!(await ask(`Remove ${row.studentName}'s check-in?`, 'Remove'))) return;
               // BOTH scans. Removing only the arrival left the departure
               // behind, and a row with an out and no in renders no button at
               // all — so the leftover could never be cleared from this screen,
@@ -549,8 +550,8 @@ function PhotoModal({ record, onClose }: { record: ConcertCheckin; onClose: () =
   return (
     <div className="dir-checkin-modal" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="dir-checkin-modal-body" onClick={e => e.stopPropagation()}>
-        <h3>{record.studentName} — {record.kind === 'in' ? 'check-in' : 'check-out'}</h3>
-        <p className="dir-field-hint">{record.eventTitle} · {record.eventDate}</p>
+        <h3>{record.studentName}: {record.kind === 'in' ? 'check-in' : 'check-out'}</h3>
+        <p className="dir-field-hint">{record.eventTitle}&nbsp;· {record.eventDate}</p>
         {error && <p className="dir-field-hint">{error}</p>}
         {!error && !url && <p className="dir-field-hint">Loading the photo…</p>}
         {url && <img src={url} alt={`${record.studentName} at ${record.eventTitle}`} />}
@@ -561,7 +562,8 @@ function PhotoModal({ record, onClose }: { record: ConcertCheckin; onClose: () =
 }
 
 /** Accepted domains and the per-semester obligation. */
-function SettingsPanel({ settings, save, domains }: {
+function SettingsPanel({ settings, save, domains, onClose }: {
+  onClose: () => void;
   settings: { emailDomains?: string[]; goals?: Record<string, { required?: number; optional?: number }> };
   save: (patch: Record<string, unknown>) => Promise<void>;
   domains: string[];
@@ -580,9 +582,12 @@ function SettingsPanel({ settings, save, domains }: {
   // one rather than saving something Drive will 404 on at 15 past the hour.
   const folderId = driveFolderIdFrom(folderValue);
   const folderBad = !!folderValue.trim() && !folderId;
+  const [savedAs, setSavedAs] = useState<object>({ draft, goals });
+  const { typed, leave } = useLeaveForm({ draft, goals, folder: !!folder.trim() && folderId !== sync.driveFolderId }, { folder: false, ...savedAs });
+  useBackCloses(() => leave(onClose));
 
   return (
-    <div className="dir-card dir-checkin-settings">
+    <div className="dir-card dir-checkin-settings" data-typed={typed}>
       <label className="dir-label">Accepted school email domains</label>
       <div className="dir-field-hint">
         Comma-separated, without the @. Students currently have to use {domainsLabel(domains) || 'any address'}.
@@ -662,7 +667,7 @@ function SettingsPanel({ settings, save, domains }: {
         onClick={() => void save({
           emailDomains: draft.split(',').map(d => d.trim().replace(/^@/, '')).filter(Boolean),
           goals,
-        })}
+        }).then(() => setSavedAs({ draft, goals }))}
       >
         <RefreshCw size={14} /> Save settings
       </button>

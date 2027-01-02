@@ -44,7 +44,7 @@ export async function emergencyContactsCsv(
       try {
         const bytes = new Uint8Array(await (await signedPdf(r.signedPdfPath)).arrayBuffer());
         read = readFields(addedText(await textOf(bytes), blank), spots);
-        if (!Object.keys(read).length) note = 'Nothing readable — open the signed form';
+        if (!Object.keys(read).length) note = 'Nothing readable: open the signed form';
       } catch {
         note = 'Could not open the signed form';
       }

@@ -6,6 +6,7 @@ import { OFFICE_TOPIC_LABELS } from '../../shared/labels';
 import type { ParentMessage, ParentMessageTopic } from '../types';
 import './messages.css';
 import { EmailText } from '../../shared/EmailText';
+import { ask } from '../../shared/overlayBack';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
@@ -59,7 +60,7 @@ export function MessagesView() {
   function replyHref(m: ParentMessage): string {
     const subject = encodeURIComponent(`Re: your message to ${ORG.orgShortName}`);
     const body = encodeURIComponent(
-      `Hi ${m.parentName.split(' ')[0]},\n\n\n\n—\nReplying to your ${TOPIC_LABELS[m.topic]} message sent ${fmtWhen(m.submittedAt)}:\n> ${m.message.replace(/\n/g, '\n> ')}`,
+      `Hi ${m.parentName.split(' ')[0]},\n\n\n\n\nReplying to your ${TOPIC_LABELS[m.topic]} message sent ${fmtWhen(m.submittedAt)}:\n> ${m.message.replace(/\n/g, '\n> ')}`,
     );
     // The address is the sender's own typing: encoded like the rest, so a
     // ? or & in it cannot add anything to the reply.
@@ -128,7 +129,7 @@ export function MessagesView() {
                 )}
                 <button
                   className="dir-tool-btn dir-msg-delete"
-                  onClick={() => { if (window.confirm('Delete this message permanently?')) void remove(m.id); }}
+                  onClick={async () => { if (await ask('Delete this message permanently?', 'Delete')) void remove(m.id); }}
                 >
                   <Trash2 size={15} /> Delete
                 </button>

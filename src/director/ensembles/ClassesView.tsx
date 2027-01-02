@@ -5,7 +5,7 @@ import { EnsembleRosterEditor } from './EnsembleRosterEditor';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useStudents } from '../hooks/useStudents';
 import { useEvents } from '../hooks/useEvents';
-import { todayStr, parseDate, formatTimeRange, ensembleColor, highSchoolClasses, isClassGroup, groupKindLabel } from '../utils';
+import { todayStr, parseDate, formatTimeRange, keepTimes, ensembleColor, highSchoolClasses, isClassGroup, groupKindLabel } from '../utils';
 import { DirPageHead, MoreRow } from '../quiet/DirPageHead';
 import type { DirNavigate } from '../types-nav';
 
@@ -47,7 +47,7 @@ export function ClassesView({ onNavigate }: { onNavigate: DirNavigate }) {
 
         {classes.length === 0 ? (
           <div className="dir-empty-inline">
-            No classes yet — tap <strong>New Class</strong>{__ORG_PERSONNEL__ ? ' to create one.' : ' to create one, or open Setup and tools in the menu for the NWSA theory, choir and string master classes.'}
+            No classes yet. Tap <strong>New Class</strong>{__ORG_PERSONNEL__ ? ' to create one.' : ' to create one, or open Setup and tools in the menu for the NWSA theory, choir and string master classes.'}
           </div>
         ) : (
           classes.map(e => {
@@ -64,9 +64,9 @@ export function ClassesView({ onNavigate }: { onNavigate: DirNavigate }) {
                   <div className="dir-ens-name">{e.name} <ChevronRight size={14} style={{ verticalAlign: '-2px', opacity: 0.5 }} /></div>
                   <div className="dir-ens-sub">
                     {count} student{count === 1 ? '' : 's'}
-                    {count === 0 && ' — add some below'}
-                    {` · ${groupKindLabel(e)}`}
-                    {next && ` · next meeting ${parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${next.startTime ? ` ${formatTimeRange(next.startTime, next.endTime)}` : ''}`}
+                    {count === 0 && '. Add some below'}
+                    {`\u00a0· ${groupKindLabel(e)}`}
+                    {next && `\u00a0· next meeting ${parseDate(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${next.startTime ? ` ${keepTimes(formatTimeRange(next.startTime, next.endTime))}` : ''}`}
                   </div>
                 </button>
                 <button

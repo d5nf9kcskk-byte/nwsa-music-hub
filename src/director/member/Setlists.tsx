@@ -9,6 +9,7 @@ import { bookSpans, partWords, pieceStarts, type BookPiece, type ReaderMarks } f
 import { PartRefused } from './playerPage';
 import { rightsBlock, type PartRights } from '../../shared/partRights';
 import { removeSetlist, saveSetlist } from './libraryStore';
+import { ask } from '../../shared/overlayBack';
 
 /** The standalone reader (docs/fair-copy/reader-standalone.md): its words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
 declare const __ORG_STANDALONE__: boolean;
@@ -149,8 +150,8 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
     }
   }
 
-  function remove(l: Setlist) {
-    if (!window.confirm(`Delete the setlist “${l.name}”? The pieces in it stay in your library.`)) return;
+  async function remove(l: Setlist) {
+    if (!(await ask(`Delete the setlist “${l.name}”? The pieces in it stay in your library.`, 'Delete'))) return;
     setEditing('');
     removeSetlist(owner, l.id).catch(() => onError(__ORG_STANDALONE__ ? `${l.name}: it was not deleted.` : `${l.name}: the Hub would not delete it.`));
   }

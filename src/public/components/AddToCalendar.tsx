@@ -54,7 +54,7 @@ function fold(line: string): string {
 }
 
 function buildIcs(event: CalendarEvent, ensembleName?: string): string {
-  const summary = event.title || (ensembleName ? (__ORG_PERSONNEL__ ? `${ensembleName}: ${event.type}` : `${ensembleName} — ${event.type}`) : event.type);
+  const summary = event.title || (ensembleName ? (__ORG_PERSONNEL__ ? `${ensembleName}: ${event.type}` : `${ensembleName}: ${event.type}`) : event.type);
   const location = [event.location, event.venueAddress].filter(Boolean).join(', ');
 
   // Concerts with a call time start the calendar entry AT call time — that is
@@ -102,7 +102,7 @@ function buildIcs(event: CalendarEvent, ensembleName?: string): string {
    for Apple Calendar and Outlook). iOS keeps .ics: it opens straight into
    the Apple Calendar add sheet. */
 function googleCalendarUrl(event: CalendarEvent, ensembleName?: string): string {
-  const summary = event.title || (ensembleName ? (__ORG_PERSONNEL__ ? `${ensembleName}: ${event.type}` : `${ensembleName} — ${event.type}`) : event.type);
+  const summary = event.title || (ensembleName ? (__ORG_PERSONNEL__ ? `${ensembleName}: ${event.type}` : `${ensembleName}: ${event.type}`) : event.type);
   const location = [event.location, event.venueAddress].filter(Boolean).join(', ');
   const arriveBy = event.type === 'Concert' && event.callTime ? event.callTime : event.startTime;
 

@@ -10,7 +10,9 @@ import { todayStr, musicEnsembles, WEEKDAY_LABELS, parseDate } from '../utils';
 import { useModalA11y } from '../../shared/useModalA11y';
 import type { Student, Ensemble, RosterOverride } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
+import { useLeaveForm } from '../useLeaveForm';
 import { plainError } from '../../shared/plainError';
+import { ask } from '../../shared/overlayBack';
 
 /**
  * Rotations — the single reference point for standing weekly rotations
@@ -126,13 +128,13 @@ export function RotationsView() {
   const expired = groups.filter(inert);
 
   async function handleDelete(g: RotationGroup) {
-    if (!window.confirm(
-      `Remove ${g.student.name}'s standing rotation? They stay a member of both ensembles — `
-      + 'to take them out of an ensemble entirely, use the Roster.',
-    )) return;
+    if (!(await ask(
+      `Remove ${g.student.name}'s standing rotation? They stay a member of both ensembles; `
+      + 'to take them out of an ensemble entirely, use the Roster.', 'Remove',
+    ))) return;
     setError('');
     try {
-      await deleteOverrides(g.docs.map(d => d.id), `Removed ${g.student.name}'s rotation — restore?`);
+      await deleteOverrides(g.docs.map(d => d.id), `Removed ${g.student.name}'s rotation. Restore?`);
     } catch (e) { setError(plainError(e, 'Could not delete. Try again.')); }
   }
 
@@ -150,8 +152,8 @@ export function RotationsView() {
     <div key={g.docs[0].id} className="dir-sc-ov remove">
       <div className="dir-sc-ov-body">
         <div className="dir-sc-ov-title">
-          <Repeat size={14} /> {g.student.name}{g.student.instrument ? ` — ${g.student.instrument}` : ''}
-          {g.student.status !== 'Active' && ' · archived'}
+          <Repeat size={14} /> {g.student.name}{g.student.instrument ? `: ${g.student.instrument}` : ''}
+          {g.student.status !== 'Active' && '\u00a0· archived'}
         </div>
         <div className="dir-sc-ov-lines">
           <div className="dir-sc-ov-line">{weeklySummary(g, ensembleMap) || 'Rotation days not set'}</div>
@@ -228,7 +230,8 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
   const [endDate, setEndDate] = useState(editing?.endDate || (ORG.termEnd ?? ''));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  const { typed, leave } = useLeaveForm({ studentId, baseId, destId, days, startDate, endDate });
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onClose), true, { closeOnBack: true });
 
   const student = students.find(s => s.id === studentId) ?? null;
   const pickable = useMemo(
@@ -254,21 +257,21 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" data-typed={typed} {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={editing ? 'Edit rotation' : 'New rotation'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">
-            <Repeat size={16} style={{ verticalAlign: '-2px' }} /> {editing ? `Edit rotation — ${editing.student.name}` : 'New standing rotation'}
+            <Repeat size={16} style={{ verticalAlign: '-2px' }} /> {editing ? `Edit rotation: ${editing.student.name}` : 'New standing rotation'}
           </span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         <div className="dir-drawer-body">
           {!editing && (
             <div className="dir-field">
               <label className="dir-label">Student</label>
               <Pick className="dir-input" value={studentId} onChange={e => { setStudentId(e.target.value); setBaseId(''); setDestId(''); }}>
-                <option value="">— pick a student —</option>
+                <option value="">(pick a student)</option>
                 {pickable.map(s => (
                   <option key={s.id} value={s.id}>{s.name}{s.instrument ? ` (${s.instrument})` : ''}</option>
                 ))}
@@ -278,7 +281,7 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
           <div className="dir-field">
             <label className="dir-label">Base ensemble</label>
             <Pick className="dir-input" value={baseId} onChange={e => setBaseId(e.target.value)} disabled={!student}>
-              <option value="">— pick an ensemble —</option>
+              <option value="">(pick an ensemble)</option>
               {baseOptions.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
             </Pick>
           </div>
@@ -301,7 +304,7 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
           <div className="dir-field">
             <label className="dir-label">They're with</label>
             <Pick className="dir-input" value={destId} onChange={e => setDestId(e.target.value)} disabled={!student}>
-              <option value="">— pick an ensemble —</option>
+              <option value="">(pick an ensemble)</option>
               {musicEnsembles(ensembles).filter(e => e.id !== baseId).map(e => (
                 <option key={e.id} value={e.id}>{e.name}</option>
               ))}
@@ -319,13 +322,13 @@ function RotationDrawer({ students, ensembles, editing, onSave, onClose }: {
             </div>
           </div>
           <div className="dir-field-hint">
-            Rehearsals only — on a concert day they play with whichever ensemble is on stage.
+            Rehearsals only: on a concert day they play with whichever ensemble is on stage.
             They stay a member of both ensembles.
           </div>
           {error && <div className="dir-sc-error">⚠ {error}</div>}
         </div>
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onClose)}>Cancel</button>
           <button className="dir-btn dir-btn-primary" disabled={saving || !ready} onClick={handleSave}>
             {saving ? 'Saving…' : 'Save rotation'}
           </button>

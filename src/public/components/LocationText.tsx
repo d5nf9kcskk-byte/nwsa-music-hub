@@ -27,7 +27,7 @@ export function LocationText({ room }: { room?: string }) {
   return (
     <span className="pub-loc-text">
       <span className="pub-loc-main">
-        {match.room} — {match.label}
+        {match.room}: {match.label}
         {match.mapAnchor && <WhereIsThisLink anchor={match.mapAnchor} />}
       </span>
       {match.directions && <span className="pub-loc-directions">{match.directions}</span>}

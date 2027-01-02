@@ -71,7 +71,7 @@ export function PracticeCard({ today, student, schedule, piecesById, assignments
               {done[p.id] && <Check size={13} />}
             </button>
             <Link to={`/piece/${p.id}`} className="pub-practice-name">
-              <Music size={13} /> {p.title}{p.composer ? ` — ${p.composer}` : ''}
+              <Music size={13} /> {p.title}{p.composer ? `, ${p.composer}` : ''}
             </Link>
             {part && <a className="pub-practice-part" {...linkAttrs(part.url)}>{t('practice.myPart')}</a>}
           </div>
@@ -81,7 +81,7 @@ export function PracticeCard({ today, student, schedule, piecesById, assignments
         <div key={a.id} className="pub-practice-row exam">
           <Target size={14} className="pub-practice-target" />
           <Link to="/assignments" className="pub-practice-name">
-            {a.title} — {t('practice.due')} {fmtShortDate(a.dueDate)}
+            {a.title}, {t('practice.due')} {fmtShortDate(a.dueDate)}
           </Link>
           {a.formUrl && <a className="pub-practice-part" {...linkAttrs(a.formUrl)}>{t('practice.form')}</a>}
         </div>

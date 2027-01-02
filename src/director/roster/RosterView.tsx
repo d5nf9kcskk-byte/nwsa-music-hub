@@ -22,6 +22,7 @@ import { Fold } from '../quiet/Fold';
 import { RosterEmailBar } from './RosterEmailBar';
 import { lastFirst } from '../../shared/personName';
 import type { Student } from '../types';
+import { ask } from '../../shared/overlayBack';
 
 const VIEW_LABEL = { '': '', seniors: 'Seniors', missing: 'Missing info', archived: 'Archived' };
 
@@ -324,10 +325,10 @@ function RotateOutSeniors({ seniors, onRotate }: {
   const label = `Class of ${new Date().getFullYear()}`;
 
   async function rotate() {
-    if (!window.confirm(
+    if (!(await ask(
       `Rotate out all ${seniors.length} active senior${seniors.length !== 1 ? 's' : ''} as "${label}"?\n\n` +
-      'They move to the roster Archive (kept forever, restorable) and leave every current roster, roll, rehearsal, event, and concert schedule immediately.',
-    )) return;
+      'They move to the roster Archive (kept forever, restorable) and leave every current roster, roll, rehearsal, event, and concert schedule immediately.', 'Rotate out',
+    ))) return;
     setBusy(true);
     try { await onRotate(seniors.map(s => s.id), label); } finally { setBusy(false); }
   }
@@ -384,7 +385,7 @@ function StudentRow({ student, absences, checked, onToggle, onEdit }: {
         <div className="dir-roster-name"><button type="button" className="dir-open-title">{lastFirst(student.name)}</button></div>
         <div className="dir-roster-detail">
           {[student.instrument, student.section, student.grade].filter(Boolean).join('\u00a0· ')}
-          {student.status !== 'Active' && ` · ${student.archivedLabel || student.status}`}
+          {student.status !== 'Active' && `\u00a0· ${student.archivedLabel || student.status}`}
         </div>
       </div>
       {absences > 0 && (

@@ -54,7 +54,7 @@ const PAGES: { label: string; url: string; sub: string }[] = [
   { label: 'Calendar', url: '/calendar', sub: 'The whole schedule' },
   { label: 'Concerts', url: '/concerts', sub: 'The season page' },
   { label: 'Documents', url: '/documents', sub: 'Handouts and forms' },
-  { label: 'Forms', url: FORMS_PATH, sub: 'Open forms — sign-ups, permission slips, registrations' },
+  { label: 'Forms', url: FORMS_PATH, sub: 'Open forms: sign-ups, permission slips, registrations' },
   { label: 'Announcements', url: '/announcements', sub: 'Every post' },
   { label: 'Assignments', url: '/assignments', sub: 'What is assigned' },
   // One index per group (#one-nav) — /ensembles is high-school performing
@@ -255,7 +255,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
     const names = filterEns.map(id => ensembleMap[id]?.name).filter(Boolean);
     const kinds = filterTypes.map(t => `${t}s`);
     if (!names.length && !kinds.length) return 'the calendar';
-    return [names.join(' + '), kinds.join(' + ')].filter(Boolean).join(' — ');
+    return [names.join(' + '), kinds.join(' + ')].filter(Boolean).join(': ');
   }, [filterEns, filterTypes, ensembleMap]);
 
   const pastedHref = safeHref(pasted);
@@ -320,7 +320,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
                 <button
                   type="button"
                   className="dir-linkpick-row"
-                  onClick={() => onPick(`Check in — ${eventLabel(e, ensembleMap)}`, `/checkin/${e.id}`)}
+                  onClick={() => onPick(`Check in: ${eventLabel(e, ensembleMap)}`, `/checkin/${e.id}`)}
                 >
                   <span className="dir-linkpick-row-label">{eventLabel(e, ensembleMap)}</span>
                   <span className="dir-linkpick-row-sub">

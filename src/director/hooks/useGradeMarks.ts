@@ -120,7 +120,7 @@ export function useGradeMarks(periodId: string) {
         { merge: true },
       );
     } catch {
-      reportWriteError('Grade not saved — check your connection and try again');
+      reportWriteError('Grade not saved. Check your connection and try again');
     }
   }
 
@@ -189,7 +189,7 @@ export function useGradeMarks(periodId: string) {
         await batch.commit();
       }
     } catch {
-      reportWriteError('Grades not saved — check your connection and try again');
+      reportWriteError('Grades not saved. Check your connection and try again');
     }
   }
 

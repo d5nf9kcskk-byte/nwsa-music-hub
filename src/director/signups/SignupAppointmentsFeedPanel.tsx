@@ -65,7 +65,7 @@ export function SignupAppointmentsFeedPanel() {
       {!token ? (
         <>
           <p className="dir-field-hint" style={{ margin: '0 0 8px' }}>
-            Every time slot students book on your sign-ups, in your own calendar app — with
+            Every time slot students book on your sign-ups, in your own calendar app: with
             the sign-up, who booked it, and what they wrote on the form. It keeps itself up
             to date, and a freed slot disappears on its own.
           </p>
@@ -75,7 +75,7 @@ export function SignupAppointmentsFeedPanel() {
           </p>
           <p className="dir-lessons-feed-warn">
             Read this first: calendar feeds have no sign-in, so the link itself is the only
-            thing protecting it. Anyone you send it to — or anyone they forward it to — can
+            thing protecting it. Anyone you send it to, or anyone they forward it to, can
             read every student&rsquo;s name, phone number, and answers on your sign-ups, for
             as long as the link lives. Keep it to yourself, and reset it here if it gets out.
           </p>
@@ -97,7 +97,7 @@ export function SignupAppointmentsFeedPanel() {
             <div className="dir-lessons-feed-pending">
               <p style={{ margin: '0 0 8px' }}>
                 <strong>Not ready yet.</strong> Your link is saved, but the calendar service
-                behind it is not answering — it is deployed separately from the rest of the
+                behind it is not answering: it is deployed separately from the rest of the
                 Hub. Subscribing now would fail, so hold off until this clears. If the rest
                 of the Hub is loading fine, this is on our side, not yours.
               </p>
@@ -153,9 +153,9 @@ export function SignupAppointmentsFeedPanel() {
             )}
           </div>
           <p className="dir-field-hint" style={{ margin: 0 }}>
-            Resetting makes a new address and stops the old one immediately — the next time
+            Resetting makes a new address and stops the old one immediately: the next time
             anyone&rsquo;s calendar checks that link it is refused. You then re-subscribe with
-            the new one. Calendar name: <strong>{ORG.ics.namePrefix} · My appointments</strong>.
+            the new one. Calendar name: <strong>{ORG.ics.namePrefix}&nbsp;· My appointments</strong>.
             Your calendar app decides how often it checks for new bookings, so a slot booked
             just now may take up to an hour to appear.
           </p>

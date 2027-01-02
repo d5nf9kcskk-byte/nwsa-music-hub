@@ -49,8 +49,7 @@ export interface RepertoireEvent {
   pieceIds?: string[];
 }
 
-/** Free text plus linked piece titles, same join as icsDescription's
- *  repertoire line ("Title — Composer · Title2 · custom text"). */
+/** Free text plus linked piece titles ("Title, Composer · Title2 · custom text"). */
 export function repertoireLine(
   event: RepertoireEvent,
   pieceById: (id: string) => RepertoirePieceLike | undefined,
@@ -58,6 +57,6 @@ export function repertoireLine(
   const pieces = (event.pieceIds ?? [])
     .map(pieceById)
     .filter((p): p is RepertoirePieceLike => Boolean(p?.title))
-    .map(p => [p.title, p.composer].filter(Boolean).join(' — '));
+    .map(p => [p.title, p.composer].filter(Boolean).join(', '));
   return [event.repertoire, ...pieces].filter(Boolean).join(' · ');
 }

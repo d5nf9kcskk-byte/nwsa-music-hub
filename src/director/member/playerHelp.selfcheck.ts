@@ -78,7 +78,7 @@ check(/aria-pressed=\{size === s\.id\}/.test(size) && /aria-label="Text size"/.t
     'on a phone each pay line\'s label takes its own row, so the money stays inside the panel at Largest');
   check(/\.dir-member-nav a \{ white-space: normal; padding-block: 6px; \}\s*\.dir-member-nav a svg \{ flex: none; \}/.test(css),
     'in the rail a long label wraps and its icon keeps its size');
-  check(/const keepTimes = \(s: string\) => s\.replace\(\/ \(AM\|PM\)\\b\/g, '\\u00a0\$1'\)\.replace\(\/\\b\(Call\|Starts\) \(\?=\\d\)\/g, '\$1\\u00a0'\)\.replace\(\/ · \/g, '\\u00a0· '\);/.test(readFileSync('src/director/utils.ts', 'utf8')) && /keepTimes\(` · \$\{callTimes\(e\)\}`\)/.test(app) && /keepTimes\(\[shortDay\(e\.date\), callTimes\(e\), e\.location\]/.test(app)
+  check(/const keepTimes = \(s: string\) => s\.replace\(\/ \(\[AP\]M\\b\|\[ap\]\\\.m\\\.\)\/g, '\\u00a0\$1'\)\.replace\(\/\\b\(Call\|Starts\) \(\?=\\d\)\/g, '\$1\\u00a0'\)\.replace\(\/\(\\d\) min\\b\/g, '\$1\\u00a0min'\)\.replace\(\/ · \/g, '\\u00a0· '\);/.test(readFileSync('src/director/utils.ts', 'utf8')) && /keepTimes\(` · \$\{callTimes\(e\)\}`\)/.test(app) && /keepTimes\(\[shortDay\(e\.date\), callTimes\(e\), e\.location\]/.test(app)
     && /dayLabel\(rehearsal\.date\)\.replace\(\/ \(\\d\{1,2\}\)\$\/, '\\u00a0\$1'\)/.test(app),
     '"6:00 PM" and "December 19" never break inside');
 }

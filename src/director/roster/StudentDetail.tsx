@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { inkOn } from '../../shared/color';
 import { NotesText } from '../../public/components/NotesText';
 import { Pencil, Phone, Mail, Users, Calendar, FileText, ClipboardCheck, ExternalLink, Archive, RotateCcw, UserCheck } from 'lucide-react';
 import { useConcertExcusals } from '../hooks/useConcertExcusals';
@@ -18,6 +19,7 @@ import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { EmailText } from '../../shared/EmailText';
+import { ask } from '../../shared/overlayBack';
 
 interface Props {
   student: Student;
@@ -94,7 +96,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
           </div>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
             {student.status === 'Active' ? (
-              <button className="dir-tool-btn" onClick={() => { if (window.confirm(`Archive ${student.name}? They leave all rosters and rolls but stay in the Archived list and can be restored anytime.`)) { void archiveStudent(student.id); onClose(); } }}>
+              <button className="dir-tool-btn" onClick={async () => { if (await ask(`Archive ${student.name}? They leave all rosters and rolls but stay in the Archived list and can be restored anytime.`, 'Archive')) { void archiveStudent(student.id); onClose(); } }}>
                 <Archive size={13} /> Archive
               </button>
             ) : (
@@ -120,7 +122,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
               <div className="dir-detail-section-title"><Users size={13} /> Ensembles</div>
               <div className="dir-detail-tags">
                 {homeEnsembles.map(e => (
-                  <span key={e.id} className="dir-detail-ens-tag" style={{ background: ensembleColor(e) }}>
+                  <span key={e.id} className="dir-detail-ens-tag" style={{ background: ensembleColor(e), color: inkOn(ensembleColor(e)).color }}>
                     {e.name}
                   </span>
                 ))}
@@ -172,7 +174,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
                     <div key={i} className="dir-detail-guardian">
                       <div className="dir-detail-guardian-name">
                         <Users size={13} />
-                        <span>{g.name || 'Parent / Guardian'}{g.relation ? ` · ${g.relation}` : ''}</span>
+                        <span>{g.name || 'Parent / Guardian'}{g.relation ? `\u00a0· ${g.relation}` : ''}</span>
                       </div>
                       {g.email && (
                         <a href={`mailto:${g.email}`} className="dir-detail-contact-row">
@@ -233,7 +235,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
                       ) : (
                         ensembles.find(e => e.id === r.ensembleId)?.name ?? ''
                       )}
-                      {r.reason ? (ensembles.find(e => e.id === r.ensembleId) ? ` · ${r.reason}` : r.reason) : ''}
+                      {r.reason ? (ensembles.find(e => e.id === r.ensembleId) ? `\u00a0· ${r.reason}` : r.reason) : ''}
                     </span>
                   </div>
                 ))}

@@ -116,15 +116,15 @@ check(!isChanged(fri), 'an untouched call is not marked');
     && !/changeFrom|wasLine|Was /.test(app) && !marks.includes("'Changed'"),
     'the player page marks an updated call "Updated" and never shows its note or what it was');
   const pub = (f: string) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8');
-  check(pub('components/PubEventCard.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? null : changeNoteBesideStatus(e, formatLang())")
+  check(pub('components/PubEventCard.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? null : noteAlone(changeNoteBesideStatus(e, formatLang()), !cancelled)")
     && pub('components/PubEventCard.tsx').includes("t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')")
     && pub('components/PubEventCard.tsx').includes("title={__ORG_PERSONNEL__ ? undefined : e.changeLog"),
     'a personnel event card says Updated, with no note and no change log');
   check(/\{!cancelled && event\.changeNote && \(__ORG_PERSONNEL__ \? \(\s*<div className="pub-alert-banner changed">[^\n]*\{t\('card\.updated'\)\}<\/strong><\/div>/.test(pub('PublicEvent.tsx')),
     'a personnel event page says Updated, never Schedule change and its note');
   check(pub('PublicHome.tsx').includes("__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}`")
-    && pub('components/EnsembleAlerts.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus")
-    && pub('components/GlobalAlerts.tsx').includes("{__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : changeNoteBesideStatus")
+    && pub('components/EnsembleAlerts.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? '' : noteAfterWord(changeNoteBesideStatus")
+    && pub('components/GlobalAlerts.tsx').includes("{__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : noteAfterWord(changeNoteBesideStatus")
     && pub('components/calendarText.ts').includes("__ORG_PERSONNEL__ && event.status !== 'Cancelled' ? undefined : changeNoteFor"),
     'personnel alerts and calendar notes carry no change note for an updated call');
 }
@@ -560,8 +560,8 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   const back = readFileSync(new URL('../../shared/overlayBack.ts', import.meta.url), 'utf8');
   check(form.includes('useModalA11y<HTMLDivElement>(() => closeOrAsk(), true')
     && form.split('closeOrAsk}').length - 1 === 2 && form.includes('{...backdropClose(closeOrAsk)}')
-    && form.includes('function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }')
-    && /if \(!changed \|\| window\.confirm\('Discard changes\?'\)\) close\(\);\s*else registerOverlayClose\(\(\) => \{\}\)\(\);/.test(back),
+    && form.includes('const changed = formChanged(form, formBase(event, pieces, defaultDate, initialDraft));') && form.includes('function closeOrAsk() { askToClose(changed, onClose); }')
+    && /if \(!changed\) close\(\);\s*else void ask\('Discard changes\?', 'Discard', 'Keep editing'\)\.then\(yes => \{ if \(yes\) close\(\); \}\);/.test(back),
     'Escape, Back, × and Cancel ask "Discard changes?" on a changed form, and Back is armed again when the answer is no');
   check(!/__ORG_PERSONNEL__\s*\?\s*'[^']*—/.test(form) && !/__ORG_PERSONNEL__\s*\?\s*"[^"]*—/.test(form),
     'no long dash in the Event form\'s personnel words');
@@ -643,7 +643,7 @@ check(/printViaPopup\(/.test(app) && /className="dir-signup-print-host"/.test(ap
 check(signOutQuestion(2) === 'Sign out? Parts saved on this device will be removed.', 'with parts saved, the question says they go');
 check(signOutQuestion(0) === 'Sign out?', 'with none saved, it still asks');
 const leaveFn = app.slice(app.indexOf('function leave()'), app.indexOf('function leave()') + 700);
-check(/if \(!window\.confirm\(signOutQuestion\(saved\.length, waiting\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
+check(/if \(!\(await ask\(signOutQuestion\(saved\.length, waiting\), 'Sign out'\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
 // Pictures on marks not yet in the Hub (#reader-pictures) are tried once more, and any still waiting are named: signing
 // out deletes this device's store, and for them that is the only copy.
 check(signOutQuestion(2, 1) === 'Sign out? 1 picture on your parts has not reached the Hub yet, and signing out deletes it from this device. Cancel, and sign out once you have a signal. Saved parts will be removed.'
@@ -656,7 +656,7 @@ check(/const waiting = READS \? await import\('\.\/markImages'\)\.then\(m => m\.
   'the player page sends waiting pictures when it opens and when the signal is back, and asks how many still wait before Sign out (one question however often it is tapped); the picture code loads only when one waits');
 {
   const door = readFileSync(new URL('../PersonnelEntry.tsx', import.meta.url), 'utf8');
-  check(/import\('\.\/member\/markImages'\)\.then\(m => m\.picturesWaiting\(\)\)/.test(door) && /window\.confirm\(signOutQuestion\(saved\.length, waiting\)\)/.test(door),
+  check(/import\('\.\/member\/markImages'\)\.then\(m => m\.picturesWaiting\(\)\)/.test(door) && /await ask\(signOutQuestion\(saved\.length, waiting\), 'Sign out'\)/.test(door),
     'the public menu\'s Sign out row names waiting pictures too');
 }
 // The one exception is the server saying the player's place on the roster
@@ -839,12 +839,12 @@ check(/onClick=\{reload\}>Try again<\/button>/.test(app) && /window\.addEventLis
 check(!/#b91c1c|#b45309/.test(app), 'the page\'s error and warning colours are tokens with a dark value (member.css)');
 check(/<ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{rehearsal\.notes\} \/>/.test(app), 'the rehearsal\'s notes are written through NotesText (links, lists), two lines then More');
 {
-  const [part, look] = ['../../shared/ClampedText.tsx', '../../shared/personnelLook.css'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8'));
+  const [part, look] = ['../../shared/ClampedText.tsx', '../../shared/clampedText.css'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8'));
   check(/clamp \? `\$\{className\} clamped` : className/.test(part) && /new ResizeObserver\(measure\)/.test(part) && look.includes('.clamped .rt { line-height: 1.55em; }')
     && look.includes('.clamped .rt > * { line-height: inherit; margin-block: 0; padding-block: 0; }') && look.includes('.clamped .rt-blank { display: none; }'),
     'a shortened post or note is cut between two lines: one line height, no typed blank line, asked again when the phone turns');
 }
-check(/if \(!uid \|\| !window\.confirm\([^)]*\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
+check(/if \(!uid \|\| !\(await ask\([^)]*\)\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
 check(/<h1 className="dir-header-title">/.test(app), 'the player\'s name is the page\'s h1');
 check(!app.includes('{!view ? null') && /\{!view \|\| previewLoading \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone (in Player view, on the contracts)');
 

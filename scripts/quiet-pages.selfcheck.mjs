@@ -201,7 +201,7 @@ check(setup.includes('<RosterImport') && setup.includes('<IcsImport'), 'SetupVie
 check(code(`${DIR}/quiet/DirMenu.tsx`).includes("page({ id: 'setup',"), 'DirMenu.tsx: Setup and tools has no row in the menu.');
 check(/getDocsFromServer\(query\(collection\(db, 'events'\), limit\(1\)\)\);\s*if \(!any\.empty\) throw/.test(read(`${DIR}/seedCalendar.ts`)),
   'seedCalendar.ts: the whole-season step replaces events, so it asks the server first and stops if the calendar has any.');
-check(/await seedExtraSchedule\(\)/.test(setup) && /warn="Write every choir rehearsal/.test(setup) && setup.includes('if (warn && !window.confirm(warn)) return;'),
+check(/await seedExtraSchedule\(\)/.test(setup) && /warn="Write every choir rehearsal/.test(setup) && setup.includes("if (warn && !(await ask(warn, 'Write again'))) return;"),
   'SetupView.tsx: choir and class sessions write over what is there, so the step says so and asks before it runs.');
 check(/@media \(min-width: 1024px\) \{[\s\S]*?\.dir-app > \.dir-classroom-tabs \{ grid-row: 2 \/ 4; grid-column: 1;/.test(css),
   'quiet.css: a small shell\'s tabs need their own grid row at 1024px and up, or they push the header down.');

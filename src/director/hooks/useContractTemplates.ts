@@ -81,7 +81,7 @@ export function useContractTemplates() {
     if (gone) {
       const { id: _id, ...data } = gone;
       void _id;
-      offerUndo('contractTemplates', id, data, `Deleted template “${gone.name}” — restore?`);
+      offerUndo('contractTemplates', id, data, `Deleted template “${gone.name}”. Restore?`);
     }
   }
 

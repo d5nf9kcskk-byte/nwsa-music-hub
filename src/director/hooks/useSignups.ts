@@ -91,7 +91,7 @@ export function useSignupForms() {
     if (gone) {
       const { id: _id, ...data } = gone;
       void _id;
-      offerUndo('signupForms', id, data, `Deleted "${gone.title}" — restore?`);
+      offerUndo('signupForms', id, data, `Deleted "${gone.title}". Restore?`);
     }
   }
 
@@ -294,7 +294,7 @@ export function useSignupResponses() {
     if (gone) {
       const { id: _id, ...data } = gone;
       void _id;
-      offerUndo('signupResponses', id, data, `Removed ${gone.studentName}'s response — restore?`);
+      offerUndo('signupResponses', id, data, `Removed ${gone.studentName}'s response. Restore?`);
     }
   }
 
@@ -306,7 +306,7 @@ export async function removeSlotBooking(booking: SignupSlotBooking) {
   if (!db) return;
   const { id, ...data } = booking;
   await deleteDoc(doc(db, 'signupSlotBookings', id));
-  offerUndo('signupSlotBookings', id, data, `Freed ${booking.slotLabel} — restore?`);
+  offerUndo('signupSlotBookings', id, data, `Freed ${booking.slotLabel}. Restore?`);
 }
 
 /**

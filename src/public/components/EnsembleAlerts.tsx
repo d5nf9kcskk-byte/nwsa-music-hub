@@ -60,7 +60,7 @@ export function EnsembleAlerts({
               </span>}
               <span className="pub-ens-alert-body">
                 <Siren size={14} /> <strong>{a.title}</strong>
-                {a.body ? (__ORG_PERSONNEL__ ? `: ${preview(a.body, 100)}` : ` — ${preview(a.body, 100)}`) : ''}
+                {a.body ? `\u00a0· ${preview(a.body, 100)}` : ''}
               </span>
             </Link>
           );
@@ -85,10 +85,10 @@ export function EnsembleAlerts({
                   {': '}
                   {e.title || e.type}
                 </strong>
-                {'\u00a0· '}{fmtShortDate(e.date)}
-                {e.startTime ? (__ORG_PERSONNEL__ ? keepTimes(` · ${formatTime(e.startTime)}`) : `\u00a0· ${formatTime(e.startTime)}`) : ''}
+                &nbsp;· {fmtShortDate(e.date)}
+                {e.startTime ? keepTimes(` · ${formatTime(e.startTime)}`) : ''}
                 {/* AISO: no dash, and not "Cancelled" a second time. */}
-                {__ORG_PERSONNEL__ && !cancelled ? '' : changeNoteBesideStatus(e, formatLang()) ? (__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : ` — ${changeNoteBesideStatus(e, formatLang())}`) : ''}
+                {__ORG_PERSONNEL__ && !cancelled ? '' : noteAfterWord(changeNoteBesideStatus(e, formatLang()), !cancelled)}
               </span>
             </Link>
           );

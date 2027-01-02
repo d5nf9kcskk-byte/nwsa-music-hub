@@ -14,7 +14,7 @@ import { useMinuteTick } from '../director/hooks/useAnnouncements';
 import { useStudentsPublic } from './hooks/usePublicRoster';
 import { BackLink } from './components/BackLink';
 import { EmptyState } from './components/PageHeader';
-import { todayStr, toDateStr, ensembleDisplayName } from '../director/utils';
+import { todayStr, toDateStr, ensembleDisplayName, keepTimes } from '../director/utils';
 import { sortStudents } from '../director/scoreOrder';
 import { fmtLongDateInline } from '../shared/dates';
 import { t, useLang } from '../shared/i18n';
@@ -375,7 +375,7 @@ export function PublicSignup() {
           <div className="pub-signup-done-mark"><Check size={30} /></div>
           <h1>{formKindOf(form ?? {}) === 'signup' ? t('su.done.signedUp') : t('su.done.sent')}</h1>
           <p>
-            <strong>{identityName}</strong>{effectiveGrade ? `\u00a0· ${effectiveGrade}` : ''}{__ORG_PERSONNEL__ ? ': ' : ' — '}{t('su.done.sentTo')}
+            <strong>{identityName}</strong>{effectiveGrade ? `\u00a0· ${effectiveGrade}` : ''}: {t('su.done.sentTo')}
             {needsSignature && ` ${t('su.done.sigWent')}`}
             {signsPdf && ` ${t('su.done.pdfWent')}`}
           </p>
@@ -392,7 +392,7 @@ export function PublicSignup() {
               {pickedSlots.map(s => (
                 <div key={s.label} className="pub-signup-booked-row">
                   <span className="pub-signup-booked-when">
-                    <CalendarClock size={15} aria-hidden="true" /> {s.label}
+                    <CalendarClock size={15} aria-hidden="true" /> {keepTimes(s.label)}
                   </span>
                   {/* Hand-typed slot labels carry no date — offering a
                       calendar button there would save the wrong day. */}
@@ -413,7 +413,7 @@ export function PublicSignup() {
   }
 
   return (
-    <div className="pub-page">
+    <div key="form" data-asks className="pub-page">
       <BackLink fallback={FORMS_PATH} label={t('nav.signups')} />
 
       <header className="pub-signup-head">
@@ -454,7 +454,7 @@ export function PublicSignup() {
               {bookedSlots.map(s => (
                 <div key={s.booking.id} className="pub-signup-booked-row">
                   <span className="pub-signup-booked-when">
-                    <CalendarClock size={15} aria-hidden="true" /> {s.label}
+                    <CalendarClock size={15} aria-hidden="true" /> {keepTimes(s.label)}
                   </span>
                   {__ORG_PERSONNEL__ ? null : s.def && (
                     <AddToCalendarButton
@@ -842,7 +842,7 @@ function QuestionField({ question, value, onChange, takenSlots, studentId, stude
                 className={`pub-signup-slot ${selected ? 'active' : ''} ${taken || blocked ? 'taken' : ''}`}
                 onClick={() => { if (!disabled) onChange(selected ? '' : slot); }}
               >
-                <span className="pub-signup-slot-time">{slot}</span>
+                <span className="pub-signup-slot-time">{keepTimes(slot)}</span>
                 {taken && <span className="pub-signup-slot-badge">{t('su.taken')}</span>}
                 {!taken && gradeBadge && (
                   <span className={`pub-signup-slot-badge ${blocked ? '' : 'pub-signup-slot-badge-limit'}`}>

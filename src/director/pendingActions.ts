@@ -29,6 +29,7 @@
  *   sentinel and restored to `undefined` on the way out.
  */
 import type { AssistantCapability } from './types';
+import { formatDate, formatTime } from './utils';
 
 /** Gate value for a collection any assistant may propose to, capability or
  *  not. Spelled the same in `pendingCapabilityFor()` in firestore.rules. */
@@ -116,6 +117,38 @@ export function decodeProposalData(json: string | undefined): Record<string, unk
     out[k] = v === CLEAR ? undefined : v;
   }
   return out;
+}
+
+/** Who sent it and when is on the card already; a place in a list says nothing. */
+const UNSAID = new Set(['id', 'order', 'createdAt', 'createdBy', 'createdByEmail', 'updatedAt', 'updatedBy']);
+const nothing = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+
+/** What a director reads before saying yes, in words: never a field's own name, an id or a count of milliseconds. */
+export function proposalRows(a: PendingAction, ensembleName: (id: string) => string): { key: string; value: string }[] {
+  if (a.op === 'delete') return [];
+  const word = (k: string) => k.replace(/Ids?$/, '').replace(/Url$/, 'Link').replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase().replace(/^./, c => c.toUpperCase());
+  const say = (k: string, v: unknown): string => {
+    if (k === 'ensembleId' && v === null) return 'Everyone';
+    if (nothing(v)) return '(cleared)';
+    if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+    if (typeof v === 'number') return v > 1e12 ? new Date(v).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : String(v);
+    if (Array.isArray(v)) {
+      if (k !== 'ensembleIds' && /Ids$/.test(k)) return `${v.length} chosen`;
+      return v.map(x => say(k, x)).join(', ');
+    }
+    if (typeof v === 'object') {
+      const o = v as Record<string, unknown>, name = o.label ?? o.title ?? o.name;
+      return typeof name === 'string' && name ? name : Object.entries(o).filter(([, x]) => !nothing(x))
+        .map(([f, x]) => (/^[A-Za-z0-9]{20}$/.test(f) ? say(f, x) : `${word(f)}: ${say(f, x)}`)).join('; ');
+    }
+    const t = String(v);
+    if (/^ensembleIds?$/.test(k)) return ensembleName(t);
+    return /^\d{4}-\d\d-\d\d$/.test(t) ? formatDate(t) : /^\d\d:\d\d$/.test(t) ? formatTime(t) : t;
+  };
+  return Object.entries(decodeProposalData(a.dataJson))
+    .filter(([k, v]) => !UNSAID.has(k) && (a.op === 'update' || k === 'ensembleId' || !nothing(v)))
+    .map(([k, v]) => ({ key: word(k), value: say(k, v) }));
 }
 
 /** Does this account's write get diverted? Staff never — a director applying

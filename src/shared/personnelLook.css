@@ -177,7 +177,6 @@
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-today-tag.changed { background: color-mix(in srgb, var(--hub2-sun) 18%, var(--hub2-surface)); color: var(--hub2-sun); }
   :root[data-hub2="on"][data-pub-theme='dark'] :is(.pub-cancelled-tag, .pub-announce-priority.urgent),
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-today-tag.cancelled { background: color-mix(in srgb, #ef4444 20%, var(--hub2-surface)); color: #fca5a5; }
-  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-msg-delete { color: #fca5a5; }
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) .dir-today-ens-chip { color: var(--dir-text) !important; border-color: var(--dir-border) !important; }
   /* A pinned post in dark is the card with its amber stripe, not a brown one. */
   :root[data-hub2="on"][data-pub-theme='dark'] .pub-announce.pinned { background: var(--pub-surface); }
@@ -497,6 +496,10 @@
   :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player { width: 44px; padding: 0; justify-content: center; }
   :root .dir-app:not(.dir-member) .dir-header .dir-hamburger.dir-header-player .dir-header-word { display: none; }
 }
+/* A phone at 200% zoom (about 195px): the four squares ran off the edge, and the last one is the Menu. */
+@media screen and (max-width: 240px) {
+  :root .dir-app:not(.dir-member) .dir-header .dir-header-actions .dir-hamburger { width: 36px; min-width: 36px; }
+}
 
 @media screen and (max-width: 359px) {
   /* At 320 the header's second line was cut off and the title wrapped. */
@@ -725,31 +728,16 @@
   .pub-hero:has(> .pub-share-inline) { display: flex; flex-direction: column; align-items: flex-start; }
   .pub-hero > .pub-share-inline { order: 1; }
   .pub-event-grid :is(.pub-ev2-title, .pub-event-program-link[href*="/program/"]) { display: none; }
-  /* Mustard words on cream (2.3:1 to 2.9:1). The chip's and the badge's colours are inline. */
-  :is(.dir-event-view, .pub-app) .pub-event-program-link { color: var(--pub-accent); }
-  :is(.dir-event-view, .pub-app) .pub-eventchip-type,
-  .pub-app .pub-doc-badge { color: var(--pub-ink) !important; }
   /* The one line all round, as the office's tip box has it: a 4px see-through edge with the glow starting inside it
      left a pale crescent down the card. An important or urgent post keeps its stripe. */
   :root[data-hub2="on"] :is(.dir-event-view, .pub-app) :is(.pub-daysheet, .pub-ens-hero, .pub-piece-hero, .pub-announce, .whats-new, .pub-signup-alert) { border-left: 1px solid var(--glass-line); }
-  /* Icons beside a page title stand on the middle of its capitals, whatever their size. */
-  .pub-app :is(.pub-h1, .pub-hero h1, .pub-section-title) > svg:first-child { vertical-align: middle !important; position: relative; top: -.09em; }
-  /* A pinned post's title stays beside its pin, and its tags go under it when they do not fit. */
-  :is(.pub-app, .dir-app) .pub-announce-pin + .pub-announce-title { max-width: calc(100% - 22px); }
-  :is(.pub-app, .dir-app) .pub-announce-pin { align-self: flex-start; margin-top: 4px; }
   /* The one list on its own is as wide as the cards under it. */
   @media (max-width: 480px) { .pub-app .pub-ens-select { max-width: none; } }
-  /* The whole screen on a phone: as glass it showed the dimmed page through, grey. The office's is paper too. */
-  :root[data-hub2="on"] .pub-app .pub-search-panel { background: var(--hub2-bg); }
   /* One ensemble needs no colour code, and no "Orchestra announcements" over its own cancelled rehearsals. */
   .pub-app .pub-season-ens-dot, :is(.pub-alert-group-title, .dir-alert-group-title) { display: none; }
   .pub-app .pub-allclear > svg { margin-right: 4px; }
   /* A link of one line is still a finger high. */
   .pub-app .pub-ghero-next { min-height: 44px; }
-  /* An iPhone centres a date in its box. */
-  ::-webkit-date-and-time-value { text-align: left; }
-  /* Safari does not float a heading inside a grid: it drew "When" on the frame's top line and broke the line. */
-  .dir-app .dir-when { display: block; }
   /* The Home Screen note stands outside the shell, so it was stock white with a blue edge. */
   :root[data-hub2="on"] .dir-home-hint { background: var(--hub2-surface); color: var(--hub2-ink); border: 1px solid var(--glass-line); }
   :root[data-hub2="on"] .dir-home-hint button { color: var(--hub2-muted); }
@@ -768,9 +756,6 @@
   .dir-app:not(.dir-member) :is(.dir-today-tag, .dir-event-status, .dir-rail-head) { font-size: 11px; }
 
   /* Office drawers and forms. */
-  /* A lone button in a drawer's column is a button, not a slab (Delete in Edit Event was 85px high). */
-  .dir-app .dir-drawer-body > .dir-btn { flex: none; }
-  .dir-app .dir-drawer-handle { flex-shrink: 0; }
   .dir-app .dir-drawer-body:last-child { flex: 1; }
   .dir-app .pm-menuwrap > .pm-menu { border-radius: 12px; }
   .dir-app :is(.dir-drawer-back, .dir-day-back) { min-height: 44px; }
@@ -782,13 +767,8 @@
     .dir-app .dir-drawer-header:has(> .dir-link-btn) > .dir-drawer-title { flex: 1 1 calc(100% - 60px); }
     .dir-app .dir-drawer-header > .dir-link-btn { order: 1; }
   }
-  /* The typed "\00d7" hangs low in its line: this lifts it to the middle of its circle. */
-  .dir-app .dir-drawer-close:not(:has(svg)) { box-sizing: border-box; padding: 0 0 8px; }
   .dir-app .dir-page-body > .dir-form-section-label:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
   .dir-app .dir-hub-staff, .dir-app .dir-hub-staff-row:last-child { margin-bottom: 0; }
-  /* An icon and its words: 8px apart, on one middle, whatever each screen nudged by hand. */
-  .dir-app .dir-btn:has(> svg:first-child) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-  .dir-app .dir-btn > svg:first-child { vertical-align: 0 !important; margin: 0 !important; flex: none; }
   .dir-app a.dir-tool-btn { text-decoration: none; }
   .dir-app .dir-piece-search-row { align-items: stretch; }
   .dir-app .dir-piece-search { padding-block: 0; }
@@ -803,44 +783,17 @@
   .dir-app .dir-doc-list { padding: 4px 16px 24px; }
   .dir-app .dir-signups > .dir-section-header { padding: 4px 0 8px; }
   .dir-app a.dir-doc-source { min-height: 44px; margin-block: -12px; padding-inline: 12px; margin-right: -12px; font-size: 13px; color: var(--dir-blue-text); text-decoration: none; }
-  .dir-app[data-dir-theme="dark"] .dir-signup-state.open { color: #86efac; }
-  .dir-app[data-dir-theme="dark"] .dir-form-kind-chip { color: var(--dir-text); }
   @media (max-width: 560px) { .dir-app .dir-rte-sep { display: none; } }
   /* The writing tools' list is a list like the others, and the box under them joins them square, whatever its class. */
   .dir-app .dir-rte-font { appearance: none; background-repeat: no-repeat; padding: 0 30px 0 10px; border-radius: 8px; }
   .dir-app .dir-rte > textarea { border-radius: 0 0 8px 8px; }
-  /* Required and Optional in dark: dark red and dark green words on a dark fill were 2.4:1 and 2.9:1. */
-  .dir-app[data-dir-theme="dark"] :is(.dir-signup-tag, .dir-checkbox-tag).required { color: #fca5a5; }
-  .dir-app[data-dir-theme="dark"] :is(.dir-signup-tag, .dir-checkbox-tag).optional { color: #86efac; }
-  .dir-app[data-dir-theme="dark"] .dir-signup-tag.done { color: #86efac; }
-  .dir-app[data-dir-theme="dark"] .dir-signup-tag.partial { color: #fcd34d; }
-  .dir-app[data-dir-theme="dark"] .dir-signup-tag.withdrawn { color: #fca5a5; }
-  .dir-app .dir-signup-tag.entered { background: var(--dir-surface-2); color: var(--dir-text); }
-  .dir-app .dir-signup-resp-body a { color: var(--dir-blue-text); }
   /* The flyer with the code is the orchestra's navy, on the screen as on paper (QrKitView.tsx). */
   .dir-app .dir-qr-launch { flex-shrink: 0; background: #0B1830; }
   .dir-app .dir-qr-poster-kicker { color: #0B1830; }
-  /* The slips on the screen: their address turns after a dot, never inside a word. Paper has sizes of its own. */
-  .dir-app .dir-qr-slip-code { width: 64px; }
-  .dir-app .dir-qr-slip-url { word-break: normal; overflow-wrap: anywhere; }
   .dir-app .dir-ens-name:has(> .dir-today-tag) + .dir-ens-sub { margin-top: 4px; }
-  /* A post's mark stands off its title; the small ways in and out have their icon a little off the words. */
+  /* A post's mark stands off its title. */
   .dir-app .dir-open-title:has(+ .dir-today-tag) { margin-right: 4px; }
-  /* Red is for a call that is off; one that moved is amber, as its tag is. */
-  .dir-app .dir-today-alert.changed { color: #92400e; }
-  .dir-app[data-dir-theme="dark"] .dir-today-alert.changed { color: #fcd34d; }
-  .dir-app :is(.dir-today-title, .dir-open-title) > svg { margin-right: 3px; }
-  .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title):has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-  .dir-app :is(.dir-day-back, .dir-alert-group-more, .dir-section-head > .dir-link-btn, .dir-drawer-title) > svg { flex: none; vertical-align: 0 !important; }
-  :root .dir-app .dir-drawer-title:has(> svg) { justify-content: flex-start; }
 }
-/* A shortened post or note is cut between two lines (ClampedText.tsx): while it is cut, every line is one height and a typed
-   blank line takes no room. */
-.clamped .rt { line-height: 1.55em; }
-.clamped .rt > * { line-height: inherit; margin-block: 0; padding-block: 0; }
-.clamped .rt-blank { display: none; }
-/* A named link turns between its words; only a bare address may turn anywhere. */
-.auto-link.rt-link { word-break: normal; }
 /* The notice of a new version and the tray of unsent saves wait for Player view to close. They stand under it, and its page
    is glass: they shone through between the cards and could not be pressed. */
 body:has(.dir-musician-view) :is(#nwsa-update-toast, .dir-tray) { visibility: hidden; }
@@ -890,8 +843,3 @@ body:has(.dir-musician-view) :is(#nwsa-update-toast, .dir-tray) { visibility: hi
 .pub-program-piece-dates { margin-left: 3px; }
 :is(.dir-event-view, .pub-app) :is(.pub-section-title, .pub-doc-group-title, .pub-h1, .pub-back-link, .pub-list-datehead) { position: relative; }
 @container pubtabs (max-width: 229.98px) { .pub-app .pub-tabbar-btn { padding-inline: 2px; } }
-
-/* Under Reduce Motion base.css gives every element a 0.01ms transition. On one that names none it was of EVERY property, so a
-   change passed down one box a frame: Player view opened over a page still half there, and a growing text box was measured
-   while its width glided. */
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-property: none; } }

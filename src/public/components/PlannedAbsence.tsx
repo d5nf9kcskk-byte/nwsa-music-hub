@@ -12,6 +12,7 @@ import { ORG } from '../../org';
 import './plannedAbsence.css';
 import { backdropClose } from '../../shared/backdropClose';
 import { EmailText } from '../../shared/EmailText';
+import { askDiscard } from '../askBeforeLeaving';
 
 /**
  * Planned-absence pre-report (#27): a student/parent tells the director ahead
@@ -25,6 +26,9 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
   const [reason, setReason] = useState('');
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
+
+  const typed = state !== 'done' && !!reason.trim();
+  const leave = () => { if (!typed) setOpen(false); else void askDiscard().then(yes => { if (yes) setOpen(false); }); };
 
   async function submit() {
     // A cleared date input submits '' — rules require a real YYYY-MM-DD.
@@ -54,7 +58,7 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
       </button>
 
       {open && (
-        <div className="pub-confirm-overlay" {...backdropClose(() => setOpen(false))}>
+        <div className="pub-confirm-overlay" data-typed={typed ? '1' : undefined} {...backdropClose(leave)}>
           <div className="pub-confirm-card" style={{ textAlign: 'left' }}>
             {state === 'done' ? (
               <>
@@ -76,7 +80,7 @@ export function PlannedAbsenceButton({ student }: { student: Student }) {
                 <LineBox className="pub-absence-input" value={reason} onChange={e => setReason(e.target.value)} placeholder={t('pab.reasonPh')} maxLength={300} />
                 {error && <div className="pub-absence-error">⚠ <EmailText>{error}</EmailText></div>}
                 <div className="pub-confirm-actions">
-                  <button className="pub-confirm-no" onClick={() => setOpen(false)}>{t('pdf.cancel')}</button>
+                  <button className="pub-confirm-no" onClick={leave}>{t('pdf.cancel')}</button>
                   <button className="pub-confirm-yes" disabled={state === 'saving' || !reason.trim()} onClick={submit}>
                     {state === 'saving' ? t('vid.sending') : t('abs.send')}
                   </button>

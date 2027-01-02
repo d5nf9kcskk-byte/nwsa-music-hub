@@ -138,7 +138,7 @@ export function initKeyboardViewport() {
     // view inside its own scroller, not the page's.
     if (opened) {
       const el = document.activeElement as HTMLElement | null;
-      if (el?.matches(FOCUSABLE) && el.closest('.dir-drawer, .pub-confirm-card')) {
+      if (el?.matches(FOCUSABLE) && el.closest('.dir-drawer, .pub-confirm-card, .hub-ask')) {
         requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest' }));
       }
     }
