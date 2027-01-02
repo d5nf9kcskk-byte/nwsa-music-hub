@@ -87,12 +87,14 @@ const size = async (w, h) => {
       say(near(at, start + up) && near(await top(), start + up) && !(await pressed()), `${kind}: the empty part between the page number and Done drags the bar`);
       start = await home();
     }
-    for (const name of ['Done marking', 'Undo', 'Clear page', 'Black pen', 'Next page']) {
+    for (const name of ['Done marking', 'Undo', 'Clear page', 'Black pen', 'Next page', 'My marks']) {
       if (!await ev(`!!(${named(name)})`)) continue;
       const at = await drag(await mid(name), 0, up, { kind });
       say(near(at, start + up) && !(await pressed()) && await ev(`!!(${named('Done marking')}) && !document.querySelector('${SHEET}')`), `${kind}: a press on ${name} that moves drags the bar, and presses nothing`);
       start = await home();
     }
+    // The layer's name, pressed and let go (#reader-layer-name): its card opens, and the next press shuts it.
+    for (const open of [true, false]) { await drag(await mid('My marks'), 0, 0, { kind, still: 0, gap: 4 }); await sleep(300); const hit = await pressed(); say(/^My marks[^|]*$/.test(hit) && await ev(`!!document.querySelector('${SHEET}')`) === open && near(await top(), start, 0.1), `${kind}: a still press on the layer's name ${open ? 'opens' : 'shuts'} its card (${hit})`); }
     // A press that slips is a press; nothing else on the bar is pressed by it.
     for (const slip of [0, 9]) {
       // A busy Mac can make the press so long that the pen is held to be moved along its row (300 ms, as the page saw it): then it is pressed again.

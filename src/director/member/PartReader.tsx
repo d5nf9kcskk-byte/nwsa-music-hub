@@ -2981,7 +2981,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const startInk = (e: ReactPointerEvent): boolean => {
     const p = onPage(e);
     // On a TACET page (a page, but no part's): nothing is written, and the reader says why.
-    if (!p?.g.ref) { if (p) { if (draw && onPart) setOtherPart(TACET_NOTE); /* the page beside this one */ else setTacetTry(page); offAtLift.current = false; /* this touch says it, the next takes it away */ } return false; }
+    if (!p?.g.ref) { if (p) { stopFirstOff(); /* or an older note stands in place of this one */ if (draw && onPart) setOtherPart(TACET_NOTE); /* the page beside this one */ else setTacetTry(page); offAtLift.current = false; /* this touch says it, the next takes it away */ } return false; }
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
