@@ -37,6 +37,12 @@ check(seen() === '2:a.pdf:2:Trio:- 8:b.pdf:4:Top:-', 'moved onto a page that has
 put(8, '');
 check(seen() === '2:a.pdf:2:Trio:-', 'with no name it comes off');
 check(placedBookmarks(parts, 9, new Map([['b.pdf', { bm: [{ p: 9, n: 'Gone' }] }]])).length === 0, 'a page that is not there any more lists nothing');
+{ // Their own order of the pages (#reader-rearrange): 3, a blank one, 2, 3 again, and page 1 taken out.
+  const own = [{ path: 'a.pdf', sha256: 'aa', start: 1, count: 1, first: 3 }, { path: 'a.pdf', sha256: 'aa', start: 3, count: 2, first: 2 }], kept = new Map([['a.pdf', { bm: [1, 2, 3].map(p => ({ p, n: `n${p}` })) }]]);
+  check(placedBookmarks(own, 4, kept).map(b => `${b.at}:${b.p}`).join(' ') === '1:3 3:2', 'in their own order a bookmark is where its page is, once; one on a page that is out is not listed');
+  const got = putBookmark(own, path => kept.get(path)?.bm ?? [], 4, 'again');
+  check(!!got && typeof got !== 'string' && got.bm.map(b => `${b.p}${b.n}`).join(' ') === '1n1 2n2 3again', 'and it is kept by the posted page, whichever copy it was put on, with the one that is out');
+}
 store.set('a.pdf', { bm: Array.from({ length: MAX_BOOKMARKS }, (_, i) => ({ p: i + 10, n: `x${i}` })) });
 check(put(1, 'One more') === 'full' && listOf('a.pdf').length === MAX_BOOKMARKS, 'a full part says so and drops none');
 store.set('a.pdf', { bm: Array.from({ length: MAX_BOOKMARKS }, (_, i) => ({ p: i + 1, n: `x${i}` })) });

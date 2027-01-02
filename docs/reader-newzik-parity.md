@@ -239,7 +239,7 @@ Hub tags each shared layer by colour and shape.
 |---|---|---|---|
 | Crop margins by hand, per page or for all, odd or even pages | Have | "…", Edition, Crop, or a tap of three fingers: the music moves in a still frame, for one page, all pages, the odd or the even ones, with Reset for a page or for all (`CropMode.tsx`, #reader-crop). Trim margins still cuts the white margins by itself. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
 | Straighten a page with a rotation slider | Have | Above the page in Crop: up to 45 degrees each way, finer near straight, with a grid while it is moved, or while two fingers size or move the page, and a tap on the number for straight (#reader-straighten). Marks are never rewritten: they turn with the page. | https://support.newzik.com/en/support/solutions/articles/77000153403-cropping-and-rotating-pages |
-| Rearrange pages: reorder, rotate, duplicate, renumber, insert, delete | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000153407-reorder-rotate-your-pages-and-more-with-the-rearrange-feature |
+| Rearrange pages: reorder, rotate, duplicate, renumber, insert, delete | Partial | "…", Edition, Rearrange: move, turn, copy, add a blank page, take out, bring back, and Put back as posted (`RearrangeMode.tsx`, #reader-rearrange). It is the player's own view: the posted part and everybody else's stay as they are, and marks stay with their page. Save and Print hand over that order, cropped and straightened. Missing: renumber, and pages from another part. | https://support.newzik.com/en/support/solutions/articles/77000153407-reorder-rotate-your-pages-and-more-with-the-rearrange-feature |
 | Extract pages into a new part or piece | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000537835-extract-pages-of-a-part-to-create-another-part |
 | Two pages side by side; turn one page at a time | Have | Two pages (score view) on a screen wider than tall, turning two at a time, or one with Settings, Page turn, One page at a time (#reader-single). | https://support.newzik.com/en/support/solutions/articles/77000153405-landscape-mode-double-page |
 | Sepia page | Missing | None. The reader has More contrast instead, which Newzik's pages do not list. | https://support.newzik.com/en/support/solutions/articles/77000153580-sepia-effect |
@@ -417,7 +417,7 @@ Every Partial or Missing row in tables 5 to 18.
 - Smart Buttons on the page (Partial)
 - Web progress slider (Partial)
 - Straighten a page with a rotation slider (Missing)
-- Rearrange pages (Missing)
+- Rearrange pages (Partial)
 - Extract pages into a new part or piece (Missing)
 - Sepia page (Missing)
 - Dark background (Missing)

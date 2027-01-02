@@ -372,7 +372,7 @@ check(/u => \{\s*setUser\(u\);\s*if \(!u\) \{ void clearParts\(\); try \{ clearD
     && /const unlink = \(path: string\) => call\('picture', /.test(pics),
     'a picture stops waiting only once Storage has it AND the Hub has taken its download link off, and its bytes are sent only if Storage does not have them');
   check(/within\(getBlob\(storageRef\(storage, path\)\), READ_MS\)/.test(pics) && /if \(!net \|\| fxOn \|\| !storage \|\| offline\(\)\) throw new Error\('gone'\);/.test(pics) && /if \(e\?\.message === 'slow'\) line\.up = false;/.test(pics)
-    && /const line = \{ up: true \};\s*for \(let n = 1; n <= pages; n\+\+\) \{/.test(reader) && /loadPictures\(marks\.ownerId, ids, line\)/.test(reader),
+    && /const line = \{ up: true \};\s*for \(let n = 1; n <= posted\.numPages; n\+\+\) \{/.test(reader) && /loadPictures\(marks\.ownerId, ids, line\)/.test(reader),
     'with no signal a picture not on the device is not waited for, and a slow answer gives up, once for all of Save and Print');
   check(/if \(s\.bmp && k !== path && now - \(s\.seen \?\? 0\) > SEEN_MS\)/.test(pics) && /export function clearPictures\(\): void \{/.test(pics),
     'a picture on screen is never let go to make room (that would load it again and again), and all go when the reader closes');

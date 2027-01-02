@@ -5,7 +5,7 @@
  */
 /** One part inside what the reader shows: its Storage path, the sha256 of the
  *  copy that is open, the reader page it starts on (from 1) and its pages. */
-export interface PartSpan { path: string; sha256: string; start: number; count: number; part?: string }
+export interface PartSpan { path: string; sha256: string; start: number; count: number; part?: string; /** The part's page it begins on, where it is a run of the player's own order (#reader-rearrange). Absent: 1. */ first?: number }
 export interface PageRef { path: string; sha256: string; page: number }
 
 /** What the reader is told so it can keep marks: whose they are (a player's
@@ -64,7 +64,7 @@ export function pieceStarts(entries: readonly { pages: number; piece?: string; c
 /** The part and its own page number behind reader page `n`, or null (a TACET page). */
 export function pageRef(spans: readonly PartSpan[], n: number): PageRef | null {
   const s = spans.find(p => n >= p.start && n < p.start + p.count);
-  return s ? { path: s.path, sha256: s.sha256, page: n - s.start + 1 } : null;
+  return s ? { path: s.path, sha256: s.sha256, page: n - s.start + (s.first ?? 1) } : null;
 }
 
 /** The part's key: 40 hex of the sha256 of its Storage path (as partLockKey, functions/src/partReplace.ts). */

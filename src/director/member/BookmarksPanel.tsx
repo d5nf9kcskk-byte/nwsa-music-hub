@@ -25,7 +25,7 @@ export interface Piece { first: number; count: number; title?: string }
 /** The card: the bookmark being changed (its page; none for a new one), the page it is to be on, its name and colour. */
 interface Card { from?: number; to: number; name: string; colour: string; nth?: number }
 
-export default function BookmarksPanel({ list, page, write, canAdd, waiting, suggested, pieceOf, picture, onSave, onRemove, onGo }: {
+export default function BookmarksPanel({ list, page, write, canAdd, waiting, suggested, pieceOf, samePage, picture, onSave, onRemove, onGo }: {
   list: readonly Placed[];
   /** The page on screen. */
   page: number;
@@ -37,6 +37,8 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
   waiting: boolean;
   suggested: string;
   pieceOf: (at: number) => Piece;
+  /** Are these one page of the part? It may be shown twice (#reader-rearrange). */
+  samePage: (a: number, b: number) => boolean;
   picture: (at: number, gone: () => boolean) => Promise<string>;
   /** Make or change one. Words back: it was not kept, and they say why. */
   onSave: (to: number, name: string, colour?: string, from?: number) => string | undefined;
@@ -146,7 +148,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
         <UndoLine said={last ? `Deleted ${last.n}.` : null} onUndo={back} />
       </div>
       {card && <CardForm key={card.nth} ref={cardRef} card={card} shown={shown} set={c => { setCard(c); setBad(''); }} bad={bad} piece={pieceOf(card.to)} picture={picture}
-        there={list.find(b => b.at === card.to && b.at !== card.from)} back={() => setShown(false)} done={done} />}
+        there={list.find(b => b.at !== card.from && samePage(b.at, card.to))} back={() => setShown(false)} done={done} />}
     </div>
   );
 }

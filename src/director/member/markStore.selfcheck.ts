@@ -1,6 +1,7 @@
 // Marks made fast stay on the page while this device's store is still answering the first of them (#reader-fast-pen).
 //   node --experimental-strip-types src/director/member/markStore.selfcheck.ts
 // The real markStore.ts over a pretend Firestore that answers one write at a time, late, as the real one does.
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
 type Doc = { sha256?: string; strokes?: Record<string, Record<string, unknown>> };
@@ -172,7 +173,7 @@ const start = (key: string, has: Doc = {}) => {
 }
 { // Bookmarks and crops with no signal (#reader-bookmarks, #reader-crop): known from a copy that came whole from the server, never from one this device only wrote to.
   const snap = (there: boolean, pending: boolean, fromCache = true, has = '') => ({ exists: () => there, get: (f: string) => (f === has ? [] : undefined), metadata: { fromCache, hasPendingWrites: pending } });
-  const known = async (key: string, s: ReturnType<typeof snap>, here = true, field: 'bm' | 'crop' | 'btn' = 'bm') => {
+  const known = async (key: string, s: ReturnType<typeof snap>, here = true, field: 'bm' | 'crop' | 'btn' | 'ord' = 'bm') => {
     let yes = false;
     g.__fake = { write: () => Promise.resolve(), watch: cb => { cb(s); return () => {}; }, cached: () => (here ? Promise.resolve(s) : Promise.reject(new Error('not in cache'))) };
     whenKnown('me', key, field, () => { yes = true; });
@@ -182,6 +183,8 @@ const start = (key: string, has: Doc = {}) => {
   const made = snap(true, true, true, 'prefs.bm'); // a bookmark made here with no signal, on a part never read
   check(await known('made', made) && !await known('made', made, true, 'crop'), 'a list kept here is in hand, and says nothing of the crops, which were never read');
   check(!await known('made', made, true, 'btn') && await known('placed', snap(true, true, true, 'prefs.btn'), true, 'btn'), 'nor of the jumps and smart buttons, which are known once their own list is here');
+  check(!await known('made', made, true, 'ord') && await known('ordered', snap(true, true, true, 'prefs.ord'), true, 'ord'), 'nor of the order of the pages (#reader-rearrange): Rearrange waits for it');
+  check(/const PLACED = \[[^\]]*'ord'\];/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')), 'the saved sign answers for the order too');
   check(!await known('unread', snap(true, true)), 'a doc this device only wrote to is not the kept list');
   check(!await known('unread', snap(true, false), true, 'crop'), 'nor is it once that one setting was sent: nothing is unsent, and the Hub has more');
   check(!await known('never', snap(false, false), false), 'nothing here and no signal is not known to be empty');
