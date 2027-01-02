@@ -3,7 +3,7 @@
  * The reader's layout (#reader-layout) in a real Chrome, on the AISO fixtures: the page never moves and is never
  * drawn again for a card or the piano, and everything stays on the screen at every size. By hand, about a minute.
  *
- *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568|bars]
+ *   node scripts/reader-layout.browser-check.mjs [--url http://localhost:5175] [--shots <folder>] [--only 320x568|bars|piano]
  *
  * Without --url it starts its own dev server. Not an iPad: stacking and real touch are the Simulator's to say.
  */
@@ -138,6 +138,10 @@ const piano = async () => {
   await g.ev(`document.querySelector('.dir-reader-piano-card').focus()`); await g.tap('Piano settings'); await sleep(300);
   check(await g.ev(`document.activeElement !== document.body`), 'switching from a card that has the keys keeps them in the reader');
   await g.tap('Sound: '); await sleep(300);
+  await g.ev(`window.shrank = false; document.addEventListener('transitionrun', e => { if (e.target.matches('.dir-reader-piano-card[data-off]') && e.propertyName === 'scale') window.shrank = true; }, true)`);
+  await g.tap('Sound: '); await sleep(400);
+  check(await g.ev(`window.shrank && getComputedStyle(document.querySelector('.dir-reader-piano-card')).display === 'none'`), 'shut, the card shrinks back into its button and is gone');
+  await g.tap('Sound: '); await sleep(300);
   await g.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await g.tap('Sound: '); await g.tap('Move the keyboard'); await sleep(300); await g.tap('Sound: '); await sleep(500);
   const under = await g.ev(`(() => { const p = document.querySelector('.dir-reader-piano'), c = p.querySelector('.dir-reader-piano-card').getBoundingClientRect(), n = p.querySelector('.dir-reader-piano-name').getBoundingClientRect(); return [c.top >= n.bottom, c.bottom <= innerHeight]; })()`);
@@ -154,6 +158,15 @@ const piano = async () => {
   await g.until(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`, 6000); await g.key('Tab');
   check(await g.until(`!(${OFF})`), 'with the keys on the page strip as it hides, Tab still brings the bars back');
   await g.done();
+  // Where the card has to scroll (a phone on its side): shut and opened again, it is at its top.
+  const low = await open(844, 390), UP = `document.querySelector('.dir-reader-piano-card')`;
+  await low.tap('More'); await low.until(HAS('Piece details')); await low.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => b.textContent.trim() === 'Piece details').previousElementSibling.click()`); await low.until(`document.querySelector('.dir-reader-piano')`);
+  const OPEN = `${UP} && !${UP}.dataset.off && ${UP}.getBoundingClientRect().height > 0`, GONE = `getComputedStyle(${UP}).display === 'none'`;
+  await low.tap('Sound: '); await low.until(OPEN); const moved = await low.ev(`(${UP}.scrollTop = 100, ${UP}.scrollTop)`);
+  await low.tap('Sound: '); const gone = await low.until(GONE); await low.tap('Sound: '); const back = await low.until(OPEN);
+  const at = await low.ev(`${UP}.scrollTop`);
+  check(gone && back && moved > 0 && at === 0, `a card left scrolled opens again at its top (was at ${moved}, opens at ${at})`);
+  await low.done();
 };
 /** On a phone the timeline of a recording stands in the strip's place: Mark must not show the strip for a moment as it goes. */
 const noFlash = async (w, h) => {
@@ -576,6 +589,7 @@ try {
   const bars = arg('--only') === 'bars', only = bars ? null : arg('--only')?.split('x').map(Number);
   await (await open(834, 1194)).done();
   if (bars) await Promise.all([slides(375, 812), slides(834, 1194), waits(834, 1194), noFlash(375, 812)]);
+  else if (arg('--only') === 'piano') await piano();
   else if (only) await reads(...only);
   else {
     await Promise.all([Promise.resolve(numbers()).then(piano), first(320, 568, 'largest')]);
