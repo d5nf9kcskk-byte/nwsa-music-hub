@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
+import { keepTimes } from '../../director/utils';
 import '../quietPublic.css';
 
 /** How a person left each fold, by address, until the Hub is closed. Going into
@@ -53,7 +54,7 @@ export function PubFold({ id, title, says, badge, children }: {
       {/* The spaces are for a screen reader, which reads this as one line. */}
       <summary className="pub-card pub-fold-head">
         <h2>{title}</h2>
-        {says && <>{' '}<span className="pub-fold-says">{says}</span></>}
+        {says && <>{' '}<span className="pub-fold-says">{keepTimes(says)}</span></>}
         {badge && <>{' '}{badge}</>}
       </summary>
       <div className="pub-fold-body">{children}</div>

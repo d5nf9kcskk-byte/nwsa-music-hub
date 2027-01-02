@@ -44,6 +44,8 @@ dropDraft('announcement', 'grant@example.org', 'a');
 assert(!getDraft('announcement', 'grant@example.org', 'a'), 'dropDraft removes it');
 assert(/^[a-z0-9]+$/.test(newDraftId()) && newDraftId() !== newDraftId(), 'new ids are key-safe and differ');
 assert(draftPreview('  hi  ') === 'hi' && draftPreview('x'.repeat(200)).length === 161, 'preview trims and cuts');
+assert(draftPreview('From now on everything else will be posted', 35) === 'From now on everything else will be…' && draftPreview('From now on', 8) === 'From now…' && draftPreview('From now on', 9) === 'From now…',
+  'a preview ends on a whole word');
 
 // The two screens: the form saves as it is typed, Post and Delete remove the
 // draft, and leaving keeps it instead of asking.

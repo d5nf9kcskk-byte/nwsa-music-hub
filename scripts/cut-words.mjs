@@ -10,8 +10,6 @@ export const PREVIEWS = [
   { file: 'src/director/director.css', css: '.dir-note-content', why: 'the first lines of a progress note; a tap on the card opens it' },
   { file: 'src/director/uiUpdates.css', css: '.dir-assign-card-desc', why: 'the first lines of an assignment\'s instructions; a tap on the card opens it' },
   { file: 'src/shared/ClampedText.tsx', code: 'maxHeight: `${lines', css: ':has(+ .clamped-text-toggle)', why: 'the start of a long announcement; "Read more" opens it' },
-  { file: 'src/director/drafts.ts', code: 't.slice(0, max)', why: 'the start of a saved draft; the row opens it' },
-  { file: 'src/shared/announcementPreview.ts', code: 'flat.slice(0, max)', why: 'the start of an announcement; the card or banner opens it' },
   { file: 'src/shared/pushAlerts.ts', code: 'body.slice(0, MAX_BODY - 1)', why: 'a phone alert, which the phone itself cuts; a tap opens the whole message' },
   { file: 'src/shared/quiz.ts', code: 'one.slice(0, 57)', why: 'a column heading in a downloaded spreadsheet, not on a screen' },
 ];

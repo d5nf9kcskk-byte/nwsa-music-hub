@@ -72,7 +72,7 @@ export function dropDraft(kind: DraftKind, email: string | undefined, id: string
 /** The start of a draft's text, for its row in the Drafts list. */
 export function draftPreview(text: string, max = 160): string {
   const t = text.trim();
-  return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
+  return t.length > max ? `${t.slice(0, max + 1).replace(/\s+\S*$|\S$/, '')}…` : t; // ends on a whole word
 }
 
 export function newDraftId(): string {
