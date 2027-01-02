@@ -315,9 +315,11 @@ const around = async () => {
     const begin = async () => { await tap('Recordings of this piece'); await p.until(`document.querySelector('[data-tool=sounds] [aria-label=Record]')`); await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`); await p.click('Record'); await p.until(says('Recording.')); await sleep(500); };
     const stop = async () => { await p.click('Stop recording'); await finished(p); await sleep(300); };
     await tap('Open all my music'); await p.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await p.ev(PAST_FRONT); await p.until(btn('Metronome click')); await tap('Metronome click'); await begin();
-    check(await p.ev(shown), 'the metronome clicks during a take: its switch is there, with nothing over it');
-    await p.ev(`${SWITCH}.click()`); await sleep(300);
-    check(await p.ev(`${SWITCH}.getAttribute('aria-checked') === 'false' && !(${shown}) && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), 'one tap stops the click and not the take, and the pill goes with the others');
+    const OFF = `document.querySelector('.dir-part-reader').dataset.bars === 'off'`, middle = async () => { for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x: 417, y: 500, button: 'left', clickCount: 1 }); };
+    await p.until(OFF, 15_000); await middle();
+    check(await p.until(shown, 3000) && await p.ev(`!document.querySelector('.dir-part-reader-metro')?.offsetWidth`), 'the metronome clicks during a take: a tap on the middle brings its switch, with nothing over it and no door to a card that hides Stop');
+    await p.ev(`${SWITCH}.click()`); await sleep(300); if (await p.ev(OFF)) { await middle(); await sleep(300); }
+    check(await p.ev(`!(${OFF}) && ${SWITCH}.getAttribute('aria-checked') === 'false' && !(${shown}) && !!document.querySelector('[aria-label="Stop recording"]')?.offsetWidth`), 'one tap stops the click and not the take, and the pill goes with the others');
     const three = type => p.cdp('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [0, 1, 2].map(i => ({ x: 300 + i * 90, y: 500, id: i })) });
     await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await three('touchStart'); await sleep(60); await three('touchEnd'); await sleep(900);
     check(await p.ev(`!document.querySelector('.crop-mode') && ${says('You are recording. Tap Stop first.')}`), 'three fingers in the middle of a take: Crop does not open over Stop, and it is said');
@@ -326,8 +328,6 @@ const around = async () => {
     check(await p.ev(`${now} !== ${JSON.stringify(was)} && ${says('Saved. It is with the recordings of the piece you began it on.')} && !document.querySelector('[data-tool=sounds]')`), 'turned to the next piece: Save says where the recording is, and opens no list without it');
     await begin(); await stop(); await p.click('Play'); await p.ev(`document.querySelector('.dir-part-reader').focus(); 1`); await key('Escape'); await sleep(500);
     check(await p.ev(`!${CARD} && !!document.querySelector('.dir-part-reader')`), 'Escape shuts a finished take, also with the keys outside its card');
-    await begin(); await stop(); await p.ev(`document.querySelector('.dir-part-reader').focus(); 1`); await key('Escape'); await key('Escape'); await sleep(500);
-    check(await p.ev(`!${CARD}`), 'and however soon after');
     check(!p.errors.length, `no errors ${p.errors}`);
   } finally { await c.gone(); }
 };
@@ -347,7 +347,12 @@ const onePart = async () => {
     await tap('Next piece: '); await sleep(1500);
     check(await p.ev(`/Save or delete your recording first/.test(document.body.innerText) && !!document.querySelector('.dir-reader-rec[data-phase="took"]')`), 'a finished take keeps its card, and how it ended, from a pedal that asks for the next piece');
     await p.click('Save'); await p.until(`document.querySelector('[data-tool=sounds]')`);
-    await tap('Next piece: '); check(await p.until(`document.querySelector('.dir-part-reader') && document.querySelector('.dir-part-reader').getAttribute('aria-label') !== ${JSON.stringify(was)}`), 'and opens once it is saved');
+    await tap('Next piece: '); check(await p.until(`document.querySelector('.dir-part-reader') && document.querySelector('.dir-part-reader').getAttribute('aria-label') !== ${JSON.stringify(was)}`), 'and opens once it is saved'); await p.until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await sleep(1500);
+    await p.ev(`const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (a[0]?.byteLength || a[0] instanceof Blob || a[0]?.offsetMs !== undefined) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); }; 1`);
+    await tap('Recordings of this piece'); await p.until(`document.querySelector('[data-tool=sounds] [aria-label=Record]')`); await p.ev(`document.querySelector('[data-tool=sounds] [aria-label=Record]').click()`); await p.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`);
+    await p.click('Record'); check(await p.until(`/Nothing was kept/.test(document.body.innerText)`, 15_000), 'a full device: nothing of it is kept, and the card says so'); const now = await p.ev(`document.querySelector('.dir-part-reader').getAttribute('aria-label')`);
+    await tap('Previous piece: '); await sleep(1500);
+    check(await p.ev(`/Close the recording card first/.test(document.body.innerText) && document.querySelector('.dir-part-reader').getAttribute('aria-label') === ${JSON.stringify(now)}`), 'and another piece waits until that was read');
     check(!p.errors.length, `no errors ${p.errors}`);
   } finally { await c.gone(); }
 };

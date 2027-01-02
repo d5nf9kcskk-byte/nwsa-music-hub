@@ -646,14 +646,14 @@ const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: T
 /** What a tap that would end a recording says instead (#reader-takes). */
 const STOP_FIRST = 'You are recording. Tap Stop first.';
 /** And what would take away a finished take's card, where alone it says how it ended. */
-const SAVE_FIRST = 'Save or delete your recording first.';
+const SAVE_FIRST = 'Save or delete your recording first.', CLOSE_FIRST = 'Close the recording card first.';
 /** Save, where the list would not show the take: another piece is on the page by now. */
 const SAVED_THERE = 'Saved. It is with the recordings of the piece you began it on.';
 /** A bookmark the store would not take (#reader-bookmarks). */
 const BOOKMARK_LOST = 'Your bookmark was not saved. Check your internet and try again.';
-/** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST and its two beside it, and
+/** Said as they write or record, so it lies over the page and moves nothing, and the next touch puts it away: STOP_FIRST and those beside it, and
  *  what is said of one of the player's own layers. */
-const liesOver = (n: string) => n === STOP_FIRST || n === SAVE_FIRST || n === SAVED_THERE || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
+const liesOver = (n: string) => n === STOP_FIRST || n === SAVE_FIRST || n === CLOSE_FIRST || n === SAVED_THERE || /^“.*” (is hidden|is showing again|was deleted)/.test(n);
 /** The foot's height, on the reader as `--foot-h`: the cards that stand on it do not guess its rows. Straight to the page, so
  *  nothing is drawn again. Hidden, it keeps the last height. */
 const measureFoot = (foot: HTMLDivElement | null) => {
@@ -4047,7 +4047,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const travel = (s: SetlistRow) => s.here && going ? callOff : s.open && (() => {
     if (recording) { setInkNote(STOP_FIRST); return; }
     // A finished take's card goes with this part, and what it says with it. The dim stops a tap; a pedal it does not.
-    if (panel.current?.querySelector('.dir-part-reader-changes-at:not([data-closing]) .dir-reader-rec[data-phase="took"]')) { setInkNote(SAVE_FIRST); return; }
+    // Nothing kept: it is said there alone, too.
+    const ended = panel.current?.querySelector('.dir-part-reader-changes-at:not([data-closing]) .dir-reader-rec:is([data-phase="took"], [data-phase="none"]:has([role="alert"]))');
+    if (ended) { setInkNote(ended.getAttribute('data-phase') === 'took' ? SAVE_FIRST : CLOSE_FIRST); return; }
     // A second tap on what is on its way waits for it. The lit row, where they are, calls it off.
     if (going?.title === s.title) return;
     const id = ++trip.current;
