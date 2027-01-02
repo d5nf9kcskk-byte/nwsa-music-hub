@@ -42,7 +42,7 @@ const size = async (w, h) => {
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const k of ['hinted', 'markTip']) localStorage.setItem('hub.partReader.' + k, '1');
-    window.confirm = () => false; window.pressed = []; addEventListener('click', e => { const b = e.target.closest('.dir-part-reader-tools button'); if (b) pressed.push(b.getAttribute('aria-label')); });` });
+    window.confirm = () => false; window.pressed = []; for (const t of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(t, e => { if (t === 'pointerdown') window.took = [e.timeStamp]; else window.took.push(e.timeStamp - window.took[0], t); }, true); addEventListener('click', e => { const b = e.target.closest('.dir-part-reader-tools button'); if (b) pressed.push(b.getAttribute('aria-label')); });` });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async what => { for (let t = 0; t < 30_000; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return; await sleep(50); } throw new Error(`${w} by ${h}: waited in vain for ${what}`); };
   const named = name => `[...document.querySelectorAll('.dir-part-reader-tools button'), ...document.querySelectorAll('button')].find(b => b.offsetWidth && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
@@ -95,8 +95,10 @@ const size = async (w, h) => {
     }
     // A press that slips is a press; nothing else on the bar is pressed by it.
     for (const slip of [0, 9]) {
-      await drag(await mid('Red pen'), 0, -slip, { kind, still: 0, gap: 4 }); for (let t = 0; t < 20 && !await ev('pressed.length'); t++) await sleep(50);
-      const hit = await pressed(); say(/^Red pen[^|]*$/.test(hit) && await ev(`(${named('Red pen')}).getAttribute('aria-pressed') === 'true'`) && near(await top(), start, 0.1), `${kind}: a press that slips ${slip} points is the button's (${hit})`);
+      // A busy Mac can make the press so long that the pen is held to be moved along its row (300 ms, as the page saw it): then it is pressed again.
+      let hit = '', took = [];
+      for (let n = 0; n < 6 && !hit && (!n || took[1] > 280); n++) { await drag(await mid('Red pen'), 0, -slip, { kind, still: 0, gap: 4 }); for (let t = 0; t < 12 && !await ev('pressed.length'); t++) await sleep(50); hit = await pressed(); took = await ev('took'); }
+      say(/^Red pen[^|]*$/.test(hit) && await ev(`(${named('Red pen')}).getAttribute('aria-pressed') === 'true'`) && near(await top(), start, 0.1), `${kind}: a press that slips ${slip} points is the button's (${hit}${hit ? '' : took.slice(1)})`);
       await press('Black pen'); await sleep(60); await pressed();
     }
   }
@@ -129,6 +131,8 @@ const size = async (w, h) => {
     const left = `Math.max(...[...document.querySelectorAll('.dir-part-reader-strip, .dir-part-reader-pens')].map(r => r.scrollLeft))`;
     await drag(strip, -90, -14); await sleep(200);
     say(await ev(left) > 20 && near(await top(), start, 0.1) && !(await pressed()), 'on the row that scrolls, sideways scrolls it and the bar stays');
+    // A mouse or a Pencil scrolls nothing there, and sideways is still no drag of the bar.
+    for (const kind of ['mouse', 'pen']) { const at = await drag(strip, -60, -20, { kind }); const hit = await pressed(); say(near(at, start, 0.1) && near(await top(), start, 0.1) && !hit, `${kind}: sideways on that row does not move the bar, and the button it slid off is not pressed (${hit})`); await home(); }
     const was = await ev(left); await drag(strip, 30, up);
     say(near(await top(), start + up) && await ev(left) === was && !(await pressed()), 'and up drags the bar and does not scroll it');
     start = await home();
@@ -144,20 +148,45 @@ const size = async (w, h) => {
   // Palms (scripted Pencil lines over real fingers), on an empty part and on a button while a line is under way or just was; lying there before the Pencil lands: reader-fast-pen.
   const KIT = `const c = document.querySelector('.dir-part-reader-page > canvas'), r = c.getBoundingClientRect(), fire = (t, x, y, i) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: i, isPrimary: true, pointerType: 'pen', pressure: 0.5, button: 0, buttons: t === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
     const marks = () => Object.values(JSON.parse(localStorage.getItem('hub.fixture.marks') ?? '{}')).flatMap(d => Object.values(d)).flatMap(d => Object.values(d.strokes ?? {})).filter(s => s && s.tool && !s.x).length, x0 = r.left + 70, y0 = Math.max(r.top, 0) + 60, sleep = ms => new Promise(f => setTimeout(f, ms));`;
+  const stroke = (type, x, y) => mouse(type, x, y, { pointerType: 'pen', force: 0.5 }), at0 = await ev(`(() => { ${KIT} return [x0, y0 + 100]; })()`), kept = () => ev(`(() => { ${KIT} return marks(); })()`);
   for (const [where, at] of [...(e[2] > 12 ? [['an empty part', () => empty()]] : []), ['a button', () => mid('Clear page')]]) {
-    const pt = (await at()).slice(0, 2), moved = [pt[0], pt[1] - 60];
+    const pt = (await at()).slice(0, 2), [x, y] = at0, n0 = await kept();
     await sleep(600);
-    await ev(`(async () => { ${KIT} window.n0 = marks(); fire('pointerdown', x0, y0 + 100, 800); for (let k = 1; k <= 8; k++) fire('pointermove', x0 + k * 4, y0 + 100, 800); })()`);
+    await stroke('mousePressed', x, y); for (let k = 1; k <= 8; k++) await stroke('mouseMoved', x + k * 4, y);
     await sleep(700); await touch('touchStart', pt); for (let i = 1; i <= 4; i++) await touch('touchMove', [pt[0], pt[1] - i * 15]); await touch('touchEnd'); await touch('touchStart', pt); await touch('touchEnd'); await sleep(60);
-    const line = await ev(`(async () => { ${KIT} for (let k = 9; k <= 16; k++) fire('pointermove', x0 + k * 4, y0 + 100, 800); fire('pointerup', x0 + 64, y0 + 100, 800); await sleep(100); return marks() - window.n0; })()`);
-    await touch('touchStart', pt); await touch('touchMove', moved); await touch('touchEnd'); await sleep(100);
-    say(line === 1 && near(await top(), start, 0.1) && !(await pressed()), `a palm that lands on ${where} in the middle of a line whose Pencil rests, or just after it: the line is whole, and the palm moves and presses nothing`);
+    for (let k = 9; k <= 16; k++) await stroke('mouseMoved', x + k * 4, y); await stroke('mouseReleased', x + 64, y);
+    await touch('touchStart', pt); await touch('touchMove', [pt[0], pt[1] - 60]); await touch('touchEnd'); await sleep(200);
+    const got = [await kept() - n0, Math.round(await top() - start), await pressed()];
+    say(got.join() === '1,0,', `a palm that lands on ${where} in the middle of a line whose Pencil rests, or just after it: the line is whole, and the palm moves and presses nothing (${got})`);
   }
+  // A line whose end never came: the bar still answers a finger.
+  await ev(`(() => { ${KIT} fire('pointerdown', x0, y0 + 100, 801); for (let k = 1; k <= 8; k++) fire('pointermove', x0 + k * 4, y0 + 100, 801); })()`); await sleep(700);
+  await ev(`(${named('Red pen')}).scrollIntoView({ inline: 'center', block: 'nearest' })`);
+  { const pt = await mid('Red pen'); await touch('touchStart', pt); await touch('touchEnd'); for (let t = 0; t < 20 && !await ev('pressed.length'); t++) await sleep(50); const hit = await pressed(); say(/^Red pen/.test(hit), `a line whose lift never came does not shut the bar to a finger (${hit}${hit ? '' : [pt, await ev('took')]})`); await ev(`(() => { ${KIT} fire('pointerup', x0 + 32, y0 + 100, 801); })()`); }
   await sleep(600);
   // A second finger while the first moves the bar, and a device turned in the middle of it.
   { const d = (await mid('Clear page')).slice(0, 2), g = await mid('Move the marking tools'); await touch('touchStart', d); await sleep(30); await touch('touchStart', [...d, 0], [...g, 1]);
     for (let i = 1; i <= 5; i++) { await touch('touchMove', [...d, 0], [g[0], g[1] - i * 12, 1]); await sleep(16); } await sleep(160); await touch('touchEnd'); await sleep(150);
     say(near(await top(), start - 60) && !(await pressed()), 'a finger that rests on a button does not hold the bar: another moves it, and the button under the first is not pressed'); await home(); }
+  // The same with a finger that rests on a pen, which by then is held to be moved along its row; and a finger that holds the grip while another touches the page.
+  for (const [what, name, ms] of [['a finger that rests on a pen does not hold the bar either', 'Red pen', 450], ['the grip held a while, and the page touched: it still drags the bar', '', 650]]) {
+    const g = await mid('Move the marking tools'), d = name ? (await mid(name)).slice(0, 2) : at0, first = name ? [...d, 0] : [...g, 1];
+    await touch('touchStart', first); await sleep(ms); await touch('touchStart', [...d, 0], [...g, 1]);
+    for (let i = 1; i <= 5; i++) { await touch('touchMove', [...d, 0], [g[0], g[1] - i * 12, 1]); await sleep(16); } const at = await top(); await sleep(160); await touch('touchEnd'); await sleep(150);
+    say(near(at, start - 60) && !(await pressed()), `${what} (${Math.round(at - start)})`); await home(); }
+  // The Pencil rests on a button, and a palm slides over the bar.
+  { const d = await mid('Clear page'), g = await mid('Move the marking tools'); await stroke('mousePressed', ...d); await sleep(650); await touch('touchStart', g); for (let i = 1; i <= 5; i++) await touch('touchMove', [g[0], g[1] - i * 12]);
+    const at = await top(); await touch('touchEnd'); await stroke('mouseReleased', ...d); await sleep(150); say(near(at, start, 0.1) && await pressed() === await ev(`(${named('Clear page')}).getAttribute('aria-label')`), 'a palm beside a Pencil that rests on a button moves nothing, and the Pencil presses its button'); await sleep(500); }
+  // One pointer drags the bar (a mouse, so that the other's tap is a tap to the browser), and a finger taps a button or lifts from one.
+  for (const rests of [false, true]) {
+    const d = await mid('Clear page'), g = await mid('Move the marking tools'); if (rests) await touch('touchStart', d); await mouse('mousePressed', ...g); await mouse('mouseMoved', g[0], g[1] - 20); await mouse('mouseMoved', g[0], g[1] - 40);
+    if (!rests) await touch('touchStart', [d[0], d[1] - 40]); await touch('touchEnd'); await sleep(120); await mouse('mouseReleased', g[0], g[1] - 40); await sleep(120);
+    say(!(await pressed()), `a finger that ${rests ? 'lifts from' : 'taps'} a button while the bar moves presses nothing`); await home(); }
+  // Caught in the middle of its slide by a pen, and dragged for longer than it takes to hold a pen.
+  if (w > 700) { const order = () => ev(`[...document.querySelectorAll('.dir-part-reader-pens button')].map(b => b.getAttribute('aria-label')).join()`), was = await order();
+    await ev(`document.querySelector('.dir-part-reader-tools').addEventListener('transitionrun', e => { const a = e.target.getAnimations()[0]; a.pause(); a.currentTime = 60; }, { once: true })`); await fling(() => mid('Undo'), -far); const [x, y] = await mid('Red pen'), from = await top();
+    await touch('touchStart', [x, y]); const held = await top(); for (let i = 1; i <= 12; i++) { await touch('touchMove', [x, y - i * 8]); await sleep(40); } const at = await top(); await sleep(160); await touch('touchEnd'); await sleep(150);
+    say(from > 20 && near(at, Math.max(edge, held - 96), 3) && await order() === was && !(await pressed()), `caught by a pen in the middle of its slide, it follows as long as it is held, and the pens keep their order (${Math.round(from)}, ${Math.round(at - held)})`); start = await home(); }
   { const g = await mid('Move the marking tools'), d = await mid('Clear page');
     await touch('touchStart', g); for (let i = 1; i <= 5; i++) { await touch('touchMove', [g[0], g[1] - i * 12]); await sleep(16); }
     await touch('touchStart', [g[0], g[1] - 60], [d[0], d[1] - 60, 1]); await sleep(30); await touch('touchMove', [g[0], g[1] - 61]); await sleep(120); await touch('touchMove', [g[0], g[1] - 100]); await sleep(150);
