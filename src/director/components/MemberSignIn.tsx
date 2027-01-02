@@ -9,6 +9,7 @@ import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClie
 import '../member/memberScale.css';
 import { TextSizeChoice } from '../member/TextSize';
 import { A_PERSON, PASSWORD_SAVED, PASSWORD_SET_RELOADED } from '../member/helpWords';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * The signed-out screen of a PERSONNEL org (#member-sign-in): players sign in
@@ -171,7 +172,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
       )}
 
       {openInLine}
-      {note && <p role="status" style={text}>{note}</p>}
+      {note && <p role="status" style={text}><EmailText>{note}</EmailText></p>}
 
       {mode === 'choose' && link ? (
         <form style={form} onSubmit={choosePassword}>
@@ -227,7 +228,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         </div>
       )}
       <p style={text}>
-        Stuck, or have a question? Email the office at <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)', overflowWrap: 'anywhere' }}>{ORG.contactEmail}</a>. {A_PERSON}
+        Stuck, or have a question? Email the office at <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)', overflowWrap: 'anywhere' }}><EmailText>{ORG.contactEmail}</EmailText></a>. {A_PERSON}
       </p>
       <p style={{ ...text, fontSize: 'var(--m-13)' }}>
         <Link to={`/${PRIVACY_PATH}`} style={{ color: 'var(--dir-text)' }}>What the Hub keeps about you</Link>

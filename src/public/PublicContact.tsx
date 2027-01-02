@@ -12,6 +12,7 @@ import { OFFICE_TOPICS, OFFICE_TOPIC_LABELS } from '../shared/labels';
 import { useHoneypot } from './components/Honeypot';
 import './publicContact.css';
 import { GrowTextarea } from '../shared/GrowTextarea';
+import { EmailText } from '../shared/EmailText';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
@@ -184,7 +185,7 @@ export function PublicContact() {
         {/* Honeypot — hidden from humans (and from assistive tech). */}
         {honeypot.field}
 
-        {error && <div className="pub-absence-error">⚠ {error}</div>}
+        {error && <div className="pub-absence-error">⚠ <EmailText>{error}</EmailText></div>}
 
         <button className="pub-contact-send" disabled={!valid || state === 'saving'} onClick={submit}>
           <Send size={16} /> {state === 'saving' ? 'Sending…' : 'Send message'}

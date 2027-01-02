@@ -293,6 +293,12 @@ in `.github/actions/self-checks`.
   rows. They used to be built from whatever had been TYPED, so a number that was
   only ever a grey suggestion on screen never reached the district.
 
+- **The table slides sideways, and says so** (#gb-sideways, Jan 2027). While
+  columns are hidden to the right the frame has a shaded edge and a line above
+  it says to swipe (`data-sideways` on `.gb-frame`, measured in `GradebookView`).
+  The student's name stays put at every width; under 768px the Final column
+  does not, because name and Final together leave no room for a grade.
+
 Design record: `docs/superpowers/specs/2026-09-14-gradebook-design.md`.
 Session records: `docs/session-notes-2026-09-14-gradebook.md`, and for the live
 boxes, columns and the Q1 concert/exam diagnosis

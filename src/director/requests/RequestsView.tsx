@@ -17,6 +17,7 @@ import { ABSENCE_CATEGORY_LABEL, type PlannedAbsence } from '../types';
 import '../messages/messages.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
 import { Fold } from '../quiet/Fold';
+import { EmailText } from '../../shared/EmailText';
 
 /**
  * Requests (#requests): every request a student sends a director, in ONE list
@@ -115,7 +116,7 @@ export function RequestsView() {
     return (
       <div style={{ flexBasis: '100%' }}>
         <label className="dir-msg-meta" htmlFor={`note-${id}`} style={{ display: 'block' }}>
-          {emailTo ? `Your note is emailed to ${emailTo}.` : 'No email on this request, so the student will not see your note. It stays here as the record.'}
+          <EmailText>{emailTo ? `Your note is emailed to ${emailTo}.` : 'No email on this request, so the student will not see your note. It stays here as the record.'}</EmailText>
         </label>
         <GrowTextarea id={`note-${id}`} className="dir-input" rows={3} maxLength={1000} value={note}
           onChange={e => setNote(e.target.value)} placeholder="Why not, and what they should do instead"

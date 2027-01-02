@@ -24,6 +24,7 @@ import './signup.css';
 import './components/plannedAbsence.css';
 import './absence.css';
 import { GrowTextarea } from '../shared/GrowTextarea';
+import { EmailText } from '../shared/EmailText';
 
 /**
  * Request a copy of your music (#copy-requests). A public, unauthenticated
@@ -188,7 +189,7 @@ export function PublicCopyRequest() {
       <div className="pub-page">
         <BackLink fallback="/" label="Home" />
         <div className="pub-card pub-muted">
-          The roster isn't published yet, so this form isn't available. Email {ORG.contactEmail}.
+          The roster isn't published yet, so this form isn't available. Email <EmailText>{ORG.contactEmail}</EmailText>.
         </div>
       </div>
     );
@@ -270,7 +271,7 @@ export function PublicCopyRequest() {
                 </button>
               ))}
               {folded && matches.length === 0 && (
-                <div className="pub-muted">No matching name. Email {ORG.contactEmail} if you can't find yourself.</div>
+                <div className="pub-muted">No matching name. Email <EmailText>{ORG.contactEmail}</EmailText> if you can't find yourself.</div>
               )}
             </div>
           </>
@@ -453,7 +454,7 @@ export function PublicCopyRequest() {
                   autoComplete="email" maxLength={COPY_LIMITS.email} value={email} onChange={e => setEmail(e.target.value)} />
               </div>
 
-              {error && <div className="pub-absence-error">⚠ {error}</div>}
+              {error && <div className="pub-absence-error">⚠ <EmailText>{error}</EmailText></div>}
 
               <button className="pub-signup-send" disabled={!valid || state === 'saving'} onClick={submit}>
                 {state === 'saving' ? 'Sending…' : 'Send to my director'}
