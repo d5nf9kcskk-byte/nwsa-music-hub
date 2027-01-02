@@ -141,9 +141,14 @@ const LIBRARY_SHOWN = false;
 
 /** The strip's own places on a phone (#short-menu); every other section is in its last entry, More. The laptop's side menu lists them all. */
 const MENU_MAIN = ['m-next', 'm-parts', 'm-office', 'm-pay'];
-/** The strip takes a second line where the words are big (member.css): a section stops under whatever it takes. */
+/** The strip takes more lines where the words are big (member.css), and a section stops under whatever it takes. Over a
+ *  fifth of the screen (a phone's own very large text) it is not pinned: it scrolls away, and a section stops at the top. */
 const stripHeight = (strip: HTMLElement) => {
-  const watch = new ResizeObserver(() => strip.parentElement?.style.setProperty('--m-strip', `${strip.offsetHeight}px`));
+  const watch = new ResizeObserver(() => {
+    strip.toggleAttribute('data-tall', strip.offsetHeight > innerHeight / 5);
+    const pinned = getComputedStyle(strip).position === 'sticky';
+    strip.parentElement?.style.setProperty('--m-strip', `${pinned ? strip.offsetHeight : 0}px`);
+  });
   watch.observe(strip);
   return () => watch.disconnect();
 };
@@ -1473,7 +1478,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
             <Pick className="dir-member-nav-more" value="" aria-label="More of this page"
               aria-current={MENU_MAIN.includes(litId) ? undefined : 'location'}
               onChange={e => (e.target.value === '/' ? navigate('/') : goTo(e.target.value))}>
-              <option value="" hidden>More</option>
+              <option value="" disabled hidden>More</option>
               {sections.filter(s => !MENU_MAIN.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
               {!preview && <option value="/">Calendar and news</option>}
             </Pick>

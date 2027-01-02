@@ -797,11 +797,16 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
   check(app.includes("const MENU_MAIN = ['m-next', 'm-parts', 'm-office', 'm-pay'];")
     && app.includes('{sections.filter(s => !MENU_MAIN.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.label}</option>)}')
     && app.includes("aria-current={MENU_MAIN.includes(litId) ? undefined : 'location'}")
+    && app.includes("className={MENU_MAIN.includes(id) ? 'dir-member-nav-main' : undefined} href=")
+    && app.includes("onChange={e => (e.target.value === '/' ? navigate('/') : goTo(e.target.value))}>")
+    && app.includes('{!preview && <option value="/">Calendar and news</option>}')
+    && sheetG.includes('.dir-member-nav a[aria-current], .dir-member-nav .dir-member-nav-more:has([aria-current]) { background:')
+    && sheetG.includes('.dir-member-nav :is(a[aria-current], .dir-member-nav-more:has([aria-current])) { background:')
     && /\.dir-member-nav \.dir-member-nav-more \{ display: none; \}\s*@media \(max-width: 1023\.98px\) \{/.test(sheetG)
     && /\.dir-member-nav a:not\(\.dir-member-nav-main\), \.dir-member-nav a svg \{ display: none; \}/.test(sheetG),
     'a phone\'s strip is four places and More; More lists every other section and is lit for them; the laptop lists them all');
   // Every section is a panel by structure, grouped or not; the landing motion reaches them all.
-  check(/\.dir-member-main section \{\s*scroll-margin-top: calc\(var\(--m-strip, 69px\) \+ 7px\);/.test(sheetG) && /setProperty\('--m-strip', `\$\{strip\.offsetHeight\}px`\)/.test(app) && /\.dir-member-main \{ --m-strip: 21px; \}/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
+  check(/\.dir-member-main section \{\s*scroll-margin-top: calc\(var\(--m-strip, 69px\) \+ 7px\);/.test(sheetG) && /setProperty\('--m-strip', `\$\{pinned \? strip\.offsetHeight : 0\}px`\)/.test(app) && /\.dir-member-main \{ --m-strip: 21px; \}/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section \{/.test(sheetG)
     && /querySelectorAll<HTMLElement>\('\.dir-member-main section'\)/.test(readFileSync(new URL('./liquidTap.ts', import.meta.url), 'utf8')),
     'every section in the main column is a panel, inside a group too, and lands with the rest');
   // Close inside a group, far between groups.
@@ -1643,10 +1648,10 @@ check(/const \[saves\] = useState\(\(\) => READS && canSave\(\)\);/.test(app) &&
   'Save all my parts is the whole book with a flag on it, offered only where a file can be saved, and a book opened again after the app was closed does not save itself again');
 check(/marks\.parts\.every\(\(\{ path \}\) => store\.current\.has\(path\) && prefs\.has\(path\) && layers\.has\(path\) && owns\.has\(path\)\)/.test(reader)
   && /ownSpaces\.split\('\\n'\)\.every\(at => !at \|\| store\.current\.has\(at\)\)/.test(reader)
-  && /if \(still < 3 && --left\) return;\s*clearInterval\(wait\);\s*if \(still < 3\) setInkNote\(TAP_AGAIN\); else saveNow\(\);/.test(reader),
-  'it waits until every part\'s marks, layers and settings are in and have stopped coming; after eight seconds it asks for a tap instead of handing over a copy that may lack some');
-check(/saves && inkNote === TAP_AGAIN && <>\{' '\}<button type="button" onClick=\{\(\) => \{ void hand\(savePart\); \}\}>Save or share<\/button><\/>/.test(reader)
-  && /else setInkNote\(n => \(n === TAP_AGAIN \|\| n === SAVING_ALL \? '' : n\)\);/.test(reader),
+  && /if \(still < 3 && --left\) return;\s*clearInterval\(wait\);\s*if \(still < 3\) setInkNote\(MARKS_LATE\); else saveNow\(\);/.test(reader),
+  'it waits until every part\'s marks, layers and settings are in and have stopped coming; after eight seconds it says some marks may be missing, and waits for a tap');
+check(/saves && \(inkNote === TAP_AGAIN \|\| inkNote === MARKS_LATE\) && <>\{' '\}<button type="button" onClick=\{\(\) => \{ void hand\(savePart\); \}\}>Save or share<\/button><\/>/.test(reader)
+  && /else setInkNote\(n => \(\[TAP_AGAIN, SAVING_ALL, MARKS_LATE\]\.includes\(n\) \? '' : n\)\);/.test(reader),
   'a copy that is ready has its button in the note that says so, and the note goes once it is handed over');
 const copyMaker = readFileSync(new URL('./markedPdf.ts', import.meta.url), 'utf8');
 check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.getCropBox\(\), page\.getMediaBox\(\)\);\s*\/\/[^\n]*\n\s*if \(!box\) throw new Error\('page box'\);/.test(copyMaker)
@@ -2612,7 +2617,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<Row Icon=\{Share\}/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
     // The Save button, Export, and "Save all my parts" with the note's own button (#save-all): each asks `saves` or `viewOnly` first.
-    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 4 && /if \(!saveAll \|\| !saves \|\| !doc\) return;/.test(reader) && /\{saves && inkNote === TAP_AGAIN && /.test(reader)
+    && (reader.match(/void hand\(savePart\)/g) ?? []).length === 4 && /if \(!saveAll \|\| !saves \|\| !doc\) return;/.test(reader) && /\{saves && \(inkNote === TAP_AGAIN \|\| inkNote === MARKS_LATE\) && /.test(reader)
     && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => \{ if \(!\(e\.target as Element\)\.closest\('input, textarea'\)\) e\.preventDefault\(\); \} : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),

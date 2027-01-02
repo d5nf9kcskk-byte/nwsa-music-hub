@@ -61,7 +61,7 @@
 .dir-member-tour-intro .dir-member-tour-small { margin: 10px 0 0; font-size: var(--m-13); color: var(--dir-text-muted); }
 .dir-member-tour-row { display: flex; flex-wrap: wrap; gap: 8px; }
 /* .dir-btn is flex: 1 for drawer footers; here each keeps its own width. */
-.dir-member-tour-row .dir-btn { flex: 0 0 auto; min-height: 44px; font-size: var(--m-16); }
+.dir-member-tour-row .dir-btn { flex: 0 1 auto; height: auto; min-height: 48px; font-size: var(--m-16); }
 
 /* ── The tour: at the foot of the screen while the page moves under it ── */
 .dir-member-tour-dock {

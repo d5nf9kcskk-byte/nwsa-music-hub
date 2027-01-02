@@ -182,6 +182,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [message, setMessage] = useState('');
   /** The empty section just taken off a concert, for Put it back (#empty-section). */
   const [gone, setGone] = useState<{ concertId: string; name: string; at: number } | null>(null);
+  const justOff = useRef(false); // "Put it back" takes the focus once, for the press that drew it, and not each time it is drawn again
   /** What More opened on the page itself: the Google Sheet's own box, or what the words mean. */
   const [box, setBox] = useState<'sheet' | 'words' | null>(null);
   const [attendanceOpen, setAttendanceOpen] = useState(edits && Boolean(initialEventId) && !partsAsked);
@@ -256,6 +257,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const statusFor = (id: string) => { const c = concertContract(id); return rowStatus(c, c ? paymentsByContract[c.id] ?? [] : [], saidYes.has(id)); };
   const how = concert || !ARRANGE.find(a => a.id === arrange)?.on ? arrange : 'section';
   const groups = arranged(how, shownCards, cards, statusFor);
+  /** A section just taken off (#empty-section): its line stands where its card stood, so nothing on the page moves. */
+  const offLine = gone && gone.concertId === concert?.id && !sectionNames.includes(gone.name) && (
+    <p key="off" className="pm-notice"><span role="status">{gone.name} is off this concert.</span> <button onClick={putSectionBack}
+      ref={b => { if (b && justOff.current) { justOff.current = false; b.focus({ preventScroll: true }); } }}>Put it back</button></p>
+  );
+  const offAt = gone ? groups.findIndex(g => cards.indexOf(g.card) >= gone.at) : -1;
   const tick = (ids: string[], on: boolean) => setSelected(s => withTicks(s, ids, on));
   /** The ticked people, once each and A to Z, so the names a question gives can be checked. One deleted since is nobody. */
   const chosen = personnel.filter(p => selected.has(p.id)).sort((a, b) => byLastName(a.name, b.name));
@@ -390,6 +397,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   function takeSectionOff(card: SectionCard) {
     if (!concert) return;
     setGone({ concertId: concert.id, name: card.name, at: cards.indexOf(card) });
+    justOff.current = true;
     void saveSections(concert.id, cards.filter(c => c.name && c !== card));
   }
   function putSectionBack() {
@@ -662,7 +670,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
       {!onParts && groups.length > 0 && (
         <div className="pm-grid">
-          {groups.map(({ title, card, rows }) => (
+          {groups.flatMap(({ title, card, rows }, i) => [i === offAt && offLine, (
             <SectionCardView
               key={`${how} ${title}`} title={title} how={how} card={card} rows={rows} concert={concert} narrowed={narrowed}
               contacts={contacts} rollTag={rollTag} selected={selected} openId={openId}
@@ -676,11 +684,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
               onOff={edits && concert && !loading && !setupLoading && !copyFrom && comesOff(card, cards) ? () => takeSectionOff(card) : undefined}
               onAdd={(name, email, cents) => addPlayer(card, name, email, cents)}
             />
-          ))}
+          )])}
+          {offAt < 0 && offLine}
         </div>
-      )}
-      {!onParts && gone && gone.concertId === concert?.id && !sectionNames.includes(gone.name) && (
-        <p className="pm-notice"><span role="status">{gone.name} is off this concert.</span> <button autoFocus onClick={putSectionBack}>Put it back</button></p>
       )}
 
       {!onParts && isEmpty && (
@@ -1019,7 +1025,7 @@ function SectionCardView({ title, how, narrowed, card, rows, concert, contacts, 
       {card.name && edits && (adding
         ? <AddRow concert={concert} section={card.name} usualFeeCents={usualFeeCents} names={names} onAdd={onAdd} onDone={() => setAdding(false)} />
         : !full && <button className="pm-add" onClick={() => setAdding(true)}>+ Add player</button>)}
-      {onOff && !adding && !editNeeded && <button className="pm-add" onClick={onOff} aria-label={`Take ${card.name} off this concert`}>Take off this concert</button>}
+      {onOff && !adding && !editNeeded && <button className="pm-add" onClick={onOff} aria-label={`Take off this concert: ${card.name}`}>Take off this concert</button>}
     </article>
   );
 }

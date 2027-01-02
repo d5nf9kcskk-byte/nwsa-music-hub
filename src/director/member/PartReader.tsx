@@ -605,6 +605,7 @@ const NOT_SAVING = 'Your marks are not saving. Check that you are still signed i
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
 const TAP_AGAIN = 'Your copy is ready.', SAVING_ALL = 'Making one PDF, with your marks…';
+const MARKS_LATE = 'The Hub has not answered yet, so some of your marks may be missing from this copy.';
 /** Snippets and pictures (#reader-pictures): on one's own copy only (a shared layer carries none), never a TACET page. */
 const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Tap the layer’s name on the bar and choose one of your own.';
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
@@ -2147,7 +2148,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Making the copy can outlast the tap a phone's share sheet needs: the copy is kept, and the next tap hands it over at once. */
   const hand = async (go: (f: File) => Promise<boolean | 'again'>) => {
     if ((await go(await markedCopy())) === 'again') setInkNote(TAP_AGAIN);
-    else setInkNote(n => (n === TAP_AGAIN || n === SAVING_ALL ? '' : n));
+    else setInkNote(n => ([TAP_AGAIN, SAVING_ALL, MARKS_LATE].includes(n) ? '' : n));
   };
   useEffect(() => {
     if (!marks) return;
@@ -2196,7 +2197,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   }, [marks, ownSpaces]);
   useEffect(() => { const offs = ownOffs.current; return () => { for (const off of offs.values()) off(); offs.clear(); }; }, [marks]);
   // "Save all my parts" (#save-all): saved by itself once every part's marks are in and nothing more has come for a moment (this
-  // device's own copy answers before the Hub does). Where that takes too long, the note says it is ready, with Save on it.
+  // device's own copy answers before the Hub does). Where that takes too long, the note says marks may be missing, with Save on it.
   const marksIn = useEffectEvent(() => (!marks || (marks.parts.every(({ path }) => store.current.has(path) && prefs.has(path) && layers.has(path) && owns.has(path))
     && ownSpaces.split('\n').every(at => !at || store.current.has(at))) ? changed.current : -1));
   const saveNow = useEffectEvent(() => { void hand(savePart); });
@@ -2209,7 +2210,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       seen = at;
       if (still < 3 && --left) return;
       clearInterval(wait);
-      if (still < 3) setInkNote(TAP_AGAIN); else saveNow();
+      if (still < 3) setInkNote(MARKS_LATE); else saveNow();
     }, 200);
     return () => clearInterval(wait);
   }, [saveAll, saves, doc]);
@@ -4980,7 +4981,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
-      {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}{saves && inkNote === TAP_AGAIN && <>{' '}<button type="button" onClick={() => { void hand(savePart); }}>Save or share</button></>}</p>}
+      {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}{saves && (inkNote === TAP_AGAIN || inkNote === MARKS_LATE) && <>{' '}<button type="button" onClick={() => { void hand(savePart); }}>Save or share</button></>}</p>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
         {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Pencil to ink: ${penStat.waitMs} ms, at most ${penStat.lateMs} ms. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} pixels.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}

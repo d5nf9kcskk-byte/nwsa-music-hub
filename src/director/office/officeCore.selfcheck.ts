@@ -221,7 +221,8 @@ assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 
   assert(src('../DirectorApp.tsx').includes('<OfficeView key={intentKey} eventId={intent.eventId}'), 'Messages opens on the call the button named');
   // Chat links and the website form are under More, and a new website message is counted on More itself, never only inside it.
   assert(/const MORE: typeof PANES = \[\{ id: 'links', label: 'Chat links' \}, \{ id: 'form', label: 'Website form' \}\];/.test(ov) && /badge=\{formNew > 0 \? <span className="off-badge">\{formNew\}/.test(ov)
-    && /formNew=\{newMsgCount\}/.test(src('../DirectorApp.tsx')) && /\{icon\} \{label\}\{badge\}/.test(src('../personnel/PersonnelMenu.tsx')), 'the count of new website messages stands on More');
+    && /formNew=\{newMsgCount\}/.test(src('../DirectorApp.tsx')) && /\{icon\} \{label\}\{badge\}/.test(src('../personnel/PersonnelMenu.tsx'))
+    && ov.includes("{MORE.filter(p => p.id !== 'form' || form).map(p => (") && ov.includes("{pane === 'links' && <ChatLinks />}") && ov.includes("{pane === 'form' && form}"), 'More offers both and opens them, and the count of new website messages stands on it');
 }
 
 // leaveOverlays, run against a browser's history: Messages takes the

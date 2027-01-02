@@ -103,6 +103,9 @@ const fold = words.slice(words.indexOf('...(typeof __ORG_PERSONNEL__'));
 assert(/'nav\.signOut':\s+\{ en: 'Sign out'/.test(fold), 'translations.ts must carry nav.signOut in the personnel fold.');
 // Plain lines and one name for one page (#short-menu).
 assert(layout.includes('NAV_TOP.push(...RESOURCES.map(r => ({ ...r, end: false })));')
+  && ['/announcements', '/repertoire', '/documents', '/forms'].every(p => layout.includes(`{ to: '${p}', label: `))
+  && layout.includes("const school = ['/lookup', '/required-concerts', '/checkin', '/assignments', '/copies', '/absence', '/contact'];")
+  && ['NAV_TOP', 'RESOURCES'].every(l => layout.includes(`${l}.splice(0, ${l}.length, ...${l}.filter(kept));`))
   && (layout.match(/\{!__ORG_PERSONNEL__ && \(\s*<NavGroup \{\.\.\.group\('(?:drawer|rail)', 'resources'\)\}/g) ?? []).length === 2
   && /'nav\.concerts':\s+\{ en: 'Concerts'/.test(fold),
   'A personnel org\'s menus list Announcements, Repertoire, Documents and Forms as plain lines, with no Resources fold, and /concerts is called Concerts.');

@@ -74,7 +74,7 @@ check(/aria-pressed=\{size === s\.id\}/.test(size) && /aria-label="Text size"/.t
 // Found walking the page at Largest (Dec 19): each fix keeps a bigger size readable.
 {
   const css = read('./member.css');
-  check(/@media \(max-width: 599px\) \{\s*\.dir-member \.contract-comp tr \{ display: grid;/.test(css) && /\.dir-member \.contract-comp td:first-child \{ grid-column: 1 \/ -1;/.test(css),
+  check(/@media \(max-width: 599px\) \{\s*\.dir-member \.contract-comp tr \{ display: flex; flex-wrap: wrap;/.test(css) && /\.dir-member \.contract-comp td:first-child \{ flex: 1 0 100%;/.test(css),
     'on a phone each pay line\'s label takes its own row, so the money stays inside the panel at Largest');
   check(/\.dir-member-nav a \{ white-space: normal; padding-block: 6px; \}\s*\.dir-member-nav a svg \{ flex: none; \}/.test(css),
     'in the rail a long label wraps and its icon keeps its size');

@@ -90,7 +90,11 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   Back). The strip is four places and More (#short-menu, Jan 2027): `MENU_MAIN`
   in MemberApp names the four, More is a `Pick` listing every other section and
   is lit for them; the rail lists them all. A new section goes in `sections` and
-  so lands in More by itself. Every `<section>` in `.dir-member-main` is a panel by STRUCTURE, so a
+  so lands in More by itself. What does not fit takes a second line: nothing
+  slides and no word is cut. `stripHeight` keeps the strip's height in
+  `--m-strip`, which every section's `scroll-margin-top` uses. Over a fifth of
+  the screen (an iPhone's own very large text) it is not pinned: it scrolls away.
+  Every `<section>` in `.dir-member-main` is a panel by STRUCTURE, so a
   new card needs no class; never style one inline, which is how they lost
   their edges to the glass. `--dir-border` is the app's one line (on AISO the
   gold rule), the same as the office's (#clear-lines), and panels take

@@ -49,7 +49,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'My parts: "Save all my parts as one PDF" saves the whole concert in order, with your marks.',
       'On a phone, your page has four places and More. More lists the rest, Help included.',
-      'The Hub menu lists every page on its own line. Concert Season is now called Concerts.',
+      'In the Hub menu, Announcements, Repertoire, Documents and Forms each have their own line. Concert Season is now called Concerts.',
       'Home is shorter: announcements, today, and what is coming up.',
     ],
   }, {
@@ -61,7 +61,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-31',
     bullets: [
       'Messages: Chat links and Website form are now under More. More shows how many website messages are new.',
-      'Personnel: an empty section has "Take off this concert". "Put it back" undoes it.',
+      'Personnel: an empty section with no chairs needed typed in has "Take off this concert". "Put it back" undoes it.',
     ],
   }] : []),
   // The marking bar is its own handle (#reader-bar-grab). Personnel orgs only.

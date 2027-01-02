@@ -160,8 +160,9 @@ paramount."
 - **An empty section comes off a concert with "Take off this concert"** on its
   card (#empty-section, Jan 2027; `comesOff()`): nobody seated, no chair count
   typed, and never the last section. It writes `sections` alone, and "Put it
-  back" under the cards undoes it. A count blocks it on purpose: on a tab laid
-  out in blocks, a count left in the heading would bring the section back.
+  back", where the card stood, undoes it. On a sheet tab laid out in blocks
+  (AISO's is the merged layout, which has none) a count still in the block's
+  heading brings the section back at the next pass: clear it there too.
 
 Pinned in `concertRoster.selfcheck.ts` 4a to 4c and `directorRoles.selfcheck.ts`.
 

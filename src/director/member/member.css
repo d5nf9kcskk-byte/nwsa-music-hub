@@ -125,6 +125,7 @@
 .dir-member-nav .dir-member-nav-more { display: none; }
 @media (max-width: 1023.98px) {
   .dir-member-nav { flex-wrap: wrap; gap: 4px; }
+  .dir-member-nav[data-tall] { position: static; }
   .dir-member-nav a:not(.dir-member-nav-main), .dir-member-nav a svg { display: none; }
   .dir-member-nav :is(.dir-member-nav-main, .dir-member-nav-more) {
     flex: 1 1 0;
@@ -191,6 +192,7 @@
 .dir-member-group > section { margin-bottom: 12px; }
 .dir-member-main :is(h2, h3)[id^="m-"] {
   display: flex;
+  flex-wrap: wrap; /* a phone's own very large text: a long name goes under its picture, never off the card */
   align-items: center;
   gap: 10px;
   margin: 0 0 14px;
@@ -403,13 +405,13 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-rehearsal-timeoff:empty { display: none; }
 /* A request's title (#request-rows): a link to its call or a button to its
    part, underlined with a chevron, the status pill beside it. */
-.dir-member-req-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
-.dir-member-req-title { font-weight: 700; font-size: var(--m-15); }
+.dir-member-req-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.dir-member-req-title { flex: 1 1 min-content; font-weight: 700; font-size: var(--m-15); } /* beside its pill while its longest word fits there */
 .dir-member-req-open {
-  flex: 1 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; margin-block: -12px;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-block: -12px;
   padding: 12px 0; border: 0; background: none; color: var(--dir-text); font-family: inherit; text-align: left; cursor: pointer;
 }
-.dir-member-req-open > span:first-child { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.dir-member-req-open > span:first-child { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: break-word; }
 .dir-member-req-open:disabled { cursor: progress; }
 .dir-member-req-go { flex: 0 0 auto; color: var(--dir-primary); }
 /* Where a part request lands: outlined while it has focus. */
@@ -482,11 +484,12 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
    columns at Largest (Aa) need about 346px and the panel has 316 at 390 wide,
    so the money ran past the panel's edge. The printed agreement is untouched. */
 @media (max-width: 599px) {
-  .dir-member .contract-comp tr { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(4.8em, auto); }
-  .dir-member .contract-comp td:first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
-  .dir-member .contract-comp td:nth-child(2) { white-space: normal; padding-inline: 0; }
-  .dir-member .contract-comp tfoot tr { grid-template-columns: minmax(0, 1fr) auto; }
-  .dir-member .contract-comp tfoot td:first-child { grid-column: auto; }
+  .dir-member .contract-comp tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--dir-border); } /* what does not fit (very large text) goes under, never over */
+  .dir-member .contract-comp tfoot tr { border-bottom: 0; }
+  .dir-member .contract-comp td { border-bottom: 0; }
+  .dir-member .contract-comp td:first-child { flex: 1 0 100%; padding-bottom: 0; }
+  .dir-member .contract-comp :is(td:nth-child(2), tfoot td:first-child) { flex: 1 1 auto; padding-left: 0; }
+  .dir-member .contract-comp td:last-child { min-width: 4.8em; margin-left: auto; }
 }
 .dir-member-post-links { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: var(--m-15); }
 .dir-member-post-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
@@ -514,8 +517,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member-welcome { margin: 0 0 14px; font-size: var(--m-15); line-height: 1.5; }
 /* A call's times stay on one line, except where one line is wider than the
    screen (200% zoom with Largest text: "7:30 PM – 9:30 PM ET" is 251px). */
-.dir-member-nowrap { white-space: nowrap; }
-@media (max-width: 279.98px) { .dir-member-nowrap { white-space: normal; } }
+.dir-member-nowrap { display: inline-block; } /* kept whole while it fits its line, and wrapped inside itself when it cannot */
 /* The player's chair on a file printed for several ("You play Horn 3"). */
 .dir-member-chair { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
 /* ── A list of things is a list (Grant, 2026-12-19: "buttons instead of
@@ -740,7 +742,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
     backdrop-filter: var(--glass-chrome-fx);
   }
   :root[data-hub2="on"] body .dir-member-nav a:not([aria-current]) { background: transparent; }
-  :root[data-hub2="on"] body .dir-member-nav .dir-member-nav-more { --dir-border: inherit; } /* edged as the four beside it, not as a form's box */
+  :root[data-hub2="on"] body .dir-member-nav .dir-member-nav-more { --dir-border: var(--glass-line); } /* edged as the four beside it, not as a form's box */
   :root[data-hub2="on"] body .dir-member-nav a:not([aria-current]):hover { background: color-mix(in srgb, var(--dir-text) 7%, transparent); }
   /* Selection is plum under the look, as every selection is (hub2Staff.css). */
   :root[data-hub2="on"] body .dir-member-nav :is(a[aria-current], .dir-member-nav-more:has([aria-current])) { background: var(--hub2-plum); border-color: var(--hub2-plum); color: white; }
@@ -1518,7 +1520,9 @@ html:has(.dir-part-reader) { overscroll-behavior: none; }
    Its selector outranks the staff header's 44px squares (uiUpdates.css,
    `.dir-app .dir-header :is(...) :is(...)`, 0,4,0): at 0,3,0 that rule won,
    squeezed this pill to a 44px circle and spilled "Sign out" past its edges
-   (Grant's iPhone, 2026-12-19). ── */
+   (Grant's iPhone, 2026-12-19). Aa the same: a circle that grows with a
+   phone's own very large text. ── */
+.dir-app.dir-member > .dir-header .dir-header-icon-btn.dir-member-aa { width: auto; padding: 0 8px; }
 .dir-app.dir-member > .dir-header .dir-header-icon-btn.dir-member-signout {
   width: auto;
   border-radius: 999px;

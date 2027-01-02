@@ -51,7 +51,8 @@ assert(sectionCards([], [{ name: 'Harp' }], ['Flute']).length === 1, 'stored sec
   assert(!comesOff(last[0], last), 'the last section stays: an empty list brings the roster sections back');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   const off = mgr.slice(mgr.indexOf('function takeSectionOff('), mgr.indexOf('async function saveContract('));
-  assert(/!loading && !setupLoading && !copyFrom && comesOff\(card, cards\)/.test(mgr) && off.split('saveSections(').length === 3 && !/setPrincipal|setConcertChair|saveDoubles|savePartHolder|Contract\(/.test(off),
+  assert(/!loading && !setupLoading && !copyFrom && comesOff\(card, cards\)/.test(mgr) && off.split('saveSections(').length === 3
+    && mgr.includes('? () => takeSectionOff(card) : undefined}') && off.includes('cards.filter(c => c.name && c !== card)') && off.includes('[...now.slice(0, gone.at), { name: gone.name }, ...now.slice(gone.at)]') && !/setPrincipal|setConcertChair|saveDoubles|savePartHolder|Contract\(/.test(off),
     'offered only once everything has loaded; taking it off and putting it back write the section list alone');
 }
 

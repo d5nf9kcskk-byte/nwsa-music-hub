@@ -273,7 +273,7 @@ check(homeNow.includes('useOneStudent(') && /studentDay\(saved\.id, \{ from: tod
 const one = code(`${PUB}/hooks/usePublicRoster.ts`).split('export function useOneStudent')[1]?.split('\n}')[0] ?? '';
 check(one.includes("doc(db, 'studentsPublic', id)") && one.includes("query(collection(db, 'rosterOverridesPublic'), where('studentId', '==', id))") && one.split('onSnapshot(').length === 3,
   'usePublicRoster.ts: useOneStudent() reads one record and one student\'s pull-outs, nothing wider.');
-check(/__ORG_PERSONNEL__ \? \(\s*<>\s*\{todayList\}(?:(?!\{quickLinks\})[\s\S])*?<\/Link>\s*\{comingUp\}\s*\{groupLinks\}\s*<\/>\s*\) : \(/.test(home),
+check(/__ORG_PERSONNEL__ \? \(\s*<>\s*\{todayList\}(?:(?!\{quickLinks\})[\s\S])*?<\/Link>\s*\{comingUp\}\s*\{groupLinks\}\s*<\/>\s*\) : \(/.test(home) && home.includes('{!__ORG_PERSONNEL__ && (orderedEnsembles.length > 0 ||'),
   'PublicHome.tsx: a personnel build keeps its own order, with nothing folded and no tiles that repeat the tab bar.');
 // Everything that links to a part of a student's page links to a fold that is there.
 const anchors = [...code('src/shared/ask/answer.ts').match(/student: \([^\n]*/)[0].matchAll(/'([\w-]+)'/g)].map(m => m[1]);
