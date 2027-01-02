@@ -170,6 +170,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-31',
     bullets: ['In the reader, a loop that catches any part of a line, shape, stamp, words or picture now takes the whole thing.'],
   }] : []),
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-cards-shrink',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Cards go back into their button',
+    audience: 'both' as const,
+    expires: '2027-01-16',
+    bullets: ['Shutting Bookmarks, the "…" menu, the title list or the Setlist in the reader now shrinks it back into the button it came from.'],
+  }] : []),
   // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-sent-shows',

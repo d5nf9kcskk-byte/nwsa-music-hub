@@ -63,9 +63,13 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   the button as the panel opens, and again when the reader's size changes: `--rd-sheet-aim` for a panel, `--rd-tool-aim` for the tuner, metronome and recorder (two
   names, since a take's card stays up while a panel opens), `--rd-sheet-top` for how tall it may be. `scale`, never `transform`:
   the marking tools' panels are placed by `transform`. Its point is on the holder, since the panel scrolls and would cut it off.
-  Shutting is at once, but for the marking bar's trays, Color and Shapes (#reader-bar-points): `shrinkBack.ts` puts back what
-  React took away for 180 ms, as `data-open="off"` and inert, so look for a panel with `:not([data-open="off"])`. Those stand by
+  Shutting, each goes back into it (`shrinkBack.ts` puts back what React took away for 180 ms, as `data-open="off"` and
+  inert): the cards under the bars and the Setlist by their holder, set back after what it stood behind (the holder is placed
+  by what is before it), with `data-closing` so that nothing reads it as open; the marking bar's trays, Color and Shapes by
+  themselves (#reader-bar-points), so look for a panel there with `:not([data-open="off"])`. Those stand by
   their button (`--back`, a clamp of the panel's own width) and the kit draws their point. A group in the "…" menu is a `Sub`, one box inside a grid row that opens over 300 ms.
+  A card put back keeps its own aim (`openSheet` writes it on the holder before the next one is measured), keeps an open
+  group open, and is not shown at all once marking has begun (the top bar it hung from is gone).
 - **The tuner is there at every width.**
 - **The reader asks in its own box** (#reader-ask, `ReaderAsk.tsx`), never `window.prompt` or `window.confirm`: go to page, the
   note on Send, the clear questions, removing a recording. A native modal: no key or touch in it reaches the reader, so a

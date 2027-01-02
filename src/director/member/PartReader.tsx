@@ -1181,7 +1181,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Where the "…" menu is: its list, or one of Settings' pages, or Piece details (#reader-newzik). */
   const [menuAt, setMenuAt] = useState<MenuPage>('root');
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
-  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } aimAt({ currentTarget: el }, '--rd-sheet-aim'); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
+  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); }
+    // A card on its way out keeps its own button (#reader-cards): the next aim is the new card's only.
+    panel.current?.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([data-closing])').forEach(h => h.style.setProperty('--rd-sheet-aim', document.documentElement.style.getPropertyValue('--rd-sheet-aim'))); aimAt({ currentTarget: el }, '--rd-sheet-aim'); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
   /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
   const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
   // Where the marking tools sit (#reader-toolbar): always floating over the page, as high or low as they were left, kept on
@@ -4856,7 +4858,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           arrow and a title. Not here, as in Newzik's menu as Grant took it: Extract pages, MIDI, Share by link, MusicXML,
           Note Identifier, Smart Annotations. The Hub's own Score, Principal, Assign and marks rows follow Settings. */}
       {!concert && sheet === 'file' && (
-        <div className="dir-part-reader-changes-at">
+        <div ref={shrinkBack} className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-menu" role="group" aria-label="More">
             {menuAt === 'root' ? <>
               {doc && <Row Icon={Lock} word="Performance mode" onClick={enterConcert} />}
@@ -4957,7 +4959,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       )}
       {/* What the title opens (#reader-title): the parts of this piece, then the program, as the Setlist lists it. */}
       {!concert && sheet === 'title' && (
-        <div className="dir-part-reader-changes-at">
+        <div ref={shrinkBack} className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet" data-at="title" role="group" aria-label="Parts and pieces">
             {partRows.length > 0 && <><h3>Parts of this piece</h3>{rowList(partRows, false)}</>}
             {setlistOn && <><h3>Program</h3>{rowList(setRows)}</>}
@@ -4967,7 +4969,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* Bookmarks, Newzik's list and card (#reader-bookmarks). A part's list is changed only once it has been read (`prefs`):
           a save before then would put one bookmark over all that are kept. */}
       {!concert && !draw && sheet === 'bookmarks' && (
-        <div className="dir-part-reader-changes-at">
+        <div ref={shrinkBack} className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-menu dir-bm" role="group" aria-label="Bookmarks">
             <BookmarksPanel list={bookmarks} page={page} write={WRITES} canAdd={!!onPart && prefs.has(onPart) && bmKnown.has(onPart)} waiting={!!onPart && !(prefs.has(onPart) && bmKnown.has(onPart))} suggested={suggestedName(bookmarks)} pieceOf={pieceOf}
               picture={(n, gone) => thumbOf(n).catch(() => null).then(u => u ?? drawPicture(doc!, n, 480, () => (gone() ? '' : undefined)))} onSave={saveBookmark} onRemove={at => { saveBookmark(at, ''); }}
@@ -4976,14 +4978,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </div>
       )}
       {!concert && !draw && !viewOnly && sheet === 'principal' && principal && (
-        <div className="dir-part-reader-changes-at">
+        <div ref={shrinkBack} className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-principal" role="group" aria-label="Principal">
             {principal(onPart)}
           </div>
         </div>
       )}
       {!concert && !draw && !viewOnly && sheet === 'assign' && assign && (
-        <div className="dir-part-reader-changes-at">
+        <div ref={shrinkBack} className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-principal" role="group" aria-label="Assign">
             {assign(onPart)}
           </div>
@@ -5013,7 +5015,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && (liesOver(inkNote) || nowhere || otherPart) && <div className="dir-part-reader-over"><p className="dir-part-reader-note" role="alert">{liesOver(inkNote) ? noteSaid(inkNote, pencil) : nowhere} {otherPart}</p></div>}
       {/* Who sent what, when, on which pages. It floats over the top of the page, so opening it moves nothing. */}
       {!concert && changes && (
-        <div className="dir-part-reader-changes-at">
+        <div ref={shrinkBack} className="dir-part-reader-changes-at">
           <div ref={changesBox} className="dir-part-reader-changes" role="region" aria-label={book ? 'Changes sent on the parts of this book, this part first' : 'Changes sent on this part'}>
             <ul>
               {sendLines.map(s => (
@@ -5501,7 +5503,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <button type="button" className="dir-part-reader-icon" disabled={!nextRow?.go} onClick={() => go(nextRow)} aria-label={nextRow ? `Next piece: ${nextRow.title}` : 'No piece after this one'} title="Next piece"><ArrowRight size={24} aria-hidden /></button>
           </span>
           {/* The Setlist, a popover over the foot's left corner (#reader-setlist-footer; Grant, 2026-12-20: Newzik's). */}
-          {sheet === 'pieces' && setlistOn && <div className="dir-part-reader-changes-at" data-at="foot"><div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div></div>}
+          {sheet === 'pieces' && setlistOn && <div ref={shrinkBack} className="dir-part-reader-changes-at" data-at="foot"><div className="dir-part-reader-sheet" data-at="start" role="group" aria-label="Setlist">{setlistPanel}</div></div>}
           {/* Audio & Video (#reader-recordings-list): the piece's recordings, and the player bar: Play and Repeat pale until
               something is loaded, and Record, from the start as Newzik's (#reader-bar-start). */}
           {heard && !__ORG_STANDALONE__ && <button type="button" className="dir-part-reader-icon dir-part-reader-recs" aria-expanded={!!soundCard} aria-label="Recordings of this piece" title="Recordings"
