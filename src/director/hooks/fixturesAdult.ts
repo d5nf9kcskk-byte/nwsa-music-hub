@@ -392,6 +392,7 @@ export const FIXTURE_CONCERT_PERSONNEL: ConcertPersonnel[] = __ORG_PERSONNEL__ &
     { name: 'Clarinet', needed: 2 }, { name: 'Bassoon', needed: 2 }, { name: 'Horn', needed: 4 },
     { name: 'Trumpet', needed: 2 }, { name: 'Trombone', needed: 1 }, { name: 'Timpani', needed: 1 },
     { name: 'Percussion', needed: 1 }, { name: 'Harp', needed: 1 },
+    { name: 'Saxophone' }, // nobody in it and no count: the one card with "Take off this concert" (#empty-section)
   ],
   saidYes: FIXTURE_PERSONNEL.filter(p => p.section && !['fx-p10', 'fx-p15', 'fx-p23'].includes(p.id)).map(p => p.id),
   // The second flute also plays Piccolo on this concert (#doubling), so the

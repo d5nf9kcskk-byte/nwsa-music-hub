@@ -1,7 +1,7 @@
 import { LineBox } from '../../shared/LineBox';
 import { Pick } from '../../shared/Pick';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link2, MessageSquarePlus, Send as SendIcon } from 'lucide-react';
+import { Ellipsis, Link2, MessageSquarePlus, Send as SendIcon } from 'lucide-react';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { usePersonnelContacts } from '../hooks/usePersonnelContacts';
 import { useMemberEntries } from '../hooks/useMemberEntries';
@@ -16,6 +16,8 @@ import { nextConcert, playersCalled } from '../personnel/personnelOrder';
 import { sectionDoublers } from '../personnel/doubling';
 import { ORG } from '../../org';
 import type { CalendarEvent } from '../types';
+import { MenuRound, PersonnelMenu } from '../personnel/PersonnelMenu';
+import '../personnel/personnel.css'; // More's own look: Messages can be the first screen opened
 import { ThreadPanel } from './ThreadPanel';
 import { EmailTick } from './EmailTick';
 import { OfficeAlertsHint } from './OfficeAlerts';
@@ -47,6 +49,7 @@ import { EmailText } from '../../shared/EmailText';
  *               opens it on that call.
  *   Sent        what went out, from whom, and for each player: sent (on their
  *               page), or how the email did.
+ *   Under More:
  *   Chat links  one optional WhatsApp/WeChat/GroupMe link per section.
  *   Website form  the public Contact Us inbox (the school's MessagesView), unchanged.
  * Nothing sends by itself: a broadcast is a press, nobody is emailed unless
@@ -55,11 +58,13 @@ import { EmailText } from '../../shared/EmailText';
  */
 type Pane = 'inbox' | 'write' | 'sent' | 'links' | 'form';
 const PANES: { id: Pane; label: string }[] = [
-  { id: 'inbox', label: 'Conversations' }, { id: 'write', label: 'Write to players' }, { id: 'sent', label: 'Sent' }, { id: 'links', label: 'Chat links' },
-  { id: 'form', label: 'Website form' },
+  { id: 'inbox', label: 'Conversations' }, { id: 'write', label: 'Write to players' }, { id: 'sent', label: 'Sent' },
 ];
+/** The two nobody opens every day, under More. */
+const MORE: typeof PANES = [{ id: 'links', label: 'Chat links' }, { id: 'form', label: 'Website form' }];
 
-export default function OfficeView({ form, eventId }: { form?: ReactNode; eventId?: string }) {
+/** `formNew`: website messages nobody has opened, the number the menu and Today count too. */
+export default function OfficeView({ form, formNew = 0, eventId }: { form?: ReactNode; formNew?: number; eventId?: string }) {
   const [pane, setPane] = useState<Pane>(eventId ? 'write' : 'inbox');
   const [sentId, setSentId] = useState<string | null>(null); // the message to open Sent on
   // Counts the taps on a tab: a tap on Conversations with one open starts the list again.
@@ -70,14 +75,24 @@ export default function OfficeView({ form, eventId }: { form?: ReactNode; eventI
   useEffect(() => (sentId ? registerOverlayClose(() => { setSentId(null); setPane('inbox'); }) : undefined), [sentId]);
   const { events } = useEvents();
   const unread = threads.filter(staffUnread).length;
+  const go = (id: Pane) => { setSentId(null); setPane(id); setVisit(v => v + 1); };
+  const under = MORE.find(p => p.id === pane);
   return (
     <div className="off-wrap">
-      <div className="dir-tabs" role="tablist" aria-label="Messages" style={{ padding: '12px 0' }}>
-        {PANES.filter(p => p.id !== 'form' || form).map(p => (
-          <button key={p.id} role="tab" aria-selected={pane === p.id} className={`dir-tab ${pane === p.id ? 'active' : ''}`} onClick={() => { setSentId(null); setPane(p.id); setVisit(v => v + 1); }}>
-            {p.label}{p.id === 'inbox' && unread > 0 ? <span className="off-badge">{unread}</span> : null}
-          </button>
-        ))}
+      <div className="pm-tools off-panes">
+        <div role="tablist" aria-label="Messages">
+          {PANES.map(p => (
+            <button key={p.id} role="tab" aria-selected={pane === p.id} className={`dir-tab ${pane === p.id ? 'active' : ''}`} onClick={() => go(p.id)}>
+              {p.label}{p.id === 'inbox' && unread > 0 ? <span className="off-badge">{unread}</span> : null}
+            </button>
+          ))}
+        </div>
+        <PersonnelMenu icon={<Ellipsis size={17} />} label={under ? `More: ${under.label}` : 'More'} on={!!under}
+          badge={formNew > 0 ? <span className="off-badge">{formNew}<span className="off-sr"> new from the website form</span></span> : null}>
+          {MORE.filter(p => p.id !== 'form' || form).map(p => (
+            <MenuRound key={p.id} label={p.label} n={p.id === 'form' && formNew > 0 ? `${formNew} new` : undefined} on={pane === p.id} onPick={() => go(p.id)} />
+          ))}
+        </PersonnelMenu>
       </div>
       {pane === 'inbox' && <Inbox key={visit} threads={threads} markRead={markRead} load={load} events={events} onWrite={() => setPane('write')} onSent={id => { setSentId(id); setPane('sent'); }} />}
       {pane === 'write' && <Write onSent={() => { setSentId(null); setPane('sent'); }} events={events} callId={eventId} />}

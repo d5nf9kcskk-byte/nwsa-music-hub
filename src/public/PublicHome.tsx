@@ -248,7 +248,7 @@ export function PublicHome() {
         </>
       )}
 
-      {(orderedEnsembles.length > 0 || orderedCollege.length > 0) && (
+      {!__ORG_PERSONNEL__ && (orderedEnsembles.length > 0 || orderedCollege.length > 0) && (
         <Link to="/repertoire" className="pub-quick-btn" style={{ marginTop: 10 }}>
           <Music size={18} /><span>{t('rep.browseAll')}</span>
         </Link>
@@ -296,7 +296,7 @@ export function PublicHome() {
       {weekdayMomentLine(new Date(), getLang()) && (
         <div className="pub-birthday-line">{weekdayMomentLine(new Date(), getLang())}</div>
       )}
-      {todayEvents.some(e => e.type === 'Concert' && e.status !== 'Cancelled') && (
+      {!__ORG_PERSONNEL__ && todayEvents.some(e => e.type === 'Concert' && e.status !== 'Cancelled') && (
         <div className="pub-birthday-line">{concertDayLine(getLang())}</div>
       )}
 
@@ -328,7 +328,6 @@ export function PublicHome() {
           <Link to="/director" className="pub-cta-btn">
             <LogIn size={22} /> {getLang() === 'es' ? 'Mi página' : 'My page'}
           </Link>
-          {quickLinks}
           {comingUp}
           {groupLinks}
         </>

@@ -348,7 +348,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     documents:     'Handbooks, forms and files for players.',
     requests:      'What players have told or asked the Office. An issue that is stopping a player comes first. Every answer goes to the player\u2019s Hub messages.',
     announcements: 'Post news for players. A new post alerts the phones of players who turned alerts on. An urgent post shows as a red banner. Nobody is emailed unless you tick Also email everyone on that post.',
-    messages:      'Write to players and answer their messages. A message goes on the player\u2019s page in the Hub. Nobody is emailed unless you tick the box for that message. Each section\u2019s chat links and the website form are here too.',
+    messages:      'Write to players and answer their messages. A message goes on the player\u2019s page in the Hub. Nobody is emailed unless you tick the box for that message. Each section\u2019s chat links and the website form are under More.',
     signups:       'Forms players fill out and sign. You get a spreadsheet and the signed forms.',
     directors:     'Who can sign in to the Office, and what each person can do.',
     history:       'Everything done in the Hub, newest first: who did it, when, and what it said before. Only you see this, and nobody can change it.',
@@ -907,7 +907,7 @@ export default function DirectorApp() {
             {tab === 'assignments'     && !__ORG_PERSONNEL__ && <AssignmentsView key={intentKey} initialAssignmentId={intent.assignmentId} initialEnsembleId={intent.ensembleId} />}
             {tab === 'announcements'   && <AnnouncementManager key={intentKey} {...(__ORG_PERSONNEL__ ? { create: starting![0] === 'announcements' } : {})} asTab initialId={intent.announcementId} initialEnsembleId={intent.ensembleId} onClose={() => {}} />}
             {tab === 'messages'        && (__ORG_PERSONNEL__ && OfficeView
-              ? <Suspense fallback={LOADING}><OfficeView key={intentKey} eventId={intent.eventId} form={<MessagesView />} /></Suspense>
+              ? <Suspense fallback={LOADING}><OfficeView key={intentKey} eventId={intent.eventId} form={<MessagesView />} formNew={newMsgCount} /></Suspense>
               : <MessagesView />)}
             {tab === 'approvals'       && !__ORG_PERSONNEL__ && <ApprovalsView />}
             {tab === 'readAloud'       && !__ORG_PERSONNEL__ && <ReadAloudView />}

@@ -1323,9 +1323,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   placeholder="e.g. Opens the show · 20 minutes"
                 />
                 <div className="dir-field-hint">
-                  Only when the date belongs to someone else and we are part
-                  of it. Shows on the Concert Season sheet, the event page and
-                  subscribed calendars. Leave blank for our own concerts.
+                  {__ORG_PERSONNEL__
+                    ? 'Only when the date belongs to someone else and we are part of it. Shows on the Concerts page, the event page and subscribed calendars. Leave blank for our own concerts.'
+                    : 'Only when the date belongs to someone else and we are part of it. Shows on the Concert Season sheet, the event page and subscribed calendars. Leave blank for our own concerts.'}
                 </div>
               </div>
               {/* Personnel orgs: parts reach a player through Posted parts

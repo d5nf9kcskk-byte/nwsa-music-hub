@@ -181,6 +181,18 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `BookPreview`. Parts open ONLY from My parts (and a part request's row):
   the Next rehearsal names its music as words and opens nothing. Pinned in
   `playerPage.selfcheck.ts`.
+  **"Save all my parts as one PDF"** (#save-all, Jan 2027) is under the book button, where a concert
+  has two parts or more and the device can save a file. It is the same book with `saveAll` on it: the
+  reader opens, asks the Hub for the marks on every part (`marksAsked` in `markStore.ts`: the player's,
+  what others sent, a writer's draft, because this device's own copy answers first and lacks what was
+  added elsewhere since), waits until they are in and have stopped coming, and hands over its own
+  marked copy. A part never given a setting, and shared layers this person may not have, hold nothing
+  up. After eight seconds, or with no signal, it says some marks may be missing and the copy goes only
+  on a tap. One file, not one a part: a share
+  sheet takes few files at once, and a computer would ask for each. A phone nearly always wants a
+  fresh tap for its sheet by then, so the note says the copy is ready with "Save or share" on it (any
+  Save or Print whose tap ran out says the same). The flag is never in the note that reopens a book.
+  Never a second way to draw the marks. Pinned in `playerPage.selfcheck.ts`.
   **Under any Announcements, the top of the page is the Next rehearsal** (#next-rehearsal; Grant,
   2026-12-19: "The next call card button or area is way too confusing. It
   confuses it with the parts area. Just get rid of it altogether." And: "We

@@ -9,7 +9,6 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Filter, Info, Minus, Plus, Search, X } from 'lucide-react';
 import { LineBox } from '../../shared/LineBox';
 import { SwipeDelete, UndoLine } from './SwipeDelete';
-import { typingUndo } from './typingUndo';
 import { PALETTE } from './markings.ts';
 import type { Placed } from './bookmarks.ts';
 import './bookmarks.css';
@@ -105,7 +104,7 @@ export default function BookmarksPanel({ list, page, write, canAdd, waiting, sug
   };
 
   return (
-    <div ref={root} tabIndex={-1} className="rd-bm" data-card={shown || undefined} onKeyDown={typingUndo}>
+    <div ref={root} tabIndex={-1} className="rd-bm" data-card={shown || undefined}>
       <div className="rd-bm-pane rd-bm-list" inert={shown}>
         <div className="dir-part-reader-menu-head">
           {write && canAdd ? <button ref={addRef} type="button" className="dir-part-reader-icon" aria-label="New bookmark" title="New bookmark" onClick={fresh}><Plus size={22} aria-hidden /></button> : <span />}

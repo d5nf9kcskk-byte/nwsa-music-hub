@@ -101,6 +101,14 @@ assert(logins.includes("{ to: '/director?signout', label: 'nav.signOut' },"),
 const words = read('../src/shared/translations.ts');
 const fold = words.slice(words.indexOf('...(typeof __ORG_PERSONNEL__'));
 assert(/'nav\.signOut':\s+\{ en: 'Sign out'/.test(fold), 'translations.ts must carry nav.signOut in the personnel fold.');
+// Plain lines and one name for one page (#short-menu).
+assert(layout.includes('NAV_TOP.push(...RESOURCES.map(r => ({ ...r, end: false })));')
+  && ['/announcements', '/repertoire', '/documents', '/forms'].every(p => layout.includes(`{ to: '${p}', label: `))
+  && layout.includes("const school = ['/lookup', '/required-concerts', '/checkin', '/assignments', '/copies', '/absence', '/contact'];")
+  && ['NAV_TOP', 'RESOURCES'].every(l => layout.includes(`${l}.splice(0, ${l}.length, ...${l}.filter(kept));`))
+  && (layout.match(/\{!__ORG_PERSONNEL__ && \(\s*<NavGroup \{\.\.\.group\('(?:drawer|rail)', 'resources'\)\}/g) ?? []).length === 2
+  && /'nav\.concerts':\s+\{ en: 'Concerts'/.test(fold),
+  'A personnel org\'s menus list Announcements, Repertoire, Documents and Forms as plain lines, with no Resources fold, and /concerts is called Concerts.');
 const entry = read('../src/director/PersonnelEntry.tsx');
 assert(entry.includes("const signingOut = new URLSearchParams(useLocation().search).has('signout');")
   && entry.includes('if (signingOut) return <AuthGate>{(user, signOut) => <SignOutNow user={user} signOut={signOut} />}</AuthGate>;')

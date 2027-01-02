@@ -4,6 +4,7 @@ import { mb } from '../../shared/library';
 import { attachAudio, fetchAudio, removeAudio, watchAudio } from './audioStore';
 import { LibraryRefused } from './libraryStore';
 import { sayPlaying } from './practice';
+import { ReaderAsk } from './ReaderAsk';
 
 /**
  * Audio with a piece (#reader-longtail, docs/reader-longtail.md): one audio
@@ -62,8 +63,10 @@ export default function ReaderAudio({ shown, w }: { shown: boolean; w: AudioWith
     catch (e) { setNote(e instanceof LibraryRefused ? e.message : NO_ANSWER); }
     setBusy(null);
   };
+  const [asking, setAsking] = useState(false);
+  // A card shut with the question up takes the question with it: a modal left in a hidden card would block the page unseen.
+  if (asking && !shown) setAsking(false);
   const remove = async () => {
-    if (!window.confirm('Take this recording off the piece? The file on your own computer or phone is not touched.')) return;
     setNote('');
     try { await removeAudio(owner, fileId); } catch (e) { setNote(e instanceof LibraryRefused ? e.message : NO_ANSWER); }
   };
@@ -71,6 +74,7 @@ export default function ReaderAudio({ shown, w }: { shown: boolean; w: AudioWith
   const ready = audio?.state === 'ready';
   return (
     <div className="dir-reader-tool" hidden={!shown}>
+      {asking && <ReaderAsk title="Remove recording" say="Take this recording off the piece? The file on your own computer or phone is not touched." yes="Remove" onNo={() => setAsking(false)} onYes={() => { setAsking(false); void remove(); }} />}
       {/* Always in the tree once fetched, so it plays on with the box shut. */}
       {ready && url && <audio ref={player} className="dir-reader-audio" src={url} controls preload="metadata" onPlay={playing} onLoadedMetadata={e => { e.currentTarget.playbackRate = speed; }} />}
       {ready && url && (
@@ -90,7 +94,7 @@ export default function ReaderAudio({ shown, w }: { shown: boolean; w: AudioWith
       {audio !== undefined && busy === null && (
         <div className="dir-reader-tool-row">
           {canAdd && <button type="button" className="dir-reader-tool-word" onClick={() => pick.current?.click()}>{ready ? 'Replace the recording' : 'Add a recording'}</button>}
-          {ready && <button type="button" className="dir-reader-tool-word" onClick={() => { void remove(); }}>Remove it</button>}
+          {ready && <button type="button" className="dir-reader-tool-word" onClick={() => setAsking(true)}>Remove it</button>}
         </div>
       )}
       {ready && <p>{mb(audio.size)}. It keeps playing with this box closed, and is kept on this device with the piece. It is never sent along when you send the piece to someone.</p>}

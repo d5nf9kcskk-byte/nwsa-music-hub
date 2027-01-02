@@ -332,7 +332,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                       </span>
                     )}
                     {isOwner && a.createdBy && (
-                      <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}&nbsp;· </span>
+                      <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{'\u00a0· '}</span>
                     )}
                     {__ORG_PERSONNEL__ ? [forSections(a), (a.ensembleId || !forSections(a)) && ensembleName(a.ensembleId)].filter(Boolean).join('\u00a0· ') : ensembleName(a.ensembleId)}
                     {a.expiresAt ? `\u00a0· ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`

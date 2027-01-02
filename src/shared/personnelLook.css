@@ -747,8 +747,6 @@
   /* The calendar's list of types and Sync to my calendar share a line wherever both fit whole. */
   .pub-app .pub-filter-selects > .pub-subscribe-btn { flex: 1 1 auto; width: auto; }
   .pub-app .pub-filter-selects:has(> .pub-subscribe-btn) > .pub-fm { flex-basis: 150px; }
-  /* Home's four tiles: four across on a wide screen, not three and one. */
-  @media (min-width: 700px) { .pub-app .pub-quick > * { flex-basis: calc((100% - 30px) / 4); } }
   .pub-app :is(.pub-alert-banner strong, .pub-signup-meta > span, .pub-signup-row-meta > span) > svg { margin-right: 3px; }
   /* No word is smaller than 11px, as on the player page. */
   :is(.dir-event-view, .pub-app) :is(.pub-eventchip-type, .pub-changed-tag, .pub-cancelled-tag),

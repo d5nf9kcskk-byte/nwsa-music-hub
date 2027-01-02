@@ -58,8 +58,20 @@ async function open(query, w = 834, h = 1194, touch = false, path = 'scripts/rea
   const key = async k => { const text = k === ' ' ? ' ' : k === 'Enter' ? '\r' : undefined; await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: { Escape: 27, ArrowRight: 39, ' ': 32, Enter: 13, Tab: 9 }[k], text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k }); await sleep(50); };
   const shot = async name => { if (!shots) return; mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); };
   await until(ready, 40_000);
-  return { ev, until, at, tap, key, mouse, shot, send, errors, asked, say: a => { answer = a; }, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
+  return { id: sessionId, ev, until, at, tap, key, mouse, shot, send, errors, asked, say: a => { answer = a; }, done: () => raw('Target.disposeBrowserContext', { browserContextId }) };
 }
+/** No YouTube in these parts: a page of ours stands in its frame and says hello, or after `LOAD_MS` the window says that nothing loaded, and its
+ *  strip and its height are others from then on. `Network.setBlockedURLs` does not reach a frame of another site (Chrome 159): the real one came, soon or late. */
+const standIn = async g => {
+  const page = `<script>addEventListener('message', e => { if (/"listening"/.test(e.data)) e.source.postMessage('{"event":"initialDelivery"}', '*'); })</script>`;
+  subs.push(m => {
+    if (m.sessionId !== g.id || m.method !== 'Fetch.requestPaused') return;
+    const { requestId, request } = m.params;
+    if (request.url.includes('/embed/')) void g.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: Buffer.from(page).toString('base64') });
+    else void g.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+  });
+  await g.send('Network.enable'); await g.send('Fetch.enable', { patterns: ['youtube', 'youtube-nocookie', 'ytimg', 'googlevideo'].map(h => ({ urlPattern: `*://*.${h}.com/*` })) });
+};
 const SECONDS = `(() => { const [m, s] = document.querySelector('.dir-reader-time > span').textContent.split(':').map(Number); return m * 60 + s; })()`;
 const HAS = name => `[...document.querySelectorAll('button')].some(b => (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
 const FOCUS = `document.activeElement?.className ?? ''`;
@@ -512,7 +524,7 @@ const looks = async () => {
 const took = async () => {
   for (const [w, h] of [[430, 932], [834, 1194]]) {
     const g = await open('', 1194, 834, false, 'director', HAS('Music Library')); // the office's door to a part is on the wide screen
-    await g.send('Network.enable'); await g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] });
+    await standIn(g);
     await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'staff:undefined' : get.call(this, k); }; })()`);
     await g.tap('Music Library'); await g.until(`document.querySelector('.dir-library-shelf')`);
     await g.ev(`document.querySelectorAll('.dir-library-shelf').forEach(d => { d.open = true; })`); await g.tap('Open The Blue Danube: Flute 1');
@@ -622,7 +634,7 @@ const tube = async () => {
   await m.done();
   // A player's own tap at each size: the list gives way on a phone, the video is in sight, and the words and Undo fit in the strip.
   const sized = async (w, h) => {
-    const s = await open('role=member', w, h, w < 800, 'director', HAS('Open all my music')), name = `${w} by ${h}`; await block(s);
+    const s = await open('role=member', w, h, w < 800, 'director', HAS('Open all my music')), name = `${w} by ${h}`; await standIn(s);
     await s.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'fx-p02' : get.call(this, k); }; })()`);
     await s.tap('Open all my music'); await reads(s, true); await s.until(HAS('Find on YouTube')); await s.tap('Find on YouTube');
     await s.until(`document.querySelector('.dir-reader-tube-sheet input')`); await s.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await s.key('Enter'); await s.until(HAS('Add One that'));
@@ -727,10 +739,11 @@ const inReader = async (w, h) => {
  *  an iPad's: there the page under the first finger gets both (ReaderYouTube.tsx), and Chrome does the same. */
 const sizeOf = async (w, h) => {
   const g = await open('role=member', w, h, true, 'director', HAS('Open all my music')), name = `video ${w} by ${h}`;
-  await g.send('Network.enable'); await g.send('Network.setBlockedURLs', { urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] });
-  /** The bars hide by themselves: a tap on the middle of the page brings them back. */
+  await standIn(g);
+  /** The bars hide by themselves: a tap on the middle of the page brings them back. There already, they may be about to go, a second after a page
+   *  turned, and the next tap would land on the page: a key gives them their whole wait again (`BARS_IDLE_MS`), and Shift does nothing else. */
   const bars = async () => {
-    if (!await g.ev(`!!document.querySelector('.dir-part-reader[data-bars="off"]')`)) return;
+    if (await g.ev(`(() => { const r = document.querySelector('.dir-part-reader'); if (r.dataset.bars === 'off') return false; r.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); return true; })()`)) return;
     const y = h * await g.ev(`[0.7, 0.3].find(k => !document.elementFromPoint(innerWidth / 2, innerHeight * k).closest('.dir-reader-tube')) ?? 0.15`); // not on a wide video
     await g.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: w / 2, y }] }); await g.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(900);
   };
@@ -738,6 +751,8 @@ const sizeOf = async (w, h) => {
     // A press that would have opened YouTube is counted, and opens nothing.
     await g.ev(`window.went = 0; addEventListener('click', e => { if (e.target.closest?.('.dir-reader-tube-go')) { if (!e.defaultPrevented) went++; e.preventDefault(); } })`);
     await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'fx-p02' : get.call(this, k); }; })()`);
+    // Every load of its page is counted from before there is one. An empty frame has one of its own as it is put in.
+    await g.ev(`window.loads = 0; document.addEventListener('load', e => { if (e.target.tagName === 'IFRAME' && e.target.src) loads++; }, true)`);
     // Opened afresh, the reader comes back to where it was by itself (#reader-resume).
     await g.until(`${HAS('Open all my music')} || ${HAS('Recordings of this piece')}`, 40_000); await sleep(1500);
     // It may be on its way back at this very moment, and then the button goes from under a tap.
@@ -747,13 +762,11 @@ const sizeOf = async (w, h) => {
     await g.until(`document.querySelector('.dir-reader-tube-sheet input')`, 10_000); await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Play A sample'));
     await g.tap('Play A sample'); await g.until(`document.querySelector('.dir-reader-tube-box')`);
     await sleep(600); // a phone's list goes by itself
-    if (listStays) { await g.ev(`window.loads = 0; window.theFrame = document.querySelector('.dir-reader-tube-box > iframe'); 0`); return; }
-    if (await g.ev(HAS('Close Recordings'))) await g.tap('Close Recordings');
+    if (!listStays) await g.ev(`[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Close Recordings')?.click()`); // in one step: a phone's goes by itself, and may between a look and a tap
     await sleep(300);
-    // Its first page may still be coming: after that, one more load is the frame moved or asked again.
-    await g.ev(`window.loads = -1; (window.theFrame = document.querySelector('.dir-reader-tube-box > iframe')).addEventListener('load', () => loads++)`);
-    for (let n = 0; n < 30 && await g.ev('loads < 0'); n++) await sleep(300);
-    await g.ev('loads = 0');
+    // Its first page: after that, one more load is the frame moved or asked again.
+    check(await g.until('loads', 20_000) && await g.ev('loads') === 1, `${name}: its page is loaded, once (${await g.ev('loads')})`);
+    await g.ev(`window.theFrame = document.querySelector('.dir-reader-tube-box > iframe'); loads = 0`);
   };
   const box = () => g.ev(`(() => { const b = document.querySelector('.dir-reader-tube-box'), f = b.querySelector('iframe'), q = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, v = q(f), s = [...b.children].filter(c => c !== f && c.offsetHeight > 1).map(q); return { ...q(b), v, at: b.dataset.at, big: b.hasAttribute('data-big'), out: b.hasAttribute('data-out'), strip: q(b.querySelector('.dir-reader-tube-strip')), grip: q(b.querySelector('.dir-reader-tube-grip')), edge: b.querySelector('.dir-reader-tube-edge') && q(b.querySelector('.dir-reader-tube-edge')), over: s.some(o => o.x < v.x + v.w - 1 && v.x < o.x + o.w - 1 && o.y < v.y + v.h - 1 && v.y < o.y + o.h - 1), loads: loads + (f !== theFrame) }; })()`);
   /** The page under it: which one, how large, and where. */
@@ -769,7 +782,7 @@ const sizeOf = async (w, h) => {
   };
   const mid = r => [r.x + r.w / 2, r.y + r.h / 2], near = (a, b, by = 2) => Math.abs(a - b) <= by;
   const whole = b => !b.out && b.v.w >= 200 && b.v.h >= 200 && !b.over && b.x >= 0 && b.y >= 0 && b.x + b.w <= b.pw + 1;
-  const sane = async (what, b) => { b.pw = await g.ev('innerWidth'); check(whole(b) && !b.loads, `${name}, ${what}: ${Math.round(b.w)} by ${Math.round(b.h)}, its video ${Math.round(b.v.w)} by ${Math.round(b.v.h)}, whole, in sight, nothing over it, not loaded again`); };
+  const sane = async (what, b) => { b.pw = await g.ev('innerWidth'); check(whole(b) && !b.loads, `${name}, ${what}: ${Math.round(b.w)} by ${Math.round(b.h)}, its video ${Math.round(b.v.w)} by ${Math.round(b.v.h)}, whole, in sight, nothing over it, not loaded again${whole(b) && !b.loads ? '' : ` ${JSON.stringify(b)}`}`); };
   /** What is kept on the device: what was asked for, whatever is drawn. */
   const kept = k => g.ev(`JSON.parse(localStorage.getItem('hub.partReader.tube')).${k}`);
   if (w === 1133) { // Left large, and played from the open list on an iPad on its side: it shows, and plays.
@@ -859,7 +872,7 @@ const sizeOf = async (w, h) => {
     await bars(); await g.tap('More'); await sleep(500); await g.ev(`[...document.querySelectorAll('button')].find(b => /^Piano/.test(b.textContent.trim())).click()`); await sleep(1000);
     const lp = await line(); check(lp && (!lp.out || h < 330), `${name}: the piano open, the line is in sight`); await g.shot(`line-piano-${w}x${h}`); // 320 points high, the piano leaves no place at all
     await asked('Play on it', () => g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`));
-    await asked('the foot\'s Play', () => g.ev(`(() => { const b = document.querySelector('.dir-reader-bar [aria-label=Play]'); b.focus(); b.click(); })()`), 'Play');
+    await asked('the foot\'s Play', async () => { if (await g.ev(`!!document.querySelector('.dir-part-reader[data-bars=off]')`)) { await g.key('Tab'); await sleep(400); } await g.ev(`(() => { const b = document.querySelector('.dir-reader-bar [aria-label=Play]'); b.focus(); b.click(); })()`); }, 'Play'); // opening the piano puts the foot away
     // The piano lies over the foot's button for the list: the keys still press it.
     const row = (which, press) => g.ev(`(() => { const b = [...document.querySelectorAll('[data-tool=sounds] li')].find(l => ${which})?.querySelector('button[aria-label^="Play"]'); ${press ? 'b.click()' : 'return !!b'}; })()`);
     const listed = async which => { if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.ev(`document.querySelector('.dir-part-reader-recs').click()`); await g.until(`document.querySelector('[data-tool=sounds] li')`); await sleep(300); check(await row(which), `${name}: its row is in the list`); await row(which, true); };

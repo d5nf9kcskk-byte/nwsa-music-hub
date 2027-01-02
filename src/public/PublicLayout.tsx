@@ -108,6 +108,9 @@ if (__ORG_PERSONNEL__) {
   const kept = (i: { to: string }) => !school.includes(i.to);
   NAV_TOP.splice(0, NAV_TOP.length, ...NAV_TOP.filter(kept));
   RESOURCES.splice(0, RESOURCES.length, ...RESOURCES.filter(kept));
+  // Four pages are not worth a fold that hides their names: plain lines after
+  // Concerts, on both menus, and no Resources group (#short-menu).
+  NAV_TOP.push(...RESOURCES.map(r => ({ ...r, end: false })));
 }
 
 function pathInResources(pathname: string): boolean {
@@ -387,19 +390,21 @@ export function PublicLayout() {
               </NavGroup>
             )}
 
-            <NavGroup {...group('drawer', 'resources')} label={t('nav.resources')} Icon={FolderOpen} says={inResources}>
-              {RESOURCES.map(({ to, label, Icon }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  className={({ isActive }) => `pub-menu-item pub-menu-subitem ${isActive ? 'active' : ''}`}
-                  onClick={closeMenu}
-                >
-                  <Icon size={16} />
-                  {t(label)}
-                </NavLink>
-              ))}
-            </NavGroup>
+            {!__ORG_PERSONNEL__ && (
+              <NavGroup {...group('drawer', 'resources')} label={t('nav.resources')} Icon={FolderOpen} says={inResources}>
+                {RESOURCES.map(({ to, label, Icon }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    className={({ isActive }) => `pub-menu-item pub-menu-subitem ${isActive ? 'active' : ''}`}
+                    onClick={closeMenu}
+                  >
+                    <Icon size={16} />
+                    {t(label)}
+                  </NavLink>
+                ))}
+              </NavGroup>
+            )}
 
             {/* Help holds the start guide alone, and that guide is written for
                 students, parents and school staff: no Help group, here or in
@@ -473,13 +478,15 @@ export function PublicLayout() {
               </NavGroup>
             )}
 
-            <NavGroup {...group('rail', 'resources')} label={t('nav.resources')} Icon={FolderOpen} says={inResources}>
-              {RESOURCES.map(({ to, label, Icon }) => (
-                <NavLink key={to} to={to} className={({ isActive }) => `pub-side-item ${isActive ? 'active' : ''}`}>
-                  <Icon size={18} />{t(label)}
-                </NavLink>
-              ))}
-            </NavGroup>
+            {!__ORG_PERSONNEL__ && (
+              <NavGroup {...group('rail', 'resources')} label={t('nav.resources')} Icon={FolderOpen} says={inResources}>
+                {RESOURCES.map(({ to, label, Icon }) => (
+                  <NavLink key={to} to={to} className={({ isActive }) => `pub-side-item ${isActive ? 'active' : ''}`}>
+                    <Icon size={18} />{t(label)}
+                  </NavLink>
+                ))}
+              </NavGroup>
+            )}
 
             {!__ORG_PERSONNEL__ && (
               <NavGroup {...group('rail', 'help')} label={t('nav.help')} Icon={HelpCircle}>

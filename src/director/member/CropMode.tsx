@@ -17,6 +17,7 @@ import { PageScrubber } from './PageScrubber';
 import { usePagePicture } from './usePagePicture';
 import { recut } from './pagePoints';
 import { curlPage, curls, endCurl } from './pageCurl';
+import { shrinkBack } from './shrinkBack';
 import { readSettings } from './readerSettings';
 import './pageCurl.css';
 import './CropMode.css';
@@ -77,6 +78,8 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   const [grid, setGrid] = useState(false), [pair, setPair] = useState(false);
   const frame = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
   const box = useModalA11y<HTMLDivElement>(onCancel, true, { closeOnBack: true });
+  // Done or Cancelled, the screen is put back for a fifth of a second and fades to the reader under it.
+  const leaves = useCallback((el: HTMLDivElement | null) => { box.current = el; return shrinkBack(el); }, [box]);
   const card = useModalA11y<HTMLDivElement>(() => setMenu(false), menu, { closeOnBack: true }); // or Back would leave Crop, and all that is not saved yet
 
   const on = of(page), edited = on && edits.get(on.path)?.pages, mine = on ? (edited?.has(on.p) ? edited.get(on.p)! : on.crop) : null;
@@ -194,7 +197,7 @@ export function CropMode({ doc, pages, page: first, of, said, starts, autoBox, i
   const ratio = paper ? (paper.width * cut.w) / (paper.height * cut.h) : 0.77, num = said(page), least = cut.w <= LEAST || cut.h <= LEAST, most = cut.w >= 0.999 || cut.h >= 0.999;
   const row = (word: string, Icon: typeof Copy, act: () => void, wait = false) => <button type="button" disabled={wait} onClick={act}><Icon size={20} aria-hidden />{word}</button>;
   return (
-    <div ref={box} className="crop-mode" role="dialog" aria-modal="true" aria-label="Crop" tabIndex={-1} data-shallow={ratio > 1.5 || undefined} style={{ '--ratio': ratio } as React.CSSProperties}>
+    <div ref={leaves} className="crop-mode" role="dialog" aria-modal="true" aria-label="Crop" tabIndex={-1} data-shallow={ratio > 1.5 || undefined} style={{ '--ratio': ratio } as React.CSSProperties}>
       <header className="crop-top">
         <button type="button" className="crop-text" onClick={onCancel}>Cancel</button>
         <h2>Crop</h2>

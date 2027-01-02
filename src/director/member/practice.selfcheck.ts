@@ -87,7 +87,7 @@ check(clampSub(3) === 3 && clampSub(5) === 1 && clampSub('x') === 1, 'subdivisio
 check(clampVol(0) === 1 && clampVol(99) === 10 && clampVol(undefined) === 7, 'volume is 1 to 10');
 check(clampTranspose(-20) === -12 && clampTranspose(2) === 2 && clampTranspose('x') === 0, 'transposition is 12 either way');
 check(clampRef(0) === 36 && clampRef(69) === 69 && clampRef(96) === 95, 'the reference note is C2 to B6');
-check(soundOf('wood').id === 'wood' && soundOf('nope').id === 'click' && soundOf('cowbell').id === 'cowbell', 'an unknown sound is the click');
+check(soundOf('woodlow').id === 'woodlow' && soundOf('wood').id === 'wood' && soundOf('nope').id === 'click' && soundOf('cowbell').id === 'cowbell', 'an unknown sound is the click');
 check(seeOf('visible') === 'visible' && seeOf('both') === 'both' && seeOf(undefined) === 'audible' && seeOf('x') === 'audible', 'the beat is heard unless the player asked to see it: nobody gets a flash unasked');
 check(clampAccuracy(2) === 2 && clampAccuracy(10) === 10 && clampAccuracy(undefined) === 5 && clampAccuracy(7) === 5, 'in tune is within 2, 5 or 10 cents, 5 to start');
 check(toneOf('square') === 'square' && toneOf('x') === 'sine', 'the pitch pipe is a sine unless another wave was chosen');

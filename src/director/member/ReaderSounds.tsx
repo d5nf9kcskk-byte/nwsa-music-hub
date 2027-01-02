@@ -9,7 +9,6 @@ import { MAX_RECORDING_NAME, cleanRecordingName, nameFromFile, type PieceAudio, 
 import { addRecording, askTitles, deleteRecording, fetchAudio, fetchRecording, fetchShared, removeAudio, renameRecording, shareRecording, sharedRecordings, takesOf, watchAudio, watchRecordings } from './audioStore';
 import { LibraryRefused } from './libraryStore';
 import { downloadPart, isTouch, sharePart } from './partHandOver';
-import { typingUndo } from './typingUndo';
 import PitchCard from './PitchCard';
 import PlayerBar from './PlayerBar';
 import { beat } from './practice';
@@ -361,7 +360,7 @@ function RenameRow({ name, label, was, onSave, onLeft, onCancel }: {
   const cancel = () => { done.current = true; onCancel(); };
   return (
     <form className="dir-reader-sounds-ask" aria-label={`Rename ${name}`} onSubmit={e => { e.preventDefault(); done.current = true; onSave(typed); }}
-      onKeyDown={e => { typingUndo(e); if (e.key === 'Escape') { e.stopPropagation(); cancel(); } }}>
+      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } }}>
       <label>{label}
         <LineBox autoFocus value={typed} maxLength={MAX_RECORDING_NAME} enterKeyHint="done" onFocus={e => e.currentTarget.select()} onChange={e => setTyped(e.target.value)} />
       </label>

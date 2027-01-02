@@ -147,7 +147,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   password gets the ping, once for every ticked message, inside the same
   daily cap; the box is not offered for a player with no sign-in. Messages is the personnel
   org's `messages` tab (the public Contact Us inbox is its "Website form"
-  pane), so there is no new tab and no new nav row.
+  pane), so there is no new tab and no new nav row. Chat links and Website form
+  are under More there (Jan 2027), and the count of new website messages stands
+  on More itself: with Conversations' own it makes up the menu's count.
 - **The office hears about it only if the player ticks the box** (Dec 2026,
   #email-opt-in). A ticked message (`officeMessageSent`) or request
   (`memberRequestFiled`) sends the office (`contactEmail`) a short email with no text, linking to Messages or
