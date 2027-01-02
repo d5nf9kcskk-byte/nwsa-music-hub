@@ -12,6 +12,7 @@ import { LibraryRefused, call } from './libraryStore';
 import type { Recording } from '../../shared/libraryAudio';
 import { sayPlaying } from './practice';
 import { onMicTaken } from './recorder';
+import { PALM_MS } from './markings';
 import { NO_VIEW, soundsNow } from './takePlayer';
 import { AGREED, agreed, noteTitles } from './videoTitles';
 import { CORNERS, CORNER_WORDS, LEAST, MIDDLE, PAST, SMALL, STRIP, UNDER, cardRoom, clearAtTop, heldTo, highOf, keptSize, landing, standsAt, steer, wideOf, widest, type Box, type Corner, type Over, type Trouble, type Tube, type TubeView, type VideoPlayer, type VideoView } from './youtubePlayer';
@@ -298,6 +299,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ ids: number[]; gap: number; fx: number; fy: number; wide: number; big: boolean; more: number; by: number; sized: boolean } | null>(null);
   const pinched = useRef(-Infinity);
+  /** When a Pencil was last on the page: no end to it while it is. */
+  const pen = useRef(-Infinity);
   /** The last finger to land beside the window. */
   const beside = useRef<{ id: number; x: number; y: number; t: number } | null>(null);
 
@@ -469,11 +472,18 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const side = head ?? where, left = side?.clientLeft ?? 0, right = side ? side.offsetWidth - side.clientWidth - left : 0;
     const cropping = !!own('crop-mode');
     const most = mostWide(wide - 24 - left - right, page, start), want = heldTo(size, most);
-    // Above the video: the strip, what went wrong, and a line at the top and the foot.
-    const more = STRIP + 2 + (el.querySelector<HTMLElement>('.dir-reader-tube-wrong')?.offsetHeight ?? 0);
+    // Above the video: the strip, what went wrong, and a line at the top and the foot. What went wrong takes more lines in a narrower
+    // window, so it is measured at the width that is asked about: at today's, a width could fit until it was drawn, without end.
+    const trouble = el.querySelector<HTMLElement>('.dir-reader-tube-wrong'), more = (w: number) => {
+      if (!trouble?.offsetHeight) return STRIP + 2;
+      trouble.style.cssText = `width: ${w - 2}px; transition: none`; // with less motion asked for, a width too takes a moment to be true
+      const h = STRIP + 2 + trouble.offsetHeight;
+      trouble.style.cssText = '';
+      return h;
+    };
     /** Where it stands, this wide, with the page's room beginning at `from`. */
     const put = (from: number, w: number) => {
-      const h = more + highOf(w);
+      const h = more(w) + highOf(w);
       const high = Math.max(from, tools);
       const at = (c: Corner): Box => ({ x: c[1] === 'l' ? 12 + left : wide - 12 - right - w, y: Math.max(0, c[0] === 't' ? Math.min(high + 8, page - h) : low - 8 - h), w, h });
       const largeAt: Box = { x: 0, y: from, w: wide, h: Math.max(SHORTEST, start + tallAt(asked, page, start) - from) };
@@ -508,7 +518,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     };
     const soon = () => { due ||= requestAnimationFrame(() => { due = 0; watch(); layNow.current(); }); };
     // What opens, goes, or is dragged: the piano and the marking tools move by their style alone.
-    const come = new MutationObserver(soon);
+    // Its own box it moves and measures by itself.
+    const come = new MutationObserver(seen => { if (seen.some(m => !box.current?.contains(m.target))) soon(); });
     come.observe(reader, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden', 'data-closing', 'data-on', 'data-open', 'data-draw', 'data-bars'] });
     reader.addEventListener('transitionend', soon);
     watch();
@@ -608,6 +619,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   // ── Sized (#reader-tube-size) ──
   /** Drawn this wide while a hand is on it. */
   const draw = (el: HTMLElement, wide: number) => { el.style.setProperty('--tube-wide', `${wide}px`); el.style.setProperty('--tube-high', `${highOf(wide)}px`); };
+  /** Asked for larger while a menu holds it small, it is never left smaller than it was asked to be before. */
+  const asks = (wide: number) => (wide > room.wide ? Math.max(wide, size) : wide);
   const edgeDown = (e: ReactPointerEvent) => {
     const el = box.current;
     if (!el || held.current || edge.current || e.button !== 0) return;
@@ -621,14 +634,14 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const edgeUp = (e: ReactPointerEvent) => {
     const d = edge.current, el = box.current;
     if (d?.id !== e.pointerId || !el) return;
-    flushSync(() => { unhand(el); if (d.now !== d.wide) { setSize(d.now); setBig(false); } });
+    flushSync(() => { unhand(el); if (d.now !== d.wide) { setSize(asks(d.now)); setBig(false); } });
     layNow.current();
   };
   const edgeKey = (e: KeyboardEvent) => {
     const by = ({ ArrowUp: 24, ArrowDown: -24, ArrowLeft: at[1] === 'l' ? -24 : 24, ArrowRight: at[1] === 'l' ? 24 : -24 } as Record<string, number | undefined>)[e.key];
     if (!by) return;
     e.preventDefault(); e.stopPropagation();
-    setSize(heldTo(room.wide + by, room.most)); setBig(false);
+    setSize(asks(heldTo(room.wide + by, room.most))); setBig(false);
   };
 
   // Two fingers. An iPad gives a whole pinch to the page its first finger is on: begun on the video it is YouTube's, and nothing of it
@@ -638,6 +651,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     if (sheet || e.pointerType !== 'touch' || !el || !layer.current) return;
     // No other finger is down, whatever was heard of the last ones.
     if (e.isPrimary) { on.clear(); layer.current.removeAttribute('data-held'); if (pinch.current) unhand(el); }
+    // A hand that writes rests on the page, and on the window: none of it sizes anything.
+    if (e.timeStamp - pen.current < PALM_MS) return;
     if (!on.size && !el.contains(e.target as Node)) return;
     const first = !on.size, b = beside.current, r = el.getBoundingClientRect();
     on.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -675,7 +690,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     draw(el, wide);
     el.setAttribute('data-pinch', '');
     el.style.left = `${Math.max(0, Math.min(mx - page.left - d.fx * wide, page.width - wide))}px`;
-    el.style.top = `${Math.max(top, Math.min(my - page.top - d.fy * high, page.height - bottom - high))}px`;
+    // Between the bars, and over one where a phone on its side has no room for it between them.
+    el.style.top = `${Math.max(0, Math.min(page.height - high, Math.max(top, Math.min(my - page.top - d.fy * high, page.height - bottom - high))))}px`;
   };
   const fingerMove = (e: ReactPointerEvent) => {
     const f = fingers.current.get(e.pointerId);
@@ -694,7 +710,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
       else {
         const r = el.getBoundingClientRect();
         if (d.sized) flushSync(() => setBig(false));
-        rest(landing({ x: r.x - page.x, y: r.y - page.y, w: r.width, h: r.height }, { x: 0, y: 0 }, { w: page.width, h: page.height }).corner, '', d.sized ? heldTo(d.wide * d.by, room.most) : size);
+        rest(landing({ x: r.x - page.x, y: r.y - page.y, w: r.width, h: r.height }, { x: 0, y: 0 }, { w: page.width, h: page.height }).corner, '', d.sized ? asks(heldTo(d.wide * d.by, room.most)) : size);
         layNow.current();
       }
     }
@@ -704,13 +720,15 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const fingerNow = useRef(fingerDown);
   useEffect(() => { fingerNow.current = fingerDown; });
   useEffect(() => {
-    // A finger on the page in the same instant as one on the window was given to the page before the window could cover it: it is the window's too.
+    // While a finger is on the window, the next one on the page is the window's too. Heard here, before the page hears of it, and never
+    // by a layer laid over the page: a Pencil beside a resting hand has to reach the music.
     const land = (e: PointerEvent) => {
+      if (e.pointerType === 'pen') pen.current = Infinity;
       if (e.pointerType !== 'touch' || layer.current?.contains(e.target as Node)) return;
       if (fingers.current.size && !e.isPrimary) fingerNow.current(e);
       else beside.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
     };
-    const lift = (e: PointerEvent) => { if (beside.current?.id === e.pointerId) beside.current = null; };
+    const lift = (e: PointerEvent) => { if (e.pointerType === 'pen') pen.current = e.timeStamp; if (beside.current?.id === e.pointerId) beside.current = null; };
     window.addEventListener('pointerdown', land, true);
     window.addEventListener('pointerup', lift, true);
     window.addEventListener('pointercancel', lift, true);
@@ -723,7 +741,8 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   /** Small, middle, large, and round again. Beside a score there is no large one. */
   const next = large ? 'small' : Math.min(size, room.most) < Math.min(MIDDLE, room.most) ? 'middle' : room.two ? 'small' : 'large';
   const step = (to: 'small' | 'middle' | 'large') => {
-    if (to === 'large') setAsked(keepTall(asked || STRIP + PULL + (layer.current?.clientWidth ?? 0) * 9 / 16)); else setSize(to === 'small' ? SMALL : MIDDLE);
+    // Once set, its height is its own: a smaller screen draws it shorter and leaves it as it was asked for.
+    if (to === 'large') setAsked(asked || keepTall(STRIP + PULL + (layer.current?.clientWidth ?? 0) * 9 / 16)); else setSize(to === 'small' ? SMALL : MIDDLE);
     setBig(to === 'large');
   };
   const pullKey = (e: KeyboardEvent) => {

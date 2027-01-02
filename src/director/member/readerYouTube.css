@@ -2,8 +2,7 @@
    A thrown window slides by readerMotion.css; here only a sheet moves, as it opens. Nothing is ever drawn over the video, not even its corners. */
 .dir-reader-tube { position: absolute; inset: 0; z-index: 5; overflow: hidden; overflow: clip; pointer-events: none; }
 .dir-reader-tube > * { pointer-events: auto; }
-/* A finger on the window: the next one is its own wherever it lands, on the video too, and the page hears nothing of it. */
-.dir-reader-tube[data-held] { pointer-events: auto; touch-action: none; }
+/* A finger on the window: the next one is its own on the video too. Never a layer over the page for it: a Pencil beside a resting hand writes. */
 .dir-reader-tube[data-held] > .dir-reader-tube-box > iframe { pointer-events: none; }
 /* A tap beside a sheet closes it, and never turns the page under it. */
 .dir-reader-tube[data-sheet] { pointer-events: auto; background: rgb(14 27 51 / 0.45); animation: rd-tube-dim 330ms ease-out; }
@@ -34,7 +33,7 @@
 .dir-reader-tube-box[data-big] { top: var(--tube-top); bottom: auto; left: 0; right: 0; width: 100%; height: var(--tube-tall); border-width: 0 0 1px; padding: 0 var(--rd-r, 0px) 0 var(--rd-l, 0px); }
 .dir-reader-tube-box[data-big] > iframe { flex: 1; width: 100%; min-height: 200px; margin: 0; }
 /* Between two fingers it is where they are, a large one on its way to small too. */
-.dir-reader-tube-box[data-pinch][data-at] { right: auto; bottom: auto; width: var(--tube-wide); height: auto; padding: 0; border-width: 1px; }
+.dir-reader-tube > .dir-reader-tube-box[data-pinch][data-at] { right: auto; bottom: auto; width: var(--tube-wide); height: auto; padding: 0; border-width: 1px; }
 .dir-reader-tube-box[data-pinch] > iframe { flex: none; height: var(--tube-high); }
 .dir-reader-tube-box[data-pinch] > .dir-reader-tube-pull { display: none; }
 

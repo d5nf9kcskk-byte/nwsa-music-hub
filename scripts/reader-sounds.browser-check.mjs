@@ -657,7 +657,8 @@ const sizeOf = async (w, h) => {
     await g.ev(`(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'hub.youtubeAgreed' ? 'fx-p02' : get.call(this, k); }; })()`);
     // Opened afresh, the reader comes back to where it was by itself (#reader-resume).
     await g.until(`${HAS('Open all my music')} || ${HAS('Recordings of this piece')}`, 40_000); await sleep(1500);
-    if (!await g.ev(HAS('Recordings of this piece'))) { await g.tap('Open all my music'); await g.until(HAS('Recordings of this piece'), 30_000); }
+    // It may be on its way back at this very moment, and then the button goes from under a tap.
+    for (let n = 0; n < 12 && !await g.ev(HAS('Recordings of this piece')); n++) { if (await g.ev(HAS('Open all my music'))) await g.tap('Open all my music').catch(() => {}); await sleep(2500); }
     while (await g.ev(HAS('Got it'))) await g.tap('Got it');
     await pastFront(g); await bars(); await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube');
     await g.until(`document.querySelector('.dir-reader-tube-sheet input')`, 10_000); await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Play A sample'));
@@ -687,6 +688,11 @@ const sizeOf = async (w, h) => {
   const sane = async (what, b) => { b.pw = await g.ev('innerWidth'); check(whole(b) && !b.loads, `${name}, ${what}: ${Math.round(b.w)} by ${Math.round(b.h)}, its video ${Math.round(b.v.w)} by ${Math.round(b.v.h)}, whole, in sight, nothing over it, not loaded again`); };
   await begin();
   const first = await box(), under = await page(); await sane('as it opens', first); await g.shot(`size-middle-${w}x${h}`);
+  if (h < 481) { // A phone on its side: between two fingers it is whole too, though its corner holds its foot.
+    const a = mid(first.grip), e = mid(first.edge), seen = await two([a, e], [a, [e[0] + (e[0] - a[0]) * 0.1, e[1] + 60]]);
+    check(seen.every(b => b.v.h >= 200 && Math.min(h, b.y + b.h, b.v.y + b.v.h) - Math.max(b.v.y, b.y, 0) >= 199), `${name}, at the ${first.at}: between two fingers all 200 points of the video are in sight`);
+    await sane('after it', await box()); check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); return g.done();
+  }
 
   // Closer together: one finger on the strip, the other on the video.
   const a = mid(first.grip), v = [first.v.x + first.v.w * 0.6, first.v.y + first.v.h * 0.8], m = [(a[0] + v[0]) / 2, (a[1] + v[1]) / 2], to = (p, k) => p.map((c, i) => m[i] + (c - m[i]) * k);
@@ -738,6 +744,12 @@ const sizeOf = async (w, h) => {
   check(k >= 0 && round.includes(222) && round.some(r => r !== 'large' && r > 222) && turn.length === 4, `${name}: the button goes small, middle, large, and round again (${round})`);
   await stepTo(b => b.big);
   const big = await box(); await g.shot(`size-large-${w}x${h}`); check(big.v.w >= 200 && big.v.h >= 200 && !big.over, `${name}: the large one is whole`);
+  if (w > 800 && h > w) { // Its height is its own too: the button pressed on a smaller screen changes nothing of it.
+    const tall = () => g.ev(`JSON.parse(localStorage.getItem('hub.partReader.tube')).tall`);
+    await g.ev(`document.querySelector('.dir-reader-tube-pull').focus()`); for (let n = 0; n < 6; n++) await g.key('ArrowDown'); await sleep(150);
+    const was = await tall(), high = (await box()).h; await turnTo(h, w); const low = (await box()).h; for (let n = 0; n < 3; n++) { await g.tap(await label()); await sleep(450); } await turnTo(w, h); await stepTo(b => b.big);
+    check(low < high && await tall() === was && near((await box()).h, high), `${name}: made large again on a lower screen, it has its own height when that is turned back (${Math.round(high)}, ${Math.round(low)} there, ${Math.round((await box()).h)})`);
+  }
   // Off the page's own top again, by two fingers on its strip and its handle.
   const s1 = mid(big.grip), s2 = [big.x + big.w * 0.7, big.y + big.h - 12], c = [(s1[0] + s2[0]) / 2, (s1[1] + s2[1]) / 2];
   await two([s1, s2], [s1, s2].map(p => p.map((q, i) => c[i] + (q - c[i]) * 0.6)));
@@ -780,11 +792,31 @@ const sizeOf = async (w, h) => {
     const t0 = mid(d.grip), t1 = d.at[1] === 'r' ? [d.x - 24, d.y + d.h * 0.7] : [d.x + d.w + 24, d.y + d.h * 0.7];
     await two([t1, t0], [[t1[0] + (t1[0] - t0[0]) * 0.3, t1[1] + 40], t0]); await two([mid((await box()).grip), mid((await box()).edge)], [t0, t1]);
     check(await g.ev(`(() => { const u = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label')?.startsWith('Undo')); return !u || u.disabled || u.getAttribute('aria-disabled') === 'true'; })()`), `${name}: marking, two fingers on it leave no mark`);
+    // A hand that rests on it while the Pencil writes: the line is kept, and no more of that hand sizes the window.
+    const r = await box(), hand = mid(r.grip), y = r.at[0] === 't' ? h * 0.72 : h * 0.35;
+    const pen = (type, n, buttons) => g.send('Input.dispatchMouseEvent', { type, x: w * 0.3 + n * 12, y: y + n * 2, button: 'left', buttons, clickCount: 1, pointerType: 'pen', force: 0.5 });
+    await touch('touchStart', [hand]); await pen('mousePressed', 0, 1); for (let n = 1; n < 5; n++) { await pen('mouseMoved', n, 1); await sleep(16); }
+    await touch('touchStart', [hand, [w * 0.6, y + 90]]); await touch('touchMove', [hand, [w * 0.3, y + 160]]);
+    for (let n = 5; n < 9; n++) { await pen('mouseMoved', n, 1); await sleep(16); } await pen('mouseReleased', 9, 0); await touch('touchEnd', []); await sleep(300);
+    check(await g.ev(`[...document.querySelectorAll('button')].some(b => b.getAttribute('aria-label')?.startsWith('Undo') && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`) && (await box()).w === r.w, `${name}: a hand rests on it and the Pencil writes: the line is kept, and the window is as it was`);
   }
   await g.shot(`size-marking-${w}x${h}`); check(!d.out, `${name}: marking, the smallest has a place to stand`);
+  if (w > 1100) { // What went wrong, said above the video, takes more lines in a narrower window: with little room it is one size and stays at it.
+    await g.tap('Done'); await sleep(500); await bars();
+    await g.ev(`document.querySelector('.dir-reader-tube-edge').focus()`); for (let n = 0; n < 23; n++) await g.key('ArrowUp');
+    await g.ev(`window.dispatchEvent(new MessageEvent('message', { origin: 'https://www.youtube-nocookie.com', source: document.querySelector('.dir-reader-tube-box > iframe').contentWindow, data: JSON.stringify({ event: 'onError', info: 150 }) }))`);
+    await bars(); await g.tap('More'); await sleep(500); await g.ev(`[...document.querySelectorAll('button')].find(b => /^Piano/.test(b.textContent.trim())).click()`); await sleep(1000);
+    const piano = () => g.ev(`(() => { const r = [...document.querySelectorAll('.dir-reader-piano-head *')].find(b => /Move/.test(b.getAttribute('aria-label') ?? '')).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, document.querySelector('.dir-reader-piano').getBoundingClientRect().y]; })()`);
+    const moves = []; let at = await piano();
+    for (let to = 424; to >= 376; to -= 8) {
+      await touch('touchStart', [at]); for (let n = 1; n <= 5; n++) { await touch('touchMove', [[at[0], at[1] + (to - at[2]) * n / 5]]); await sleep(30); } await sleep(120); await touch('touchEnd', []); await sleep(250);
+      moves.push(await g.ev(`new Promise(r => { let n = 0; const o = new MutationObserver(l => { n += l.length; }); o.observe(document.querySelector('.dir-reader-tube'), { attributes: true, attributeFilter: ['style'] }); setTimeout(() => { o.disconnect(); r(n); }, 300); })`)); at = await piano();
+    }
+    check(await g.ev(`document.querySelector('.dir-reader-tube-wrong').offsetHeight > 40`) && at[2] < 384 && moves.every(n => n < 3), `${name}: over the piano with an error showing, it settles wherever the piano stands (${moves}; ${Math.round(at[2])})`);
+  }
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
 };
-const sizes = () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812]].filter(([w, h]) => !arg('--size') || arg('--size') === `${w}x${h}`).map(([w, h]) => sizeOf(w, h)));
+const sizes = () => Promise.all([[834, 1194], [1194, 834], [744, 1133], [375, 812], [667, 375]].filter(([w, h]) => !arg('--size') || arg('--size') === `${w}x${h}`).map(([w, h]) => sizeOf(w, h)));
 
 const readers = async () => { for (const two of [[[320, 568], [375, 812]], [[568, 320], [667, 375]], [[834, 1194], [1194, 834]]]) await Promise.all(two.map(([w, h]) => inReader(w, h))); };
 

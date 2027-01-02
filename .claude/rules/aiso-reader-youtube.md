@@ -35,11 +35,15 @@ row in the piece's recordings (#reader-recordings).
     and the pinch begins there or on the strip.
   - **A finger on the page just before the one on the window** (120 ms, 100 points) joins it: `setPointerCapture`
     takes it from the page, whose `end` drops a finger's line or turn at a lost hold. Two in one and the same instant come as one on each, in
-    either order: the listener on `window` gives the page's one to the window too. Chrome hides
+    either order. Chrome hides
     a break there: only the iPad Simulator showed it. With one on the picture in that instant the iPad may give both to YouTube. Two fingers on the page are the page's. A new first finger clears what was heard before.
+  - **The next finger on the page is heard on `window`, never by a layer over the page**: with one, a hand that rested on the window took the
+    Pencil's lines, and nothing said so. While a Pencil writes, and `PALM_MS` after, no finger sizes anything.
   - **One width is kept, the one asked for** (`size`, `hub.partReader.tube`, this device only). What is drawn (`room.wide`) is
     the widest up to it with a free corner (`widest`), so a menu or a turn makes it smaller for a while and it comes back. Never
-    write `room.wide` back into `size` but from a hand, a key or the button.
+    write `room.wide` back into `size` but from a hand, a key or the button, and asked for larger it never ends smaller than it was
+    (`asks`). The large one's height is kept the same way: a lower screen draws it shorter and keeps what was asked.
+    What went wrong, said above the video, is measured at each width tried (`more`): at today's, the window went to and fro without end.
   - **Nothing is laid out under a hand** (`lay()` leaves at once): the page under a large one moves at the lift.
   - On the narrowest strip the grip and Close stay, then what was just said with its button, then Larger.
   - After a change here: `node scripts/reader-sounds.browser-check.mjs --only sizes`, and two fingers in the iPad Simulator.
