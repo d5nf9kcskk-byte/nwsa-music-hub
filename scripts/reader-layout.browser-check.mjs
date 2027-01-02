@@ -161,10 +161,11 @@ const piano = async () => {
   // Where the card has to scroll (a phone on its side): shut and opened again, it is at its top.
   const low = await open(844, 390), UP = `document.querySelector('.dir-reader-piano-card')`;
   await low.tap('More'); await low.until(HAS('Piece details')); await low.ev(`[...document.querySelectorAll('.dir-part-reader button')].find(b => b.textContent.trim() === 'Piece details').previousElementSibling.click()`); await low.until(`document.querySelector('.dir-reader-piano')`);
-  await low.tap('Sound: '); await sleep(300); const moved = await low.ev(`(${UP}.scrollTop = 100, ${UP}.scrollTop)`);
-  await low.tap('Sound: '); await sleep(400); await low.tap('Sound: '); await sleep(300);
+  const OPEN = `${UP} && !${UP}.dataset.off && ${UP}.getBoundingClientRect().height > 0`, GONE = `getComputedStyle(${UP}).display === 'none'`;
+  await low.tap('Sound: '); await low.until(OPEN); const moved = await low.ev(`(${UP}.scrollTop = 100, ${UP}.scrollTop)`);
+  await low.tap('Sound: '); const gone = await low.until(GONE); await low.tap('Sound: '); const back = await low.until(OPEN);
   const at = await low.ev(`${UP}.scrollTop`);
-  check(moved > 0 && at === 0, `a card left scrolled opens again at its top (was at ${moved}, opens at ${at})`);
+  check(gone && back && moved > 0 && at === 0, `a card left scrolled opens again at its top (was at ${moved}, opens at ${at})`);
   await low.done();
 };
 /** On a phone the timeline of a recording stands in the strip's place: Mark must not show the strip for a moment as it goes. */
