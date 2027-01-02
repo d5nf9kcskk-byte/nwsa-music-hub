@@ -16,7 +16,7 @@ import { byLastName, displayName, lastFirst } from '../../shared/personName';
 import { useCurrentDirector } from '../currentDirector';
 import { recordActivity } from '../hooks/useActivityLog';
 import { writesOrchestraLayer } from '../scopedRoles';
-import { staffOwnerId } from './markings';
+import { staffOwnerId } from './partPages';
 import { scoreOrderRank } from '../scoreOrder';
 
 /**

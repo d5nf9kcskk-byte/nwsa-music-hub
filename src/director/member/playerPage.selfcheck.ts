@@ -1807,7 +1807,7 @@ check(/const unsent = onPart \? unsentOn\(onPart\)\.length : 0;/.test(reader) &&
     && /\.\.\.\(led\.size \? \{ layerFor: \(path: string\) => \(led\.has\(path\) \? seat : undefined\) \} : \{\}\),/.test(app) && !/openMarks\.parts\.every\(/.test(app)
     && /const seats = new Map\(m\.parts\.map\(s => \[s\.path, layerFor\(s\.path\)\] as const\)\);\s*return \{ \.\.\.m, layerFor: path => seats\.get\(path\) \};/.test(lib)
     && /const read = \(book: Book\) => \{ refreshKept\(\); setReading\(\{ \.\.\.book, marks: seated\(book\.marks\) \}\); \};/.test(lib) && (lib.match(/onRead=\{read\}/g) ?? []).length === 2
-    && /layer\?: LayerSeat; layerFor\?: \(path: string\) => LayerSeat \| undefined \}/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8')),
+    && /layer\?: LayerSeat; layerFor\?: \(path: string\) => LayerSeat \| undefined \}/.test(readFileSync(new URL('./partPages.ts', import.meta.url), 'utf8')),
     'a book carries layers per part: the concert book by the test a single part gets (no longer only when every part qualifies), and a setlist and a score book by the library\'s own');
 }
 // ── Bookmarks (#reader-bookmarks) ──
@@ -1853,6 +1853,9 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
     && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece \}\);/.test(setlists),
     'a concert book, a next-call book, a setlist and a score book each hand the reader their pieces, worked out from the entries as the book is built and never stored; a single part has none');
 }
+// ── The player's page shows without waiting for the marking code (#reader-first-page) ──
+check(['MemberApp', 'Library', 'MusicianView', 'Setlists'].every(f => !/^import (?!type )[^\n]*'\.\/markings'/m.test(readFileSync(new URL(`./${f}.tsx`, import.meta.url), 'utf8'))),
+  'the player\'s page and library take their page helpers from partPages.ts, never from markings.ts, which would have to come first');
 // ── Text and white-out (#reader-tools) ──
 check(/for \(const \[cv, wo\] of \[\[below, true\], \[c, false\]\] as const\)/.test(reader)
   && /\.dir-part-reader-page > \.dir-part-reader-wo \{[^}]*pointer-events: none;[^}]*\}/.test(css) && !/\.dir-part-reader-wo \{[^}]*mix-blend-mode/.test(css)

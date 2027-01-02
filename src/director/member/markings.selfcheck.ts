@@ -462,6 +462,8 @@ check(!/^\s*import /m.test(stampSource) && !/^(for|while|if|new|[A-Za-z_$][\w$.]
 // A shared file (RepertoireManager) imports this one. A statement that runs at
 // import cannot be dropped by the bundler, so it would change the school build.
 check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts runs nothing at import');
+const pagesSource = readFileSync(new URL('./partPages.ts', import.meta.url), 'utf8');
+check(source.match(/^export .*from .*$/gm)?.join() === "export * from './partPages.ts';" && !/^\s*import |^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(pagesSource), 'partPages.ts, which it hands on, imports nothing and runs nothing');
 // Nor does a top-level table read another's property (`INK.k`): the bundler keeps a property read, and the school's
 // build changed when PALETTE did (#reader-palette). A table at the top level holds literals only.
 check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-z]/), 'the palette is literals, so the school build drops it');

@@ -183,8 +183,9 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   recipient's own. The after-concert cleanup deletes a player's folder before
   their marks. Proved in `scripts/mark-images.emulator-check.mjs`. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
-  0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, and RUNS
-  NOTHING at import, because the shared `RepertoireManager.tsx` imports it
+  0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, hands on
+  `partPages.ts`, the helpers the player's page takes from there so that it
+  shows without waiting for this file (#reader-first-page), and RUNS NOTHING at import, because the shared `RepertoireManager.tsx` imports it
   and a top-level statement lands in the school's dist). Firestore:
   `markings/{ownerId}/parts/{partKey}/pages/{page}` = `{ sha256, strokes: {
   [id]: {tool, color, w, pts, t, a?, x?} } }` (`color`: `k`, `r`, `b` or

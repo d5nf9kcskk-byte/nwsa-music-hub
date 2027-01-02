@@ -7,7 +7,7 @@ import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES
 import { READER_FILE_BYTES } from '../../shared/readerLimits';
 import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
-import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './markings';
+import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './partPages';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { audioPath, type Recording } from '../../shared/libraryAudio';
 import { watchRecordings } from './audioStore';
