@@ -492,9 +492,9 @@ runs:
     # be queued, a director's own write must never be diverted (or approving
     # would queue itself), a field the assistant CLEARED must survive the
     # JSON round trip, and an already-decided request must never apply a
-    # second time. No org import, so no defines shim needed.
+    # second time. And the director reads it in words, never in field names.
     - name: Check the assistant approval gate
-      run: npx tsx src/director/pendingActions.selfcheck.ts
+      run: npx tsx --import ./scripts/vite-defines-shim.mjs src/director/pendingActions.selfcheck.ts
       shell: bash
 
     # Read-Aloud board (#read-aloud): a group sees its own posts and the

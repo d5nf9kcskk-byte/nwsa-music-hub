@@ -5,9 +5,10 @@ import { useAnnouncements } from '../hooks/useAnnouncements';
 import { useEvents } from '../hooks/useEvents';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useSignupForms } from '../hooks/useSignups';
+import { useEnsembles } from '../hooks/useEnsembles';
 import { useReadAloudItems } from '../hooks/useReadAloudItems';
 import type { ReadAloudItem } from '../readAloudBoard';
-import { applyPlan, COLLECTION_LABEL, OP_VERB, decodeProposalData } from '../pendingActions';
+import { applyPlan, COLLECTION_LABEL, OP_VERB, proposalRows } from '../pendingActions';
 import type { PendingAction } from '../pendingActions';
 import type { Announcement, CalendarEvent, RepertoirePiece, SignupForm } from '../types';
 import './approvals.css';
@@ -31,23 +32,9 @@ function fmtWhen(ts: number): string {
     + ' · ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
-/** Fields worth showing a human, in a shape they can read at a glance. */
-function fieldRows(a: PendingAction): { key: string; value: string }[] {
-  if (a.op === 'delete') return [];
-  const data = decodeProposalData(a.dataJson);
-  return Object.entries(data).map(([key, v]) => ({
-    key,
-    value:
-      v === undefined ? '(cleared)'
-      : typeof v === 'string' ? v
-        : Array.isArray(v) ? `${v.length} item${v.length === 1 ? '' : 's'}`
-          : typeof v === 'object' && v !== null ? JSON.stringify(v)
-            : String(v),
-  }));
-}
-
 export function ApprovalsView() {
   const { actions, loading } = usePendingActions();
+  const { ensembles } = useEnsembles();
   const { addAnnouncement, updateAnnouncement, deleteAnnouncement } = useAnnouncements();
   const { addEvent, updateEvent, deleteEvent } = useEvents();
   const { addPiece, updatePiece, deletePiece } = useRepertoire();
@@ -151,7 +138,7 @@ export function ApprovalsView() {
                 <p className="dir-approval-warn"><AlertTriangle size={15} /> Approving removes this for everyone.</p>
               ) : (
                 <dl className="dir-approval-fields">
-                  {fieldRows(a).map(r => (
+                  {proposalRows(a, id => ensembles.find(x => x.id === id)?.name ?? 'an ensemble').map(r => (
                     <div key={r.key}><dt>{r.key}</dt><dd>{r.value}</dd></div>
                   ))}
                 </dl>

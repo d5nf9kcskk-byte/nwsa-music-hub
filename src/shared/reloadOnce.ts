@@ -15,7 +15,8 @@ export function reloadOnce<T>(key: string, file: Promise<T>): Promise<T> {
     .catch(err => {
       try {
         if (!sessionStorage.getItem(key)) {
-          mayLeave(() => { sessionStorage.setItem(key, '1'); window.location.reload(); });
+          // A moment later: a form just left, its words given up, is still on the page here, and was asked about a second time.
+          setTimeout(() => mayLeave(() => { sessionStorage.setItem(key, '1'); window.location.reload(); }), 300);
           return new Promise<never>(() => {}); // reloading, or kept on the form: never resolves
         }
       } catch { /* private mode: fall through to the error */ }

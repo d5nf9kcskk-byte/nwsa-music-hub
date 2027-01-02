@@ -74,10 +74,11 @@ assert(closed === 1, 'a click with no press before it must not close');
     window: { addEventListener: (_: string, f: () => void) => { heard.push(f); }, removeEventListener: (_: string, f: () => void) => { if (heard.includes(f)) heard.splice(heard.indexOf(f), 1); },
       history: { get state() { return entries[at]; }, pushState: (s: object) => { entries.splice(++at, entries.length, s); }, go, back: () => go(-1) } },
     document: { createElement: node, body: { ...node(), appendChild: (x: unknown) => x }, querySelectorAll: () => [], querySelector: () => null },
+    requestAnimationFrame: (f: () => void) => f(),
     MutationObserver: class { constructor(f: () => void) { pageChanged = f; } observe() {} disconnect() { pageChanged = () => {}; } },
   });
   const settle = () => new Promise(r => { setTimeout(r, 5); });
-  const { ask, askText, askToClose, leaveOverlays, registerOverlayClose, tell } = await import('./overlayBack.ts');
+  const { ask, askText, askToClose, HELD, leaveOverlays, registerOverlayClose, tell } = await import('./overlayBack.ts');
   let shut = 0;
   askToClose(false, () => { shut++; });
   assert(shut === 1 && asked === 0, 'an untouched form closes without a question');
@@ -105,6 +106,8 @@ assert(closed === 1, 'a click with no press before it must not close');
   up()?.close('yes'); await settle();
   assert(said === true && up()?.says.startsWith('That did not save') && part('strong') && !part('no') && !part('p') && !told, 'then it shows, with one button');
   up()?.close(); await settle(); assert(told && !up(), 'and whoever waited for it goes on');
+  void ask('Cancel “Can you play Friday? Please answer”? It will not be sent.', 'Cancel it').then(() => {}); await settle();
+  assert(part('strong')?.textContent === 'Cancel “Can you play Friday? Please answer”?' && part('p')?.textContent === 'It will not be sent.', `a title with its own question mark stays whole: ${part('strong')?.textContent}`); up()?.close(); await settle();
   void tell('Copy this:', 'a@x.org, b@x.org'); await settle();
   assert(part('textarea')?.textContent === 'a@x.org, b@x.org' && part('textarea')?.readOnly, 'what the browser would not copy is there to be copied by hand'); up()?.close(); await settle();
   void tell(`You are signed out, but this device did not delete the recordings you made on it. ${'Close every Hub tab. '.repeat(3)}`); await settle();
@@ -121,6 +124,10 @@ assert(closed === 1, 'a click with no press before it must not close');
   window.history.pushState({ idx: at + 1 }, ''); shutWindow(); await settle();
   window.history.back(); assert(at === 0, `Back from a page a window's link opened took another press to show anything (entry ${at})`);
   go(1); assert(at === 2, `and Forward returns to it in one (entry ${at})`);
+  // That page is a form with words on it: the router goes back to the form and asks. Ours went on past it at the same moment, and the form stood under the wrong address.
+  entries.length = 1; at = 0; const shutThat = registerOverlayClose(() => {}); await settle(); window.history.pushState({ idx: at + 1 }, ''); shutThat(); await settle();
+  Object.assign(document, { querySelector: (q: string) => (q === HELD ? {} : null) }); window.history.back();
+  assert(at === 1, `Back from a half-written form opened from a window is the router's alone (entry ${at})`); Object.assign(document, { querySelector: () => null });
   // The page loaded again while a form was open on it: the entry is still there, and nothing is open.
   entries.length = 1; at = 0; registerOverlayClose(() => {}); await settle(); leaveOverlays(); window.history.pushState({ idx: at + 1 }, '');
   window.history.back(); assert(at === 0, `after a reload with a form open, Back passes the form's entry by (entry ${at})`);
@@ -202,6 +209,7 @@ assert(closed === 1, 'a click with no press before it must not close');
   for (const p of ['PublicAbsence', 'PublicCopyRequest', 'PublicSignup', 'PublicContact', 'PublicCheckin', 'components/SubmissionForm'])
     assert(pub(`${p}.tsx`).includes('<div key="form" data-asks '), `${p}: the form's root has data-asks and its own key`);
   assert(/^ {2}useAskBeforeLeaving\(\);$/m.test(pub('PublicLayout.tsx')) && pub('components/PlannedAbsence.tsx').includes('backdropClose(leave)'), 'a public form asks before it goes');
+  assert(/if \(yes\) document\.querySelectorAll\(HELD\)\.forEach\(form => form\.removeAttribute\('data-typed'\)\);[\s\S]*\?\.\(\);/.test(pub('askBeforeLeaving.ts')), 'words given up hold the page no more, so Back then passes the entry a window left');
 }
 
 console.log('backdropClose.selfcheck: all assertions passed');

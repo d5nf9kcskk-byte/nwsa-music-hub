@@ -17,6 +17,8 @@
  * router's own `idx` bookkeeping is preserved by copying + incrementing it.
  */
 type Close = () => void;
+/** A public form with typed words on it: no way out of the page is taken before its question is answered. */
+export const HELD = '.pub-content [data-typed]';
 
 const stack: Close[] = [];
 let sentinelOn = false;    // our extra history entry is currently on top
@@ -53,7 +55,8 @@ if (typeof window !== 'undefined') {
     if (ignoreNextPop) { ignoreNextPop = false; return; }
     if (!sentinelOn) {
       // A link inside an open window moved on and left our entry under the new page: nothing to see there, so go on past it.
-      if (ours && !stack.length) window.history.go(back ? -1 : 1);
+      // Not while the router holds a half-written form on the page (askBeforeLeaving.ts): it is going back to that form itself.
+      if (ours && !stack.length && !document.querySelector(HELD)) window.history.go(back ? -1 : 1);
       return;
     }
     sentinelOn = false;
@@ -107,8 +110,9 @@ function show(words: string, yes: string, no: string, back = true, text?: string
   box.className = 'hub-ask';
   box.setAttribute('aria-label', words);
   box.innerHTML = `<form method="dialog"><strong></strong><p></p><textarea class="dir-textarea" rows="4"></textarea><div><button class="${keep}"></button><button class="${go}" value="yes"></button></div></form>`;
-  // The question stands out. What follows it is read as words, and so is a long notice. Never cut at a full stop: "Sonata No. 1".
-  const first = /^[^\n]*?\?(?=\s)|^[^\n]{1,80}(?=\n|$)/.exec(words)?.[0] ?? '';
+  // The question stands out. What follows it is read as words, and so is a long notice. Never cut at a full stop ("Sonata No. 1"),
+  // nor at a question mark inside quotes or brackets ("Can you play Friday? Please answer").
+  const first = /^[^\n]*?\?(?=\s)(?![^“(\n]*[”)])|^[^\n]{1,80}(?=\n|$)/.exec(words)?.[0] ?? '';
   const says = [first || undefined, words.slice(first.length).trim() || undefined, text, no || undefined, yes];
   box.querySelectorAll('strong, p, textarea, button').forEach((e, i) => { if (says[i] === undefined) e.remove(); else e.textContent = says[i]; });
   const field = box.querySelector('textarea');
@@ -119,6 +123,8 @@ function show(words: string, yes: string, no: string, back = true, text?: string
   box.addEventListener('submit', e => { if (e.submitter?.getAttribute('value') && performance.now() - opened < 400) e.preventDefault(); });
   page.append(box);
   box.showModal();
+  // Focus is on a button at its foot, so a box taller than the screen opened with the question out of sight. Safari scrolls to it a moment late.
+  if (!field) requestAnimationFrame(() => { box.scrollTop = 0; });
   if (!no) field?.select();
   return (up = new Promise(answer => {
     const away = () => box.close();

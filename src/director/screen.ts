@@ -4,9 +4,18 @@ import { reloadOnce } from '../shared/reloadOnce';
 /** Each screen's quiet fetch, run by DirectorApp once the first one is up. */
 export const AHEAD: (() => Promise<unknown>)[] = [];
 const MARK = 'nwsa.screenReload';
-// A quiet fetch that failed. A style sheet is asked for once only and screens share some, so one mark for them all: the
-// next screen opened loads the page again, where it would have come up with no styles and stayed so.
-let lost = false;
+// Style sheets that did not come (the signal went). Vite asks for each one once only, and screens share some, so a screen would
+// come up with no styles and stay so: whenever one opens, they are asked for again, each in its own place in the page.
+const missing = new Set<HTMLLinkElement>();
+if (typeof window !== 'undefined') window.addEventListener('error', e => {
+  if (e.target instanceof HTMLLinkElement && e.target.rel === 'stylesheet') missing.add(e.target);
+}, true);
+const styles = () => Promise.all([...missing].map(old => new Promise<void>(done => {
+  const again = old.cloneNode() as HTMLLinkElement;
+  again.onload = again.onerror = () => done();
+  missing.delete(old);
+  old.replaceWith(again);
+})));
 
 /**
  * A screen in a file of its own (#screens-apart), so opening the Hub does not wait for it. All of them are fetched quietly
@@ -17,11 +26,12 @@ let lost = false;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- what React's own lazy() takes
 export const screen = <C extends ComponentType<any>>(get: () => Promise<C>) => {
   let here: C | undefined;
-  const fetched = () => get().then(c => (here = c));
-  AHEAD.push(() => fetched().catch(() => { lost = true; }));
-  const Later = lazy(() => reloadOnce(MARK, lost ? Promise.reject(new Error('A file of this screen did not come.')) : fetched()).then(c => ({ default: c })));
+  const fetched = () => styles().then(get).then(c => (here = c));
+  AHEAD.push(() => fetched().catch(() => {})); // asked for again when it is opened
+  const Later = lazy(() => reloadOnce(MARK, fetched()).then(c => ({ default: c })));
   return function Screen(props: ComponentProps<C>) {
-    const [Now] = useState(() => ((!lost && here) || Later) as ComponentType<ComponentProps<C>>); // one or the other for as long as it is open
+    const [Now] = useState(() => (here ?? Later) as ComponentType<ComponentProps<C>>); // one or the other for as long as it is open
+    useEffect(() => { void styles(); }, []);
     return createElement(Now, props);
   };
 };

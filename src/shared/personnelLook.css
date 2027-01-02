@@ -177,7 +177,6 @@
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-today-tag.changed { background: color-mix(in srgb, var(--hub2-sun) 18%, var(--hub2-surface)); color: var(--hub2-sun); }
   :root[data-hub2="on"][data-pub-theme='dark'] :is(.pub-cancelled-tag, .pub-announce-priority.urgent),
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-today-tag.cancelled { background: color-mix(in srgb, #ef4444 20%, var(--hub2-surface)); color: #fca5a5; }
-  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-msg-delete { color: #fca5a5; }
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) .dir-today-ens-chip { color: var(--dir-text) !important; border-color: var(--dir-border) !important; }
   /* A pinned post in dark is the card with its amber stripe, not a brown one. */
   :root[data-hub2="on"][data-pub-theme='dark'] .pub-announce.pinned { background: var(--pub-surface); }

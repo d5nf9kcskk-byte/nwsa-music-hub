@@ -15,6 +15,11 @@
    a box dragged wider than its form pushes the form off a phone. */
 textarea { resize: vertical; }
 
+/* Buttons, lists and boxes are in the page's own letters; a browser draws them in its own. And Safari on an iPhone paints a button
+   that has a background of its own, and no colour of its own, bright blue. Weaker than any rule that says otherwise. */
+:where(button, input, select, textarea) { font-family: inherit; }
+:where(button) { color: inherit; }
+
 /* An empty date or time box on an iPhone has nothing in it to hold it open, and was drawn half as tall as the rest. */
 input::-webkit-date-and-time-value { min-height: 1lh; }
 

@@ -245,7 +245,7 @@ export function GradebookView() {
   }
 
   async function removeColumn(col: GradeColumn) {
-    if (!(await ask(`Remove the column "${col.label}"? The numbers typed into it are deleted.`, 'Remove'))) return;
+    if (!(await ask(`Remove the column “${col.label}”? The numbers typed into it are deleted.`, 'Remove'))) return;
     const ops = Object.entries(marks)
       .filter(([, m]) => m?.scores && col.key in m.scores)
       .map(([studentId]) => ({ studentId, patch: { [col.key]: REMOVE } as CellPatch }));

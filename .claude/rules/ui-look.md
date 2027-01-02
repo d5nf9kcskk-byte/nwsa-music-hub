@@ -418,11 +418,20 @@ marked AISO:
   `tell('Copy this:', text)` what the browser would not copy; `askText(words,
   'Decline')` a question that takes words, null when it is left. All three
   wait, so call `preventDefault()` before one and read `e.currentTarget` before
-  it. Words up to the first question mark stand out, the rest is read as words.
+  it. Words up to the first question mark stand out (not one inside curly quotes
+  or brackets, so quote a title with “ ”), the rest is read as words.
   Back and Escape answer no. The reader has its own (`ReaderAsk.tsx`).
   `mayLeave(go)` and `askToClose(changed, go)` run `go` at once, or after a yes.
   Pinned in `backdropClose.selfcheck.ts`, which fails on a browser box anywhere
   in `src/`.
+- **Safari on an iPhone paints a button bright blue** when it has a background or
+  a border of its own and no `color` (Jan 2027: Today's rows, the month's numbers,
+  Approvals). Chrome draws it black, so no picture taken here shows it. `base.css`
+  gives every button the colour of the words around it: `:where(button) { color:
+  inherit; }`, weaker than any rule, so a button that wants another colour says
+  so. The line above it does the same for the letters of every button, list and
+  box, which were in Arial where no rule named a font. Pinned in
+  `keyboardViewport.selfcheck.ts`.
 - **A link inside an open window** leaves the window's own history entry under
   the new page: Back and Forward pass by it (`overlayBack.ts`), so such a window
   may use `closeOnBack`. A page that takes the window's entry for its own address
@@ -467,9 +476,10 @@ puts all of it back in everybody's first load. **A screen that uses another
 screen's styles imports that sheet itself** (the `dir-loc-` rows are in
 `locations/locations.css`): nothing else has loaded it. A file that is gone
 after a deploy loads the page again, once (`src/shared/reloadOnce.ts`), and a
-half-written form on the page is asked about first. A quiet fetch that failed
-(the signal went) does the same at the next screen opened: a browser asks for a
-style sheet once only, so that screen would come up with no styles and stay so.
+half-written form on the page is asked about first. That is for the screen
+being opened only, never for another one's file. A style sheet that did not come
+(the signal went) is asked for again whenever a screen opens (`styles()` in
+`screen.ts`): Vite asks for each once only, so a screen would stay without it.
 A level's whole page (teacher, assistant, classroom teacher, chaperone) is
 `apart(() => import(...), <its loading line>)`, in plain state, not fetched
 ahead. Pinned in `nav-intent.selfcheck.mjs` and, for the styles of every screen,

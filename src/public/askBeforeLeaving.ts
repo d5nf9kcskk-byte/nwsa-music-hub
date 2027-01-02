@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 import { t } from '../shared/i18n';
-import { ask } from '../shared/overlayBack';
+import { ask, HELD } from '../shared/overlayBack';
 
 /** "Discard changes?" in the page's language. */
 export const askDiscard = (back?: boolean) => ask(t('misc.discard'), t('misc.discardYes'), t('misc.discardNo'), back);
@@ -18,13 +18,17 @@ export function useAskBeforeLeaving() {
     return () => document.removeEventListener('input', mark);
   }, []);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname
-    && !!document.querySelector('.pub-content [data-typed]'));
+    && !!document.querySelector(HELD));
   // Back pressed again while it asks is stopped too: one question, and the last way out gets its answer.
   const now = useRef(blocker), asking = useRef(false);
   useEffect(() => {
     now.current = blocker;
     if (blocker.state !== 'blocked' || asking.current) return;
     asking.current = true;
-    void askDiscard(false).then(yes => { asking.current = false; now.current[yes ? 'proceed' : 'reset']?.(); });
+    void askDiscard(false).then(yes => {
+      asking.current = false;
+      if (yes) document.querySelectorAll(HELD).forEach(form => form.removeAttribute('data-typed')); // given up: it holds nothing any more
+      now.current[yes ? 'proceed' : 'reset']?.();
+    });
   }, [blocker]);
 }

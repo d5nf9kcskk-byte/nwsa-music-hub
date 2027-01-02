@@ -81,10 +81,12 @@ assert(plain.sort().join() === 'ScheduleView,TodayView',
   `only Today, the calendar and Take Roll (AttendanceTab) load with the director's shell; these are plain imports: ${plain}`);
 const own = read('../src/director/screen.ts');
 // One whose file is here opens at once. A bare lazy() shows "Loading…" for a third of a second however quick the file.
-assert(own.includes('useState(() => ((!lost && here) || Later) as ') && own.includes('AHEAD.push(() => fetched().catch(() => { lost = true; }));') && shell.includes('AHEAD.forEach('),
+assert(own.includes('useState(() => (here ?? Later) as ') && own.includes('AHEAD.push(() => fetched().catch(() => {}));') && shell.includes('AHEAD.forEach('),
   'screen() draws a file that is already here directly, and every screen is fetched ahead');
-// A style sheet that did not come is never asked for again, so after a failed quiet fetch the next screen loads the page again.
-assert(own.includes("lazy(() => reloadOnce(MARK, lost ? Promise.reject("), 'a screen is never opened without its styles after the connection went for a moment');
+// Vite asks for a style sheet once only, so one that did not come is asked for again here whenever a screen opens. The page is loaded again for the file of
+// the screen being opened and for no other: with one mark for them all, one file that never came made every screen load the page again, and then crash.
+assert(own.includes("if (e.target instanceof HTMLLinkElement && e.target.rel === 'stylesheet') missing.add(e.target);") && own.includes('const fetched = () => styles().then(get)')
+  && own.includes('useEffect(() => { void styles(); }, []);') && own.includes('lazy(() => reloadOnce(MARK, fetched())'), 'a screen asks again for the styles that did not come, and answers for its own file alone');
 // The four levels' own pages open at every start: a loading line of React's would stand there a third of a second each time.
 const levels = [...shell.matchAll(/\bapart\(\(\) => import\('\.\/\w+\/(\w+)'\)[^;]*, SHELL_LOADING\);/g)].map(m => m[1]).sort().join();
 assert(levels === 'AssistantApp,ChaperoneApp,ClassroomTeacherApp,TeacherApp' && /export const apart = [\s\S]*useState\(\(\) => here\)[\s\S]*useEffect\(/.test(own) && !/export const apart = [\s\S]*lazy\(/.test(own),
@@ -95,8 +97,8 @@ assert(!bare.length, `a screen is made with screen(), not lazy(): ${bare}`);
 assert(shell.includes('form={<Suspense fallback={LOADING}><MessagesView /></Suspense>}')
   && read('../src/director/personnel/PersonnelMenu.tsx').includes('setRoom(was => was && roomAt(b, up))'),
   "the Website form waits inside Messages, and a menu's size watcher never opens a list that has closed");
-assert(own.includes("const MARK = 'nwsa.screenReload';") && own.includes(': fetched())') && own.includes('reloadOnce(MARK, get())') && read('../src/main.tsx').includes("reloadOnce('nwsa.chunkReload', import(")
-  && read('../src/shared/reloadOnce.ts').includes("mayLeave(() => { sessionStorage.setItem(key, '1'); window.location.reload(); });"),
+assert(own.includes("const MARK = 'nwsa.screenReload';") && own.includes('reloadOnce(MARK, get())') && read('../src/main.tsx').includes("reloadOnce('nwsa.chunkReload', import(")
+  && read('../src/shared/reloadOnce.ts').includes("setTimeout(() => mayLeave(() => { sessionStorage.setItem(key, '1'); window.location.reload(); }), 300);"),
   'a screen whose file is gone after a deploy loads the page again once, under a mark of its own: one mark for both would reload for ever');
 // What both sites share loads on both, and before AISO's own sheet.
 assert(/^import '\.\/shared\/bothSites\.css';$/m.test(read('../src/main.tsx')), 'main.tsx loads bothSites.css on every build');

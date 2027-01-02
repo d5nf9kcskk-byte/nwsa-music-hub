@@ -16,6 +16,7 @@ import {
   encodeProposalData, decodeProposalData, CLEAR,
   proposalsApplyTo, applyPlan, pendingCount,
   type PendingAction,
+  proposalRows,
 } from './pendingActions';
 import { ASSISTANT_CAPABILITIES } from './types';
 
@@ -71,6 +72,19 @@ assert(applyPlan({ ...base, docId: 'x' }) === null, 'a create that names a doc i
 assert(applyPlan({ ...base, op: 'delete', docId: 'x', dataJson: '' })?.op === 'delete', 'a delete applies by id');
 assert(applyPlan({ ...base, collection: 'contacts' as never }) === null,
   'an action naming an ungated collection never applies, whatever the rules let through');
+
+// 5. What the director reads is words. It showed "createdAt 1767376400000" and "ensembleIds 2 items".
+const said = (op: PendingAction['op'], data: Record<string, unknown>) => Object.fromEntries(
+  proposalRows({ ...base, op, docId: op === 'update' ? 'x' : undefined, dataJson: encodeProposalData(data) }, id => (id === 'e1' ? 'Jazz Ensemble' : 'Symphony')).map(r => [r.key, r.value]));
+const post = said('create', {
+  title: 'Trip', ensembleId: null, createdAt: 1767376400000, createdBy: 'A', expiresOn: '2027-01-08', body: undefined, pinned: true, links: [{ label: 'The form', url: 'https://x.org' }],
+});
+assert(JSON.stringify(post) === JSON.stringify({ Title: 'Trip', Ensemble: 'Everyone', 'Expires on': 'Fri, Jan 8, 2027', Pinned: 'Yes', Links: 'The form' }),
+  `a new post reads as words, without what was never filled in: ${JSON.stringify(post)}`);
+const call = said('update', { ensembleIds: ['e1', 'e2'], startTime: '15:30', location: undefined, studentIds: ['a', 'b'], publishAt: 1767376400000 });
+assert(call.Ensemble === 'Jazz Ensemble, Symphony' && call['Start time'] === '3:30 PM' && call.Location === '(cleared)' && call.Student === '2 chosen', `a change reads as words: ${JSON.stringify(call)}`);
+assert(/^Jan \d, 2026, \d/.test(call['Publish at']), `a moment is a date and a time: ${call['Publish at']}`);
+assert(said('delete', {}) && proposalRows({ ...base, op: 'delete', dataJson: '' }, String).length === 0, 'a delete lists nothing');
 
 // The badge counts what is waiting, not what has been dealt with.
 assert(pendingCount([base, { ...base, id: 'p2', status: 'approved' }]) === 1, 'only pending actions are counted');
