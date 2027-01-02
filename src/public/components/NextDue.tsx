@@ -36,7 +36,7 @@ export function NextDue({ items, today }: { items: Pick<Assignment, 'id' | 'titl
       </span>
       <span className="pub-nextdue-body">
         <strong>{first.title}</strong>
-        {' · '}{when}
+        {'\u00a0· '}{when}
         {more > 0 && <em className="pub-nextdue-more"> {t('sched.nextDueMore', { n: more })}</em>}
       </span>
     </Link>

@@ -343,7 +343,7 @@ export function ContractSheet({
           <div style={{ flex: 1, minWidth: 'min-content' }}>
             <div className="dir-drawer-title">{name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
-              {[c.position, c.section, c.season].filter(Boolean).join(' · ')}
+              {[c.position, c.section, c.season].filter(Boolean).join('\u00a0· ')}
             </div>
             {/* Under the name, so a long name keeps the whole line and the × keeps its corner. */}
             <span className={`dir-contract-pill ${c.status}`} style={{ display: 'inline-block', marginTop: 6 }}>{contractPill(c.status)}</span>

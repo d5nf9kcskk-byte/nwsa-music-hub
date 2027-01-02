@@ -331,7 +331,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                   {isConfirmed(d) ? (d.googleSub ? 'Google account confirmed' : 'Sign-in confirmed') : 'Google account not confirmed yet'}
                   {isConfirmed(d) && !isSelf && (
                     <>
-                      {__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}
+                      {'\u00a0· '}
                       <button
                         type="button"
                         className="dir-tie-reset"
@@ -348,7 +348,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                     Has a password
                     {!isSelf && (
                       <>
-                        {' · '}
+                        {'\u00a0· '}
                         <button
                           type="button"
                           className="dir-tie-reset"

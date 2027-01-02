@@ -880,7 +880,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
           {(assignment.acceptsVideoSubmissions || assignment.quiz) && (
             <> · {submittedCount} of {relevant.length} submitted</>
           )}
-          {' · '}{gradedCount} of {relevant.length} graded
+          {'\u00a0· '}{gradedCount} of {relevant.length} graded
           {assignment.closed && <> · <strong>Closed</strong></>}
         </div>
       </header>
@@ -895,7 +895,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
           {assignment.description && <NotesText text={assignment.description} />}
           {linkedPieces.length > 0 && (
             <div className="dir-assign-brief-music">
-              <Music size={13} /> {linkedPieces.map(p => p.title).join(' · ')}
+              <Music size={13} /> {linkedPieces.map(p => p.title).join('\u00a0· ')}
             </div>
           )}
           {assignment.formUrl && (
@@ -1017,8 +1017,8 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
                     <div className="dir-submission-name">{sub.studentName}</div>
                     <div className="dir-submission-meta">
                       {sub.videoDurationSeconds > 0 ? formatClock(sub.videoDurationSeconds) : 'length unknown'}
-                      {' · '}{formatFileSize(sub.fileSize)}
-                      {' · '}{new Date(sub.submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      {'\u00a0· '}{formatFileSize(sub.fileSize)}
+                      {'\u00a0· '}{new Date(sub.submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                     </div>
                     {sub.notes && <div className="dir-submission-notes">{sub.notes}</div>}
                   </div>

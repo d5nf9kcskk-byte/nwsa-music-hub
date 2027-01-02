@@ -44,7 +44,7 @@ import { staffForGroupPage } from '../director/groupStaff';
 function meetingDaysLabel(days: number[] | undefined): string | null {
   const valid = (days ?? []).filter(d => d >= 0 && d <= 6);
   if (valid.length === 0) return null;
-  return [...new Set(valid)].sort((a, b) => a - b).map(d => WEEKDAY_LABELS[d]).join(' · ');
+  return [...new Set(valid)].sort((a, b) => a - b).map(d => WEEKDAY_LABELS[d]).join('\u00a0· ');
 }
 
 export function PublicEnsemble() {
@@ -262,7 +262,7 @@ export function PublicEnsemble() {
             // and the page only ever carried the other half.
             meetingDaysLabel(ensemble.meetingDays),
             formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime) || null,
-          ].filter(Boolean).join(' · ')}
+          ].filter(Boolean).join('\u00a0· ')}
         </div>
         {/* The semester this group runs, stored on the group — a class with
             none says nothing rather than borrowing the district's current
@@ -276,7 +276,7 @@ export function PublicEnsemble() {
             <span>{t('misc.next')}:</span>
             {fmtShortDate(nextEvent.date)}
             {nextEvent.startTime ? ` · ${formatTime(nextEvent.startTime)}` : ''}
-            {' · '}{nextEvent.title || nextEvent.type}
+            {'\u00a0· '}{nextEvent.title || nextEvent.type}
             <ChevronRight size={15} style={{ marginLeft: 'auto', flex: 'none' }} />
           </Link>
         )}
@@ -383,7 +383,7 @@ export function PublicEnsemble() {
               (showAllRoster ? members : members.slice(0, 12)).map(s => (
                 <Link key={s.id} to={`/student/${s.id}`} className="pub-roster-row pub-lookup-row">
                   <span className="pub-roster-name">{s.name}</span>
-                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join(' · ')}</span>
+                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join('\u00a0· ')}</span>
                 </Link>
               ))
             )}

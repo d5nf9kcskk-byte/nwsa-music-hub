@@ -55,7 +55,7 @@ export function NowNext({ day, slots, ensembleMap, heading }: {
           <strong>{e ? eventLabel(mine.exp.ensembleIds.length ? { ...e, ensembleIds: mine.exp.ensembleIds } : e, ensembleMap) : lesson ? lessonName(lesson.instrument) : slot!.form.title}</strong>
           {item.date !== today && <> · {fmtShortDate(item.date)}</>}
           {call !== undefined && <> · {t('card.call')} {formatTime(formatClock24(call))}</>}
-          {' · '}
+          {'\u00a0· '}
           {slot ? formatTimeRange(formatClock24(slot.def!.startMin), formatClock24(slot.def!.endMin))
             : e ? (e.startTime ? formatTimeRange(e.startTime, e.endTime) : t(e.type === 'Event' ? 'card.allDay' : 'card.timeTba'))
               : formatTimeRange(lesson!.startTime, lesson!.endTime)}

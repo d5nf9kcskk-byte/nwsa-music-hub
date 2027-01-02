@@ -498,7 +498,7 @@ function TodayCard({
         <div className="dir-today-rep">
           <Music size={13} />
           {linkedPieces.length > 0
-            ? linkedPieces.join(__ORG_PERSONNEL__ ? '\u00a0· ' : ' · ')
+            ? linkedPieces.join('\u00a0· ')
             : event.repertoire
               ? <Linkify text={event.repertoire} />
               : <em>No repertoire chosen yet</em>}
@@ -511,7 +511,7 @@ function TodayCard({
             return taken.length > 0 ? (
               <div className="dir-roll-receipt done">
                 ✓ Roll taken {new Date(taken[0].r!.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-                {' · '}{taken.reduce((n, x) => n + (x.r!.absent ?? 0), 0)} absent
+                {'\u00a0· '}{taken.reduce((n, x) => n + (x.r!.absent ?? 0), 0)} absent
               </div>
             ) : markedCount > 0 ? (
               <div className="dir-roll-receipt">Roll in progress — {markedCount}{expected ? `/${expected}` : ''} marked</div>

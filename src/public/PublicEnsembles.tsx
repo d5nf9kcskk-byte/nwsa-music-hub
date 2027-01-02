@@ -72,7 +72,7 @@ export function PublicEnsembles({ section = 'ensembles' }: { section?: Section }
       e.courseCode || '',
       e.conductorName || '',
       e.defaultLocation || '',
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join('\u00a0· '); // the dot ends a line, never starts one
     return (
       <Link key={e.id} to={`/ensemble/${e.id}`} className="pub-ens-card">
         <span className="pub-ens-stripe" style={{ background: ensembleColor(e) }} />

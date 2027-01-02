@@ -57,7 +57,7 @@ export function JuriesView() {
                     : 'date not set',
                   j.location,
                   j.studentIds?.length ? `${j.studentIds.length} in the order` : null,
-                ].filter(Boolean).join(' · ')}
+                ].filter(Boolean).join('\u00a0· ')}
               </div>
             </div>
           </button>

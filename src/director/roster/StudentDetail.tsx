@@ -89,7 +89,7 @@ export function StudentDetail({ student, students, contact, ensembles, onEdit, o
             <div className="dir-drawer-title">{student.name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
               {[student.instrument, student.section, student.grade, student.status !== 'Active' ? student.status : null]
-                .filter(Boolean).join(' · ')}
+                .filter(Boolean).join('\u00a0· ')}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>

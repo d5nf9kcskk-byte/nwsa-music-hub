@@ -373,7 +373,7 @@ function IntakeRowView({ row, choices, expanded, onToggle, onChoose }: {
                 <div key={`${g.relation ?? ''}-${i}`} className="dir-signup-intake-line">
                   <span className="k">{g.relation ?? 'Parent/guardian'}</span>
                   <span className="v">
-                    {[g.name, g.email, g.phone].filter(Boolean).join(' · ')}
+                    {[g.name, g.email, g.phone].filter(Boolean).join('\u00a0· ')}
                   </span>
                 </div>
               ))}

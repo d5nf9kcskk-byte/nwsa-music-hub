@@ -143,7 +143,7 @@ export function GradeRow({
             {student.instrument}
             {newest ? (
               <>
-                {' · '}
+                {'\u00a0· '}
                 <span className="dir-grade-sub-inline">
                   <Video size={11} /> {shortDate(newest.submittedAt)}
                   {newest.videoDurationSeconds > 0 && <> · {formatClock(newest.videoDurationSeconds)}</>}
@@ -153,7 +153,7 @@ export function GradeRow({
               </>
             ) : testSubmission ? (
               <>
-                {' · '}
+                {'\u00a0· '}
                 <span className="dir-grade-sub-inline">
                   <FileText size={11} /> test sent {shortTime(testSubmission.submittedAt)}
                 </span>

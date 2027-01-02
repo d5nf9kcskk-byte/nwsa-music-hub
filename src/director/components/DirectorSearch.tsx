@@ -75,7 +75,7 @@ function whereNow(
       `Now: ${eventName(current, ensembleMap)}`,
       compactRange(current.startTime, current.endTime),
       current.location,
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join('\u00a0· ');
   }
 
   const next = mine
@@ -86,7 +86,7 @@ function whereNow(
       `Next: ${eventName(next, ensembleMap)}`,
       compactRange(next.startTime, next.endTime),
       next.location,
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join('\u00a0· ');
   }
 
   const nextLesson = lessons
@@ -170,7 +170,7 @@ function withPeople(groups: ResultGroup[], people: Personnel[] | undefined, q: s
       label: p.preferredName ? `${p.name} “${p.preferredName}”` : p.name,
       // "Flute · Flute" said nothing: a section named for the instrument is left out.
       sub: [p.instrument, p.section?.toLowerCase() === p.instrument?.toLowerCase() ? undefined : p.section, p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : undefined]
-        .filter(Boolean).join(' · '),
+        .filter(Boolean).join('\u00a0· '),
       onSelect: () => { onOpen(p.id); onClose(); },
     })),
   }, ...groups];
@@ -270,7 +270,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
           key: `stu-${s.id}`,
           label: s.preferredName ? `${s.name} “${s.preferredName}”` : s.name,
           sub: [s.instrument, s.status !== 'Active' ? s.status : undefined]
-            .filter(Boolean).join(' · '),
+            .filter(Boolean).join('\u00a0· '),
           where: s.status === 'Active'
             ? whereNow(s, todaysEvents, todaysLessons, ensembleMap, nowHM)
             : undefined,
@@ -297,7 +297,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
             formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' }),
             formatTimeRange(e.startTime, e.endTime),
             e.location,
-          ].filter(Boolean).join(' · '),
+          ].filter(Boolean).join('\u00a0· '),
           onSelect: () => onNavigate ? goTab('schedule', { date: e.date, eventId: e.id }) : go(`/event/${e.id}`),
         })),
       });
@@ -310,7 +310,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
         items: reps.map(p => ({
           key: `rep-${p.id}`,
           label: p.title,
-          sub: [p.composer, pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+          sub: [p.composer, pieceEnsembleIds(p).map(id => ensembleMap[id]?.name).filter(Boolean).join(', ')].filter(Boolean).join('\u00a0· '),
           onSelect: () => onNavigate ? goTab('repertoire', { ensembleId: pieceEnsembleIds(p)[0] }) : go(`/piece/${p.id}`),
         })),
       });
@@ -349,7 +349,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
         items: asgs.map(a => ({
           key: `asg-${a.id}`,
           label: a.title,
-          sub: [a.type, `Due ${formatDate(a.dueDate, { month: 'short', day: 'numeric' })}`].join(' · '),
+          sub: [a.type, `Due ${formatDate(a.dueDate, { month: 'short', day: 'numeric' })}`].join('\u00a0· '),
           onSelect: () => onNavigate ? goTab('assignments') : go('/assignments'),
         })),
       });

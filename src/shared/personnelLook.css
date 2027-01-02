@@ -99,6 +99,8 @@
   /* The public menu and the phone's tab bar say where you are the same way (a white patch on a white bar did not). */
   html:root[data-hub2="on"] body .pub-app :is(.pub-menu-item, .pub-side-item).active { background: var(--hub2-plum); color: #fff; box-shadow: inset 3px 0 0 var(--hub2-sun); }
   html:root[data-hub2="on"] body .pub-app .pub-tabbar-btn.active { background: var(--hub2-plum); color: #fff; border-radius: 999px; }
+  /* On the smallest phones the word reaches the pill's round ends: a softer corner leaves it whole. */
+  @container pubtabs (max-width: 299.98px) { html:root[data-hub2="on"] body .pub-app .pub-tabbar-btn.active { border-radius: 14px; } }
   /* The school's teal wash, on a chip, a note, a date tile, a search hit: AISO's own gold. */
   html:root[data-hub2="on"] { --pub-accent-soft: color-mix(in srgb, var(--hub2-sun) 16%, var(--hub2-surface)); }
   /* A section's players are a list: a hairline between each name. */
@@ -772,7 +774,14 @@
   .dir-app .dir-drawer-body:last-child { flex: 1; }
   .dir-app .pm-menuwrap > .pm-menu { border-radius: 12px; }
   .dir-app :is(.dir-drawer-back, .dir-day-back) { min-height: 44px; }
-  @media (max-width: 359px) { .dir-app .dir-drawer-header { flex-wrap: nowrap; } }
+  @media (max-width: 359px) {
+    .dir-app .dir-drawer-header { flex-wrap: nowrap; }
+    /* A title, two buttons and the × do not fit one line there: with large text the × was off the screen. The title and the × stand
+       on top, the buttons under them. */
+    .dir-app .dir-drawer-header:has(> .dir-link-btn) { flex-wrap: wrap; justify-content: flex-start; }
+    .dir-app .dir-drawer-header:has(> .dir-link-btn) > .dir-drawer-title { flex: 1 1 calc(100% - 60px); }
+    .dir-app .dir-drawer-header > .dir-link-btn { order: 1; }
+  }
   /* The typed "\00d7" hangs low in its line: this lifts it to the middle of its circle. */
   .dir-app .dir-drawer-close:not(:has(svg)) { box-sizing: border-box; padding: 0 0 8px; }
   .dir-app .dir-page-body > .dir-form-section-label:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
