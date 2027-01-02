@@ -2512,7 +2512,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && onPart && <>\s*<Row Icon=\{Share\}/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /\{!concert && !draw && !viewOnly && <button[^\n]*void hand\(printOrShare\)/.test(reader) && (reader.match(/void hand\(printOrShare\)/g) ?? []).length === 2
     && (reader.match(/void hand\(savePart\)/g) ?? []).length === 2
-    && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => e\.preventDefault\(\) : undefined\}/.test(reader),
+    && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => \{ if \(!\(e\.target as Element\)\.closest\('input, textarea'\)\) e\.preventDefault\(\); \} : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),
     'the browser\'s own Print prints a blank page for a view-only score, and a long press offers no Save Image');
@@ -2642,7 +2642,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(app.includes('{...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}'),
     'a view-only score is handed no Principal panel');
   // Its piece's recordings come by a door of their own (#reader-bar-start), so it never gets marks for their sake.
-  check(app.includes("sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle } : undefined}")
+  check(app.includes("sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle, composer: reading.composer } : undefined}")
     && /const heard = marks \? \{[^}]*\}\s*: sounds && \{/.test(reader) && /\{pages > 0 && heard && !__ORG_STANDALONE__ && \(/.test(reader) && /\{ReaderYouTube && soundsUsed && heard && \(/.test(reader),
     'a score to study has its piece\'s recordings without marks, and YouTube is loaded only once recordings are used');
   check(/onSave=\{assignChair\}/.test(opts) && /<SectionChairs key=\{on\.piece\.id\} piece=\{on\.piece\} desks=\{on\.desks\} when=\{when\} onSave=\{onSave\} open \/>/.test(chairs),

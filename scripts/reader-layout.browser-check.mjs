@@ -455,7 +455,7 @@ const missed = async (w, h) => {
   await g.done();
 };
 const scored = async (w, h) => {
-  const g = await open(w, h, { settings: { autoHide: false } }), name = `${w} by ${h}, a score to study`, LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`;
+  const g = await open(w, h, { settings: { autoHide: false }, block: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*', '*://*.ytimg.com/*', '*://*.googlevideo.com/*'] }), name = `${w} by ${h}, a score to study`, LIST = `document.querySelector('[data-tool=sounds]')?.innerText ?? ''`;
   await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
   await g.ev(`(() => { const li = [...document.querySelectorAll('[id^=m-piece] li')].find(l => l.textContent.trim().startsWith('Flute 1Updated')); window.piece = li.closest('[id^=m-piece]').id; [...document.getElementById(piece).querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Score')).click(); })()`);
   await g.until(`/^Score/.test(document.querySelector('.dir-part-reader-now')?.innerText ?? document.querySelector('.dir-part-reader')?.getAttribute('aria-label') ?? '')`, 15000); await g.until(HAS('Record')); await calm(g);
@@ -463,9 +463,16 @@ const scored = async (w, h) => {
   check(await g.ev(`['Mark', 'Save', 'Print', 'Bookmark'].every(n => ![...document.querySelectorAll('.dir-part-reader button')].some(b => b.offsetWidth && (b.getAttribute('aria-label') ?? '').startsWith(n)))`), `${name}: still only to read: no Mark, Save, Print or bookmark`);
   await g.tap('Recordings of this piece'); await g.until(HAS('Add recordings')); await g.ev(LOAD); await g.until(HAS('Play Slow')); await g.tap('Play Slow');
   check(await g.until(`document.querySelector('.dir-part-reader-foot [aria-label="Pause"]')`), `${name}: a recording is added to its piece, and plays`);
-  await g.tap('Close Recordings'); await sleep(300); await g.ev(`document.querySelector('.dir-part-reader-foot [aria-label="Record"]').click()`);
+  await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet')`); if (await g.ev(HAS('I agree'))) await g.tap('I agree'); await g.until(`document.querySelector('.dir-reader-tube-sheet input')`);
+  const words = await g.ev(`document.querySelector('.dir-reader-tube-sheet input')?.value ?? ''`); check(/Strauss/.test(words), `${name}: Find on YouTube starts with the composer too ("${words}")`);
+  check(await g.ev(`['.dir-reader-tube-sheet input', '.dir-part-reader-page canvas'].map(s => document.querySelector(s).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))).join()`) === 'true,false', `${name}: a right click has its menu in a text box, for Paste, and none on the page`);
+  await g.key('Escape'); await g.until(`!document.querySelector('.dir-reader-tube-sheet')`); await sleep(400);
+  if (await g.ev(HAS('Close Recordings'))) await g.tap('Close Recordings'); await sleep(300); await g.ev(`document.querySelector('.dir-part-reader-foot [aria-label="Record"]').click()`);
   check(await g.until(`document.querySelector('.dir-reader-rec-go:not(:disabled)')`), `${name}: and the recorder opens on it`);
-  await g.tap('Close Record'); await g.key('Escape'); if (!await g.ev(`!document.querySelector('.dir-part-reader')`)) await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
+  await g.ev(`document.querySelector('.dir-reader-rec-go').click()`); await g.until(`document.body.innerText.includes('Recording.')`, 15000); await sleep(800); await g.ev(`document.querySelector('[aria-label="Stop recording"]').click()`);
+  await g.until(`document.querySelector('.dir-reader-rec[data-phase="took"]')`, 15000); await g.tap('Save');
+  check(await g.until(`document.querySelector('[data-tool=sounds]')`) && !await g.ev(`document.body.innerText.includes('the piece you began it on')`), `${name}: Save opens the list with the take: it is this piece's`); await g.tap('Close Recordings');
+  await g.key('Escape'); if (!await g.ev(`!document.querySelector('.dir-part-reader')`)) await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
   await g.ev(`[...document.getElementById(piece).querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Flute 1Updated')).click()`); await g.until(HAS('Mark'), 15000); await calm(g);
   await g.tap('Recordings of this piece');
   check(await g.until(HAS('Play Slow')) && await g.ev(`!/other pieces/.test(${LIST})`), `${name}: what was added there is with the player's own part of the piece`);
