@@ -49,7 +49,7 @@ export function PubRepertoire({ pieces, eventsById, studentInstrument }: Props) 
                 <div className="pub-rep-by">
                   {p.composer}
                   {p.composerDates && <span className="pub-rep-dates"> ({p.composerDates})</span>}
-                  {p.arranger ? `${p.composer ? ' · ' : ''}arr. ${p.arranger}` : ''}
+                  {p.arranger ? `${p.composer ? '\u00a0· ' : ''}arr. ${p.arranger}` : ''}
                 </div>
               )}
               {facts.length > 0 && <div className="pub-rep-facts">{facts.join('\u00a0· ')}</div>}
@@ -58,7 +58,7 @@ export function PubRepertoire({ pieces, eventsById, studentInstrument }: Props) 
                 <div className="pub-rep-events">
                   {linkedEvents.map((ev, i) => (
                     <span key={ev.id}>
-                      {i > 0 && ' · '}
+                      {i > 0 && '\u00a0· '}
                       <Link to={`/event/${ev.id}`} className="pub-rep-event-link">
                         {ev.title || tType(ev.type)}, {fmtMonthDay(ev.date)}
                       </Link>

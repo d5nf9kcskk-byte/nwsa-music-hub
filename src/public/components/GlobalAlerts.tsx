@@ -129,7 +129,7 @@ function AlertStrip({ onHome }: { onHome: boolean }) {
           >
             <Siren size={15} style={{ verticalAlign: '-2.5px' }} /> <strong>{a.title}</strong>
             {a.body ? (__ORG_PERSONNEL__ ? `: ${preview(a.body, 90)}` : ` — ${preview(a.body, 90)}`) : ''}
-            {isStaff ? ` · ${t('alert.edit')}` : ''}
+            {isStaff ? `\u00a0· ${t('alert.edit')}` : ''}
           </Link>
         )}
       />

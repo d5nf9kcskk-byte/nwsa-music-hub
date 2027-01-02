@@ -119,7 +119,7 @@ export function QuizForm({ assignment, quiz, students }: {
         <h3>Test sent</h3>
         <p>
           {name ? <strong>{name}</strong> : 'Your answers'}
-          {doneAt ? ` · ${formatTime(new Date(doneAt).toTimeString().slice(0, 5))}` : ''}
+          {doneAt ? `\u00a0· ${formatTime(new Date(doneAt).toTimeString().slice(0, 5))}` : ''}
         </p>
         <p className="pub-muted">You are done. You can close this page.</p>
         <button

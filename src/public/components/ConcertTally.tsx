@@ -110,7 +110,7 @@ export function ConcertTally({ student }: { student: Student }) {
                 <ul>
                   {incomplete.map((c, i) => (
                     <li key={`${c.eventDate}-${i}`}>
-                      {c.eventTitle || tType('Concert')}{c.eventDate ? ` · ${fmtShortDate(c.eventDate)}` : ''}
+                      {c.eventTitle || tType('Concert')}{c.eventDate ? `\u00a0· ${fmtShortDate(c.eventDate)}` : ''}
                     </li>
                   ))}
                 </ul>

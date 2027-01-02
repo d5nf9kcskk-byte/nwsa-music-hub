@@ -294,7 +294,7 @@ export function PublicSchedule() {
       ))}
 
       <h2 className="pub-section-title">
-        {t('cal.today')} · {fmtDayHeader(today)}
+        {t('cal.today')}{'\u00a0· '}{fmtDayHeader(today)}
       </h2>
       {/* A lesson counts as something scheduled today — the empty state has to
           know about it, or a student with a lesson and no rehearsal is told
@@ -330,7 +330,7 @@ export function PublicSchedule() {
             labels={publicMoreLabels()}
             renderItem={c => (
               <Link key={c.key} to={c.to} className="pub-alert-row">
-                <span><strong>{c.name}</strong> · {c.when} · {c.what}</span>
+                <span><strong>{c.name}</strong>{'\u00a0· '}{c.when}{'\u00a0· '}{c.what}</span>
                 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             )}

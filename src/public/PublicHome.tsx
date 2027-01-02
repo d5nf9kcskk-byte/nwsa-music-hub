@@ -368,7 +368,7 @@ export function PublicHome() {
               <small>{t('home.nextConcert')}</small>{' '}
               {nextConcert ? <>
                 {label(nextConcert)}
-                <span className="pub-upcoming-time"> · {whenOf(nextConcert, today)}</span>
+                <span className="pub-upcoming-time">{'\u00a0· '}{whenOf(nextConcert, today)}</span>
                 {nextConcert.changeNote && <>{' '}<span className="pub-changed-tag">{t('card.changed')}</span></>}
               </> : t(concertsLoading ? 'misc.loading' : known ? 'home.noConcert' : 'home.notLoaded')}
             </span>
@@ -438,7 +438,7 @@ function UpcomingRow({ e, label, color }: { e: CalendarEvent; label: string; col
         {label}
         {e.status === 'Cancelled' && <span className="pub-cancelled-tag" style={{ marginLeft: 6 }}>{t('card.cancelled')}</span>}
         {e.status !== 'Cancelled' && e.changeNote && <span className="pub-changed-tag" style={{ marginLeft: 6 }}>{t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')}</span>}
-        {e.startTime ? <span className="pub-upcoming-time">{__ORG_PERSONNEL__ ? '' : ' · '}{formatTimeRange(e.startTime, e.endTime)}</span> : __ORG_PERSONNEL__ && (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="pub-upcoming-time">{t('card.timeTba')}</span> : null}
+        {e.startTime ? <span className="pub-upcoming-time">{__ORG_PERSONNEL__ ? '' : '\u00a0· '}{formatTimeRange(e.startTime, e.endTime)}</span> : __ORG_PERSONNEL__ && (e.type === 'Concert' || e.type === 'Rehearsal') ? <span className="pub-upcoming-time">{t('card.timeTba')}</span> : null}
       </span>
       <ChevronRight size={15} className="pub-upcoming-chev" />
     </Link>
