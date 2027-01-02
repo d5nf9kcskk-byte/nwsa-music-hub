@@ -216,8 +216,8 @@ assert.match(R, /<button key=\{i\} ref=\{on \? inRow : undefined\}/, 'the row sc
 assert.match(R, /setupBusy = useEffectEvent\(\(\) => concert \|\| !!gesture\.current \|\| !!penRowRef\.current\?\.hasAttribute\('data-moving'\)\)/);
 for (const door of ['../repertoire/RepertoireManager.tsx', './MemberApp.tsx', './Library.tsx']) assert.match(read(door), /import\('(\.\.\/member|\.)\/PartReader'\)/, `${door} opens the one reader`);
 /** This device's alone, on purpose. A new key goes here or in SETUP_KEYS. */
-const DEVICE = ['bar', 'half', 'pace', 'hinted', 'markTip', 'open', 'metro', 'tuner', 'a4', 'piano', 'size', 'account'];
-const src = ['PartReader.tsx', 'ReaderTools.tsx', 'readerSettings.ts'].map(f => read(`./${f}`)).join('\n');
+const DEVICE = ['bar', 'half', 'pace', 'hinted', 'markTip', 'open', 'metro', 'tuner', 'a4', 'piano', 'size', 'tube', 'account'];
+const src = ['PartReader.tsx', 'ReaderTools.tsx', 'ReaderYouTube.tsx', 'readerSettings.ts'].map(f => read(`./${f}`)).join('\n');
 for (const [, k] of src.matchAll(/'hub\.partReader\.(\w+)'/g)) assert.ok([...DEVICE, ...SETUP_KEYS.whole, ...SETUP_KEYS.split].includes(k as never), `hub.partReader.${k}: say whether it follows the account (SETUP_KEYS) or stays on the device`);
 assert.match(read('../components/AuthGate.tsx'), /if \(u\) claimSetupHere\(u\);/, 'the last person\'s setup goes as another signs in');
 
