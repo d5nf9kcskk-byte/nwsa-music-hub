@@ -859,7 +859,7 @@ const sizeOf = async (w, h) => {
     await bars(); await g.tap('More'); await sleep(500); await g.ev(`[...document.querySelectorAll('button')].find(b => /^Piano/.test(b.textContent.trim())).click()`); await sleep(1000);
     const lp = await line(); check(lp && (!lp.out || h < 330), `${name}: the piano open, the line is in sight`); await g.shot(`line-piano-${w}x${h}`); // 320 points high, the piano leaves no place at all
     await asked('Play on it', () => g.ev(`document.querySelector('.dir-reader-tube-box [aria-label^="Play,"]').click()`));
-    await asked('the foot\'s Play', () => g.ev(`(() => { const b = document.querySelector('.dir-reader-bar [aria-label=Play]'); b.focus(); b.click(); })()`), 'Play');
+    await asked('the foot\'s Play', async () => { if (await g.ev(`!!document.querySelector('.dir-part-reader[data-bars=off]')`)) { await g.key('Tab'); await sleep(400); } await g.ev(`(() => { const b = document.querySelector('.dir-reader-bar [aria-label=Play]'); b.focus(); b.click(); })()`); }, 'Play'); // opening the piano puts the foot away
     // The piano lies over the foot's button for the list: the keys still press it.
     const row = (which, press) => g.ev(`(() => { const b = [...document.querySelectorAll('[data-tool=sounds] li')].find(l => ${which})?.querySelector('button[aria-label^="Play"]'); ${press ? 'b.click()' : 'return !!b'}; })()`);
     const listed = async which => { if (!await g.ev(`!!document.querySelector('[data-tool=sounds]')`)) await g.ev(`document.querySelector('.dir-part-reader-recs').click()`); await g.until(`document.querySelector('[data-tool=sounds] li')`); await sleep(300); check(await row(which), `${name}: its row is in the list`); await row(which, true); };

@@ -124,6 +124,8 @@ async function pages() {
   for (let i = 0; i < 5; i++) { await g.tap('.crop-next'); await g.ready(); }
   f = await g.frame(); check(near([f.w / f.h], [792 / 612], 0.01) && await g.ev(`document.querySelector('.crop-next').disabled`), 'a page of another shape has a frame of its own; the last page is the last');
   await g.press('Done');
+  check(await g.ev(`(() => { const m = document.querySelector('.crop-mode'); return !!m && m.dataset.open === 'off' && m.inert && getComputedStyle(m).opacity < 1 && getComputedStyle(m.querySelector('.crop-frame')).scale === 'none'; })()`), 'Done fades the screen away with the music as it was, and nothing on it can be pressed');
+  await g.until(`!document.querySelector('.crop-mode')`, 2000);
   const [c, ...more] = await g.ev('window.t.saved');
   check(!more.length && c.path === 'B' && c.count === 6 && c.pages.length === 1 && c.pages[0][0] === 1 && near(box(c.pages[0][1]), seven) && await g.ev('window.t.page') === 12, 'Done hands over the one page that was touched, and reads on where they are');
   await g.done();
@@ -175,10 +177,10 @@ async function menu() {
   await g.press('Done');
   let [c] = await g.ev('window.t.saved');
   check(c.path === 'B' && c.pages.map(x => x[0]).join() === '1,3,5' && near(box(c.pages[0][1]), mine) && c.pages[1][1] === null && near(box(c.pages[2][1]), mine), 'only the even pages are handed over, and the one that was reset');
-  await g.ev(`document.querySelector('button').click()`); await g.ready();
+  await g.until(`!document.querySelector('.crop-mode')`, 2000); await g.ev(`document.querySelector('button').click()`); await g.ready();
   await g.pick('Apply to all pages'); await g.press('Done'); [c] = await g.ev('window.t.saved');
   check(c.pages.length === 6 && c.pages.every(([, b]) => near(box(b), EVERY)), 'all pages are this part\'s six, and no other part\'s');
-  await g.ev(`document.querySelector('button').click()`); await g.ready();
+  await g.until(`!document.querySelector('.crop-mode')`, 2000); await g.ev(`document.querySelector('button').click()`); await g.ready();
   await g.pick('Reset all pages'); check(near((await g.frame()).cut, [0, 0, 1, 1]), 'Reset all pages shows all of this one'); await g.press('Done'); [c] = await g.ev('window.t.saved');
   check(c.pages.length === 6 && c.pages.every(([, b]) => b === null), '...and takes the crop off every page of the part');
   await g.done();
