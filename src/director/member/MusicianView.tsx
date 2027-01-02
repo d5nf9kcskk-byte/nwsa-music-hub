@@ -49,11 +49,11 @@ export function MusicianViewButton({ user, className }: { user: User; className?
 }
 
 function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
-  const { personnel } = usePersonnel();
+  const { personnel, loading: rosterLoading } = usePersonnel();
   const { contacts } = usePersonnelContacts();
-  const { contracts } = useContracts();
+  const { contracts, loading: contractsLoading } = useContracts();
   const { payments } = usePayments();
-  const { concertDocs } = useConcertPersonnel();
+  const { concertDocs, loading: concertsLoading } = useConcertPersonnel();
   // Your own marks on a part, as in the Music Library, and the Orchestra layer if you write it (#one-destination).
   const me = useCurrentDirector();
   const may = writesOrchestraLayer(me), name = me?.name && !me.name.includes('@') ? me.name : ''; // never an email: every player reads this name
@@ -117,9 +117,9 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative' }}>
         {view ? (
           <Suspense fallback={null}>
-            <MemberApp key={id} user={user} signOut={onExit} preview={view} staff={staff} />
+            <MemberApp key={id} user={user} signOut={onExit} preview={view} previewLoading={contractsLoading || concertsLoading} staff={staff} />
           </Suspense>
-        ) : <p style={{ padding: 16 }}>No players on the roster yet.</p>}
+        ) : <p role="status" style={{ padding: 16 }}>{rosterLoading ? 'Loading the roster…' : 'No players on the roster yet.'}</p>}
       </div>
     </div>
   );
