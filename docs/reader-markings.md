@@ -202,7 +202,11 @@ shared layers treat them as they treat a stroke.
   UNDER all ink, the player's and every shared layer's, and that canvas is
   not multiplied over the page (the ink canvases are, which is why a
   highlighter never hides a note; white multiplied over a page is nothing).
-  It is white whatever colour is picked, and on a shared layer too. The
+  It is the page's colour whatever colour is picked, and on a shared layer
+  too: white, or cream with Sepia on (`paperNow` reads the page's own
+  background, and the switch draws the marks again at once). Nothing of that
+  is stored, and it is for the screen alone: Save, Print and the marked copy
+  are white, as are Crop and the Jump screens, which show no Sepia. The
   eraser takes it off and the print is back: the file is never changed.
 
 A build that does not know `tx` or `wo` skips the entry (`isStroke`).

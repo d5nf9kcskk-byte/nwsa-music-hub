@@ -111,7 +111,7 @@ export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4,
 /** A width as stored: inside its tool's range, in tenths of a point. */
 export const clampWidth = (tool: Tool, w: number): number =>
   Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
-/** White-out is the paper's white whatever colour is picked. */
+/** White-out is the paper's white whatever colour is picked. On screen the reader passes the page's own colour instead (#reader-sepia). */
 export const PAPER = '#ffffff';
 /** The three letters' paints (marks kept before #reader-palette). */
 export const INK: Record<'k' | 'r' | 'b', string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
@@ -1235,8 +1235,8 @@ interface PdfBox { x: number; y: number; width: number; height: number }
 /** What drawing a mark needs: a kept stroke, or the one being drawn. */
 export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a' | 'k' | 'f' | 'r'>>;
 /** Draw one stroke, one stamp (`g`) or one line of text (`s`), at the points `xy`. The context is already scaled so one unit is one PDF point.
- *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
-export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string): void {
+ *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out never is: it is `paper`, the colour of the page it covers. */
+export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string, paper = PAPER): void {
   const { tool, w } = m, a = alphaOf(m);
   // A picture's bytes are the reader's to draw (#reader-pictures); here, with none, a frame shows where it is.
   if (tool === 'im') {
@@ -1263,7 +1263,7 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
     if (m.s) ctx.fillText(m.s, xy[0], xy[1]);
     return;
   }
-  const paint = tool === 'wo' ? PAPER : ink ?? paintOf(tool, m.color);
+  const paint = tool === 'wo' ? paper : ink ?? paintOf(tool, m.color);
   ctx.globalAlpha = a;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.lineWidth = w;
