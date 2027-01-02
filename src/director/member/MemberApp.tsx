@@ -127,6 +127,8 @@ declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The reader add-on is in this build (#reader-addon): on or read-only. Off, a part is handed over as a file (PartFile) and no marks code ships. */
 const READS = __ORG_READER__ !== 'off';
 const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFile')).catch(() => ({ default: ReaderUnavailable })));
+/** Rename a part (#part-rename): asked for only in Player view, by those who may; a player's page never loads it. */
+const RenamePart = lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.RenamePart })));
 /** My library (#reader-library): its code loads when the page shows it, never with the page. A failed load shows nothing. It is the reader's: no reader, no library. */
 const Library = lazy(() => (READS ? import('./Library') : Promise.reject(new Error('no reader'))).catch(() => ({ default: () => null })));
 /** My library on the player page (#reader-library): hidden from every player since 2026-12-19. Grant: "For now, hide
@@ -1178,7 +1180,8 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
               {parts.map((part, i) => (
                 <Fragment key={part.path}>
                   {part.also && part.also !== parts[i - 1]?.also && <li className="dir-line-head">Also on {part.also}</li>}
-                  <li>
+                  {/* Player view, for those who may: the part's name is put right here too (#part-rename). Never on a player's own page. */}
+                  <li className={preview && staff?.seat ? 'dir-posted-part' : undefined}>
                     <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget, undefined, setOf(concertId, 'list')); }} disabled={opening === part.path}>
                       <FileMusic aria-hidden />
                       <span className="dir-line-text">
@@ -1187,6 +1190,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
                       </span>
                       <ChevronRight className="dir-line-go" aria-hidden />
                     </button>
+                    {preview && staff?.seat && <Suspense fallback={null}><RenamePart path={part.path} label={part.label} /></Suspense>}
                   </li>
                 </Fragment>
               ))}

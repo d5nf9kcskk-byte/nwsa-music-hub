@@ -1,6 +1,6 @@
 import { Pick } from '../../shared/Pick';
 import { LineBox } from '../../shared/LineBox';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { auth } from '../firebaseAuth';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice, writesOrchestraLayer } from '../scopedRoles';
@@ -54,6 +54,63 @@ export function ReplacePart({ path, label }: { path: string; label: string }) {
       </button>
       <input ref={input} type="file" accept="application/pdf,.pdf" hidden
         onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void send(f); }} />
+      {state.note && <span className="dir-field-hint" role="status"> {state.note}</span>}
+    </>
+  );
+}
+
+/**
+ * "Rename" beside a posted part (#part-rename): in Repertoire, and in My parts
+ * in Player view. An Owner, Admin or Librarian types the right name and the
+ * replacePart function (X-Part-Rename) changes it everywhere the Hub keeps it;
+ * the file, and everyone's marks on it, stay. The name says whose part it is,
+ * so "Trumpet 2 & 3" reaches both chairs. Both lists are live: the new name
+ * comes back by itself.
+ */
+export function RenamePart({ path, label }: { path: string; label: string }) {
+  const may = writesOrchestraLayer(useCurrentDirector());
+  const [name, setName] = useState<string | null>(null);
+  const [state, setState] = useState<{ busy?: true; note?: string }>({});
+  const open = name !== null;
+  // The keys go back to Rename once the box is shut.
+  const opener = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+  useEffect(() => { if (!open && opened.current) opener.current?.focus(); opened.current = open; }, [open]);
+  if (!may) return null;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const to = name?.trim() ?? '';
+    if (!to) { setState({ note: 'Give the part a name.' }); return; }
+    if (to === label) { setState({}); setName(null); return; }
+    const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
+    const user = auth?.currentUser;
+    if (!projectId || !user) { setState({ note: 'Sign in again, then try.' }); return; }
+    setState({ busy: true });
+    try {
+      const res = await fetch(`https://us-central1-${projectId}.cloudfunctions.net/replacePart`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'X-Part-Rename': encodeURIComponent(JSON.stringify({ path, was: label, label: to })) },
+      });
+      const answer = await res.json().catch(() => null) as { message?: string } | null;
+      setState({ note: res.ok ? `Renamed ${to}.` : answer?.message ?? 'That did not work. Try again in a moment.' });
+      if (res.ok) setName(null);
+    } catch {
+      setState({ note: 'That did not reach the Hub. Check your connection and try again.' });
+    }
+  }
+
+  return (
+    <>
+      {!open
+        ? <button ref={opener} type="button" className="dir-btn dir-posted-part-replace" style={{ minWidth: 0 }} onClick={() => { setState({}); setName(label); }} aria-label={`Rename ${label}`}>Rename</button>
+        : (
+          <form className="dir-posted-part-name" onSubmit={e => { void save(e); }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setState({}); setName(null); } }}>
+            <LineBox className="dir-input" aria-label={`New name for ${label}`} autoFocus value={name} onChange={e => setName(e.target.value)} maxLength={80} />
+            <button type="submit" className="dir-btn dir-posted-part-replace" disabled={state.busy}>{state.busy ? 'Saving…' : 'Save'}</button>
+            <button type="button" className="dir-btn dir-posted-part-replace" disabled={state.busy} onClick={() => { setState({}); setName(null); }}>Cancel</button>
+          </form>
+        )}
       {state.note && <span className="dir-field-hint" role="status"> {state.note}</span>}
     </>
   );
