@@ -43,7 +43,7 @@ async function open(w, h, { size = '', hints = false, motion = false, settings, 
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion ? 'no-preference' : 'reduce' }] });
   // Every drawing of music, and every painting of a page, is counted. Not the small pictures of the page strip.
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `${hints ? '' : `localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1');`} ${settings ? `localStorage.setItem('hub.partReader.settings', '${JSON.stringify(settings)}');` : ''} window.drawn = 0;
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `performance.setResourceTimingBufferSize(5000); ${hints ? '' : `localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1');`} ${settings ? `localStorage.setItem('hub.partReader.settings', '${JSON.stringify(settings)}');` : ''} window.drawn = 0;
     for (const what of ['fill', 'stroke', 'fillText', 'drawImage', 'putImageData']) { const was = CanvasRenderingContext2D.prototype[what]; CanvasRenderingContext2D.prototype[what] = function (...a) { if (this.canvas.width > 200) window.drawn++; return was.apply(this, a); }; }` });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } check(false, `${w} by ${h}: waited in vain for ${what}; the keys are on ${await ev(`document.activeElement.className + ' ' + (document.activeElement.getAttribute('aria-label') ?? '')`).catch(() => '?')}`); return false; };
@@ -429,9 +429,10 @@ const starts = async (w, h, size) => {
   const foot = await g.ev(FOOT), last = foot.slice(-4);
   check(last.map(b => b.n).join() === 'Recordings of this piece,Play,Repeat,Record' && last.map(b => b.off).join() === 'false,true,true,false', `${name}: Play and Repeat pale, and Record ready (${last.map(b => `${b.n}${b.off ? ' (pale)' : ''}`)})`);
   check(foot.length === 7 && foot.every((b, i) => b.l >= 0 && b.r <= w && b.w >= 43.5 && b.h >= 43.5 && b.y === foot[0].y && b.hit && (!i || b.l >= foot[i - 1].r - 0.5)), `${name}: all seven buttons of the foot in one row, 44 px, none over another (${foot.map(b => `${Math.round(b.l)}-${Math.round(b.r)}`)})`);
-  // What the first use brings is not fetched before it: the metronome, the recorder, YouTube.
-  const early = await g.ev(`performance.getEntriesByType('resource').map(e => e.name).filter(n => /Reader(Tools|YouTube)\\b|RecorderCard/.test(n)).join()`);
+  // What the first use brings is not fetched before it: the recorder, YouTube. (The metronome's file is, and is not started.)
+  const early = await g.ev(`performance.getEntriesByType('resource').map(e => e.name).filter(n => /ReaderYouTube\\b|RecorderCard/.test(n)).join()`);
   check(!early && await g.ev(`!document.querySelector('[data-tool=sounds]')`), `${name}: and nothing else was loaded for it ${early}`);
+  check(await g.until(`performance.getEntriesByType('resource').some(e => /ReaderTools\\.tsx/.test(e.name))`), `${name}: the metronome's file is fetched ahead, so the first Play is counted in`);
   await g.shot(`starts-${w}x${h}${size ? `-${size}` : ''}`);
   const before = { page: await g.ev(PAGE), drawn: await g.ev('drawn') };
   await g.tap('Record'); // "Recordings of this piece" begins with it too: the list
