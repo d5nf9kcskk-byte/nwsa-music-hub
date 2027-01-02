@@ -176,7 +176,9 @@ const listen = async webm => {
   check(await p.ev(here) === 2, `${as}: Redo deletes nothing by itself`);
   await p.click('Delete'); await p.click('Cancel');
   check(await p.ev(here) === 2, `${as}: Delete asks first, in the card, and Cancel keeps the take`);
-  await p.click('Delete'); await p.click('Delete');
+  await p.click('Delete'); await p.click('Delete'); await sleep(300);
+  check(await p.ev(here) === 2 && await p.ev(`!!document.querySelector('.dir-reader-rec-ask')`), `${as}: a second tap straight after the first deletes nothing`);
+  await sleep(300); await p.click('Delete');
   await sleep(500);
   check(await p.ev(`t.listTakes(t.uid).then(l => l.map(x => x.at).join())`) === String(k.at) && await finished(p), `${as}: the new one deleted: the old one is back on screen`);
   await redo();
@@ -233,9 +235,10 @@ const screen = async () => {
   check(await p.ev(`document.activeElement.getAttribute('aria-label')`) === title, 'a press on the take\'s title box leaves the keys in it');
   await p.ev(`t.set('${title}', 'Slow: 1/2'); 1`);
   await press(`document.querySelector('.dir-reader-rec-drop')`);
+  const asks = await p.ev(`!!document.querySelector('.dir-reader-rec-ask')`);
   for (const type of ['rawKeyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await sleep(300);
-  check(await p.ev(`!document.querySelector('.dir-reader-rec-ask') && !!document.querySelector('.dir-reader-rec-drop') && !${card}.hidden`), 'Escape after a press on Delete shuts the question, and the card stays');
+  check(asks && await p.ev(`!document.querySelector('.dir-reader-rec-ask') && !!document.querySelector('.dir-reader-rec-drop') && !${card}.hidden`), 'Escape after a press on Delete shuts the question, and the card stays');
   await p.click('Save');
   await sleep(500);
   const [k] = JSON.parse(await p.ev(`${all}.then(l => JSON.stringify(l))`));

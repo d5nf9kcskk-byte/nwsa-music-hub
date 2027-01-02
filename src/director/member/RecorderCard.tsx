@@ -104,7 +104,7 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   const root = useRef<HTMLDivElement>(null);
   const [tuning, setTuning] = useState(false);
   /** Delete asks in the card (#reader-no-popups). */
-  const [dropping, setDropping] = useState(false);
+  const [dropping, setDropping] = useState(0); // when Delete asked; 0: no question
   const [player, view, lost] = useTakePlayer(phase === 'took' ? take : null);
 
   const ask = async () => {
@@ -188,8 +188,8 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
   const drop = async () => {
     if (!take) return;
     // The question stays up until it is done: a second tap of a double one must not find Redo or Save under it.
-    try { await deleteTake(take); } catch { setDropping(false); setSaid('It could not be deleted. Try again.'); return; }
-    setDropping(false);
+    try { await deleteTake(take); } catch { setDropping(0); setSaid('It could not be deleted. Try again.'); return; }
+    setDropping(0);
     if (old) { setSaid(''); back(); } else onClose();
   };
 
@@ -204,14 +204,15 @@ export default function RecorderCard({ uid, piece, shown = true, onClose, onSave
         {lost && <p role="alert">This device could not read the recording.</p>}
         {tuning && <PitchCard tune={view.tune} onTune={t => player?.tune(t)} trouble={view.trouble === 'pitch'} />}
         {old && <p>The take before this one is kept too.</p>}
-        {dropping ? <div className="dir-reader-rec-ask" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setDropping(false); } }}>
+        {dropping ? <div className="dir-reader-rec-ask" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setDropping(0); } }}>
           <p role="alert">Delete this take? It cannot be brought back.</p>
           <div className="dir-reader-tool-row">
-            <button type="button" data-keys autoFocus onClick={() => setDropping(false)}>Cancel</button>
-            <button type="button" onClick={() => { void drop(); }}>Delete</button>
+            <button type="button" data-keys autoFocus onClick={() => setDropping(0)}>Cancel</button>
+            {/* Not the second tap of a double one, wherever it falls. */}
+            <button type="button" onClick={() => { if (Date.now() - dropping >= 500) void drop(); }}>Delete</button>
           </div>
         </div> : <div className="dir-reader-rec-rows">
-          <button type="button" className="dir-reader-rec-drop" onClick={() => setDropping(true)}><Trash2 size={20} aria-hidden /> Delete</button>
+          <button type="button" className="dir-reader-rec-drop" onClick={() => setDropping(Date.now())}><Trash2 size={20} aria-hidden /> Delete</button>
           <button type="button" onClick={redo}><RotateCcw size={20} aria-hidden /> Redo</button>
           <button type="button" onClick={() => { onClose(); onSaved?.(); }}><Save size={20} aria-hidden /> Save</button>
         </div>}

@@ -497,7 +497,7 @@ function List({ owner, piece, title, canAdd, video, editing, onAny, playing, wai
             <div className="dir-reader-tool-row">
               <button type="button" data-keys autoFocus onClick={() => setAsk(null)}>Cancel</button>
               {/* It comes up under the finger that asked: the second tap of a double one is no answer. */}
-              <button type="submit" onClick={e => { if (e.detail > 0 && Date.now() - ask.at < 500) e.preventDefault(); }}>Delete</button>
+              <button type="submit" onClick={e => { if (Date.now() - ask.at < 500) e.preventDefault(); }}>Delete</button>
             </div>
           </form>)}
         {open && ask?.key !== r.key && <div className="dir-reader-tool-row" role="group" aria-label={r.name}>

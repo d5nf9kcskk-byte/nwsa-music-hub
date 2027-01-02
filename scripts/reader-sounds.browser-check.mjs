@@ -65,7 +65,8 @@ const HAS = name => `[...document.querySelectorAll('button')].some(b => (b.getAt
 const FOCUS = `document.activeElement?.className ?? ''`;
 /** What a row asks in itself, in words; and its own button, which Share's "Save a copy" is not. */
 const ASKED = `document.querySelector('.dir-reader-sounds-ask')?.innerText ?? ''`;
-const yes = async g => { await g.ev(`document.querySelector('.dir-reader-sounds-ask [type=submit]').click()`); await sleep(80); };
+// The wait: a Delete answered within half a second of being asked is not an answer.
+const yes = async g => { await sleep(550); await g.ev(`document.querySelector('.dir-reader-sounds-ask [type=submit]').click()`); await sleep(80); };
 /** Rename, the new name typed in the row's box, and Save. */
 const typed = (g, name) => g.ev(`(() => { const t = document.querySelector('.dir-reader-sounds-ask textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(name)}); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 const renamed = async (g, name) => { await g.tap('Rename'); await typed(g, name); await yes(g); };
