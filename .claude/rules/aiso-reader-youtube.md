@@ -27,6 +27,11 @@ row in the piece's recordings (#reader-recordings).
   never by speed: a hard throw at a corner lands in the corner (`landing()`).
 - **The frame is never moved in the page tree.** Moved, a frame loads again
   and stops. Another video goes into the same frame.
+- **The way to YouTube is a real link, never `window.open`** (#tube-link). In
+  a Home Screen app a window opened by script stays blank over the reader once
+  the YouTube app has the video (WebKit 199029). YouTube's own "Watch on
+  YouTube" does that and we cannot close its window: the X at its top left
+  does. Test a way out of the Hub as an installed app, never in a Safari tab.
 - **No script of YouTube's runs in the Hub's page.** `steer()` sends the
   frame messages. They are not documented, so YouTube's own buttons stay on
   the video. Only `https://www.youtube-nocookie.com` is written to or heard.
