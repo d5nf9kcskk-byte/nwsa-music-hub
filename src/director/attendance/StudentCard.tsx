@@ -73,7 +73,7 @@ function StudentCardInner({ student, record, onToggle, isSub, lesson, onLesson, 
             )}
           </div>
           <div className="dir-student-meta">
-            {[student.instrument, student.section].filter(Boolean).join(' · ')}
+            {[student.instrument, student.section].filter(Boolean).join('\u00a0· ')}
             {student.pronunciation && <span className="dir-pronounce"> · 🗣 {student.pronunciation}</span>}
           </div>
           {(record?.source === 'office' || record?.source === 'request') && record.reason && (

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
 type Doc = { sha256?: string; strokes?: Record<string, Record<string, unknown>> };
-type Fake = { once?: () => Promise<unknown>; lists?: boolean; server?: () => Promise<unknown>; cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
+type Fake = { once?: () => Promise<unknown>; lists?: boolean | ((path: string) => boolean); server?: () => Promise<unknown>; cached?: () => Promise<unknown>; write: (id: string, data: Doc) => Promise<void>; watch: (cb: (s: unknown) => void) => () => void};
 const kept = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 const g = globalThis as unknown as { __ORG_STANDALONE__: boolean; __fake: Fake };
@@ -13,7 +13,7 @@ g.__ORG_STANDALONE__ = false;
 const mock: Record<string, string> = {
   'firebase/firestore': `const no = () => { throw new Error('not here'); };
     export const collection = (_, p) => p, doc = (_, p, id) => ({ p, id }), deleteField = () => null, setDoc = (d, data) => globalThis.__fake.write(d.id, data), onSnapshot = (_, a, b) => globalThis.__fake.watch(typeof a === 'function' ? a : b);
-    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), waitForPendingWrites = async () => {}, getDocs = async () => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; return { metadata: { fromCache: !!globalThis.__fake.lists } }; }, writeBatch = no, runTransaction = no;`,
+    export const deleteDoc = no, getDoc = () => globalThis.__fake.once(), getDocFromCache = () => globalThis.__fake.cached?.() ?? Promise.reject(new Error('not in cache')), getDocFromServer = () => globalThis.__fake.server(), waitForPendingWrites = async () => {}, getDocs = async p => { globalThis.__lists = (globalThis.__lists ?? 0) + 1; const l = globalThis.__fake.lists; return { metadata: { fromCache: typeof l === 'function' ? l(p) : !!l } }; }, writeBatch = no, runTransaction = no;`,
   '../firebase': 'export const db = {}; export let persisting = true; globalThis.__persist = on => { persisting = on; };',
   '../firebaseAuth': 'export const auth = null;',
   '../hooks/fixtures': 'export const FIXTURES_ON = false;',
@@ -22,7 +22,7 @@ const mock: Record<string, string> = {
 registerHooks({
   resolve: (name, ctx, next) => (name in mock ? { url: `data:text/javascript,${encodeURIComponent(mock[name])}`, shortCircuit: true } : next(name.startsWith('.') && !name.endsWith('.ts') ? `${name}.ts` : name, ctx)),
 });
-const { keepAhead, primeMarks, putSetup, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
+const { keepAhead, marksAsked, primeMarks, putSetup, readAhead, watchMarks, whenKnown, writeMarks } = await import('./markStore.ts');
 const { applyPatch, liveStrokes } = await import('./markings.ts');
 
 let failed = 0;
@@ -206,6 +206,13 @@ const start = (key: string, has: Doc = {}) => {
   check(await readAhead('me', 'cut').then(() => false, () => true) && !await known('cut', snap(true, false)), 'a part whose marks did not come from the Hub is not read, and says so');
   kept.set('hub.settingsRead.me/cut', '1'); g.__fake = { ...g.__fake, cached: () => Promise.reject(new Error('not in cache')) };
   check(await readAhead('me', 'cut').then(() => false, () => true), 'nor by a note left from before they signed out');
+  { // A copy to keep (#save-all): the Hub's own word on the player's marks, on what others sent and on a writer's draft, before it is made.
+    const was = g.__fake, asked = (old: string, no = '') => { g.__fake = { ...was, once: () => Promise.resolve(snap(true, false, false)), lists: p => { if (no && p.includes(no)) throw new Error('refused'); return !!old && p.includes(old); } }; return marksAsked('me', 'k', 'd'); };
+    check(await asked('') && await asked('', 'partLayers/k/'), 'the Hub answered for all of it, and a refusal of the shared layers is an answer');
+    check(!await asked('parts/k/') && !await asked('partLayers/k/') && !await asked('parts/d/'), 'an answer that came from this device is none: not the marks, not what others sent, not the draft');
+    g.__fake = { ...was, once: () => Promise.reject(new Error('client is offline')) }; check(await marksAsked('me', 'k', '').then(() => false, () => true), 'nor with no signal and no settings kept here');
+    g.__fake = was;
+  }
   { // Visits: the app opened, back in front, the signal back.
     const page = Object.assign(new EventTarget(), { visibilityState: 'visible' }), win = new EventTarget(), clock = Date.now; let at = 1e12, rounds = 0, fails = false;
     Object.assign(globalThis, { document: page, window: win }); Date.now = () => at;

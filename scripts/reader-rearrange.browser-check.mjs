@@ -39,8 +39,8 @@ async function run(w, h) {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('hub.partReader.hinted', '1'); localStorage.setItem('hub.partReader.markTip', '1'); } catch { /* Chrome's own error page has no storage */ }
-    navigator.canShare = () => true; navigator.share = async d => { window.shared = d.files[0]; };
-    { const make = URL.createObjectURL; URL.createObjectURL = b => { if (b.type === 'application/pdf') window.shared = b; return make.call(URL, b); }; }` });
+    navigator.canShare = () => true; navigator.share = async d => { window.shared = d.files[0]; window.handed = (window.handed ?? 0) + 1; };
+    { const make = URL.createObjectURL; URL.createObjectURL = b => { if (b.type === 'application/pdf') { window.shared = b; window.handed = (window.handed ?? 0) + 1; } return make.call(URL, b); }; }` });
   const ev = async expression => { const { result: r } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
   const until = async (what, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await ev(`!!(${what})`).catch(() => false)) return true; await sleep(50); } check(false, `${at}: waited in vain for ${what}`); return false; };
   const FIND = name => `[...document.querySelectorAll('.dir-part-reader button, .rearr button')].find(b => b.offsetWidth && !b.closest('[inert]') && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(name)}))`;
@@ -62,7 +62,8 @@ async function run(w, h) {
   /** What the page on screen looks like: its shape, and where its ink is, as an 8 by 8 picture. */
   const look = () => ev(`(() => { const c = document.querySelector('.dir-part-reader-page canvas[role="img"]'), o = document.createElement('canvas'); o.width = o.height = 8; const x = o.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, 8, 8); x.drawImage(c, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; return { r: +(c.width / c.height).toFixed(2), ink: Array.from({ length: 64 }, (_, i) => d[i * 4]) }; })()`);
   const apart = (a, b) => a.ink.reduce((n, v, i) => n + Math.abs(v - b.ink[i]), 0) / 64;
-  const bars = async () => { if (await ev(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`)) { await dab([w / 2, h / 2]); await sleep(600); } };
+  /** The bars up, and up afresh: they hide 4 seconds after the last touch, and a tap on one that is sliding away presses nothing. */
+  const bars = async () => { for (let i = 0; i < 4; i++) { const off = await ev(`document.querySelector('.dir-part-reader').dataset.bars === 'off'`); await dab([w / 2, h / 2]); await sleep(600); if (off) return; } };
   const openIt = async () => {
     await bars(); await tap('More');
     if (!await ev(`!!(${FIND('Rearrange')})`)) await tap('Edition');
@@ -75,7 +76,10 @@ async function run(w, h) {
   /** The file Save hands over: its name, and each page's size and turn. */
   const saved = async () => {
     await ev(`window.shared = null`); await bars(); await tap('Save');
-    if (!await until(`window.shared`, 30_000)) return null;
+    return theFile();
+  };
+  const theFile = async () => {
+    if (!await until(`window.shared`, 20_000)) { await shot('not-saved'); console.log(await ev(`JSON.stringify({ bars: document.querySelector('.dir-part-reader')?.dataset.bars, page: document.querySelector('.dir-part-reader-page canvas[role="img"]')?.getAttribute('aria-label'), notes: [...document.querySelectorAll('.dir-part-reader-note')].map(n => n.textContent), on: document.activeElement?.className })`)); return null; }
     const { name, b64 } = await ev(`(async () => { const a = new Uint8Array(await window.shared.arrayBuffer()); let s = ''; for (const v of a) s += String.fromCharCode(v); return { name: window.shared.name ?? '', b64: btoa(s) }; })()`);
     const pdf = await PDFDocument.load(Buffer.from(b64, 'base64'));
     return { name, pages: pdf.getPages().map(p => ({ w: Math.round(p.getWidth()), h: Math.round(p.getHeight()), q: p.getRotation().angle })) };
@@ -186,6 +190,16 @@ async function run(w, h) {
   await until(ROW, 40_000); await ev(`${ROW}.closest('details').open = true; ${ROW}.click()`);
   await until(`document.querySelector('.dir-part-reader-page canvas')?.offsetWidth > 100`, 30_000); await sleep(1500);
   check((await label()).includes('page 1 of 2'), `${at}: a part opened from its row shows the first page of their order (${said1}, then ${await label()})`);
+
+  // ── "Save all my parts" (#save-all): the same order in it, handed over once, and not again by itself when the order changes ──
+  await ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.ord?.length) v.prefs.ord = [v.prefs.ord[0], { p: 1, q: 90 }]; localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);
+  await send('Page.navigate', { url: `${base}/director?role=member` });
+  await until(`document.querySelector('.dir-member-saveall')`, 40_000); await ev(`document.querySelector('.dir-member-saveall').click()`);
+  const all = await theFile(); await sleep(600);
+  check(!!all && all.pages.length === asPosted.pages.length - was.split(' ').length + 1 && all.pages.filter(p => p.q === 90).length === asPosted.pages.filter(p => p.q === 90).length + 1, `${at}: Save all my parts has the pages in their order (${all?.pages.length} pages, ${asPosted?.pages.length} as posted)`);
+  await ev(PAST_FRONT); await sleep(800);
+  await openIt(); await tap('Put back as posted'); await pick(1); await tap('Copy'); await tap('Done'); await sleep(4000);
+  check(await ev(`window.handed`) === 1, `${at}: and it is handed over once, whatever is done to the pages after (${await ev(`window.handed`)})`);
 
   // ── A copy with another number of pages: as posted, said, and a look at Rearrange keeps the old order ──
   await ev(`(() => { const a = JSON.parse(localStorage.getItem('hub.fixture.marks')); for (const d of Object.values(a)) for (const v of Object.values(d)) if (v.prefs?.ord?.length) v.prefs.ord = [{ n: 40 }, { p: 2 }, { p: 1 }]; localStorage.setItem('hub.fixture.marks', JSON.stringify(a)); localStorage.removeItem('hub.partReader.open'); })()`);

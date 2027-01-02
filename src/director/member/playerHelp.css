@@ -27,6 +27,8 @@
 .dir-member-auth .dir-member-textsize { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; width: 100%; max-width: 340px; }
 .dir-member-auth .dir-member-textsize-label { grid-column: 1 / -1; }
 .dir-member-auth .dir-member-textsize button { flex-direction: column; justify-content: flex-end; gap: 2px; padding: 6px 2px; border-radius: var(--m-box); }
+/* The smallest phones: each box as wide as its own word needs. */
+@media (max-width: 359px) { .dir-member-auth .dir-member-textsize { grid-template-columns: repeat(3, auto); gap: 4px; } }
 
 /* Aa in the header, and the three choices under it. */
 /* The choices open under the header's right end (.dir-member-header-acts), so they fit at 320px. */
@@ -61,7 +63,7 @@
 .dir-member-tour-intro .dir-member-tour-small { margin: 10px 0 0; font-size: var(--m-13); color: var(--dir-text-muted); }
 .dir-member-tour-row { display: flex; flex-wrap: wrap; gap: 8px; }
 /* .dir-btn is flex: 1 for drawer footers; here each keeps its own width. */
-.dir-member-tour-row .dir-btn { flex: 0 0 auto; min-height: 44px; font-size: var(--m-16); }
+.dir-member-tour-row .dir-btn { flex: 0 1 auto; height: auto; min-height: 48px; font-size: var(--m-16); }
 
 /* ── The tour: at the foot of the screen while the page moves under it ── */
 .dir-member-tour-dock {

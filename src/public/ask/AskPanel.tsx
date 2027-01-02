@@ -199,7 +199,7 @@ function Panel({ query, turn, onAsk, onClose, hasMatches }: Props): ReactNode {
     );
   } else {
     const said = askLabel(reading, words);
-    const read = [said === turn.text ? '' : said, answer.showing ? askDays(answer.showing, words) : ''].filter(Boolean).join(' · ');
+    const read = [said === turn.text ? '' : said, answer.showing ? askDays(answer.showing, words) : ''].filter(Boolean).join('\u00a0· ');
     const groups = performingEnsembles(ensembles)
       .map(g => ({ label: ensembleDisplayName(g), reading: forGroup(reading, g) }))
       .filter((g): g is { label: string; reading: AskReading } => !!g.reading && run(g.reading)?.state !== 'needsWho');
@@ -389,7 +389,7 @@ function FindMe({ students, ensembles, hint, yes, onPick, focus }: {
           {found.length === 0 ? <div className="pub-muted">{t('lookup.noMatches')}</div> : found.map(s => (
             <button key={s.id} type="button" className="pub-roster-row pub-lookup-row" onClick={() => setAsking(s)}>
               <span className="pub-roster-name">{s.name}</span>
-              <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join(' · ')}</span>
+              <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join('\u00a0· ')}</span>
             </button>
           ))}
         </div>

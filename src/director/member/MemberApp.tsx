@@ -9,7 +9,7 @@ import '../signups/signups.css'; // the printed contract's sheet and its off-scr
 import { createPortal } from 'react-dom';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Timer, AudioLines, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
+import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Download, Check, Bell, Megaphone, Timer, AudioLines, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -18,6 +18,7 @@ import { useSignupForms } from '../hooks/useSignups';
 import { homeAnnouncementOrder, useAnnouncements, useMinuteTick, visibleAnnouncements } from '../hooks/useAnnouncements';
 import { useMyRequests } from '../hooks/useMemberRequests';
 import { ClampedText } from '../../shared/ClampedText';
+import { Pick } from '../../shared/Pick';
 import { CalendarSync } from '../../shared/CalendarSync';
 import { PostMark, PostText } from '../../shared/PostText';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -32,6 +33,7 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
+import { canSave } from './partHandOver';
 import { LIBRARY, MARK_IMAGES, notePartOpened, partsOpened, clearParts, deletePart, forgetOpen, getPart, getPages, putPages, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { isDithered, isSha256, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { bookSpans, markKey, pageRef, partWords, pieceStarts, wholePart, type PartSpan, type BookPiece, type LayerSeat, type ReaderMarks } from './partPages';
@@ -140,6 +142,20 @@ const Library = lazy(() => (READS ? import('./Library') : Promise.reject(new Err
  *  Library chunk never loads; nothing is deleted. Turning it back on is this one word. */
 const LIBRARY_SHOWN = false;
 
+/** The strip's own places on a phone (#short-menu); every other section is in its last entry, More. The laptop's side menu lists them all. */
+const MENU_MAIN = ['m-next', 'm-parts', 'm-office', 'm-pay'];
+/** The strip takes more lines where the words are big (member.css), and a section stops under whatever it takes. Over a
+ *  quarter of the screen (a phone's own very large text) it is not pinned: it scrolls away, and a section stops at the top. */
+const stripHeight = (strip: HTMLElement) => {
+  const watch = new ResizeObserver(() => {
+    strip.toggleAttribute('data-tall', strip.offsetHeight > innerHeight / 4);
+    const pinned = getComputedStyle(strip).position === 'sticky';
+    strip.parentElement?.style.setProperty('--m-strip', `${pinned ? strip.offsetHeight : 0}px`);
+  });
+  watch.observe(strip);
+  return () => watch.disconnect();
+};
+
 /** What I play, never the books I only bow (#concertmaster): the concert's
  *  part book and the parts kept ahead. */
 const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bowing);
@@ -148,7 +164,7 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
 /** `spans`: which part's copy each page is, for the day it was opened (#part-dates); `marks` has the same only once the page knows whose they are. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; /** Where that is in the player's own order (#reader-rearrange). */ startPlace?: number; viewOnly?: true; /** A score's: it has no row to take it from. */ composer?: string; set?: OnSet };
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; /** Where that is in the player's own order (#reader-rearrange). */ startPlace?: number; viewOnly?: true; /** #save-all */ saveAll?: true; /** A score's: it has no row to take it from. */ composer?: string; set?: OnSet };
 /** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and their parts of it: the first is the one it opens. */
 type SetPiece = { no?: number; title: string; by?: string; composer?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
 type OnSet = { rows: SetPiece[]; at: Where };
@@ -585,6 +601,8 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
   // Hub cannot say who is signed in. Never in Musician view, and never
   // without the reader (#reader-addon).
   useEffect(() => { if (uid && marksOwner) rememberOwner(uid, marksOwner); }, [uid, marksOwner]);
+  /** Save all my parts (#save-all): only where the reader is there to put the marks on, and this device can save a file. */
+  const [saves] = useState(() => READS && canSave());
   const libraryOwner = preview || !uid || !READS ? '' : marksOwner || rememberedOwner(uid);
 
   // The last thing asked for is the thing shown: an open that finishes after a later one began shows nothing.
@@ -592,12 +610,12 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
   const show = (gen: number, r: Reading) => { if (gen === openGen.current) setReading(preview && r.marks ? { ...r, note: r.note ?? PREVIEW_MARKS } : r); };
 
   /** `kind`: a concert's own book ('next' only from a note an older version left on the device). `back`: where the player was, and whose marks (#reader-resume).
-   *  `from`: the entry a tapped piece in the book's list starts at, so the book opens at its first page. */
-  async function openBook(c: { id: string; title?: string; type?: string; front?: ConcertSheet }, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', back?: Back, from?: number) {
+   *  `from`: the entry a tapped piece in the book's list starts at, so the book opens at its first page. `c.saveAll`: to save it whole (#save-all). */
+  async function openBook(c: { id: string; title?: string; type?: string; front?: ConcertSheet; saveAll?: true }, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', back?: Back, from?: number) {
     const gen = ++openGen.current;
     const owner = marksOwner || (preview ? '' : back?.owner ?? '');
     setPartError(null);
-    setOpening(`book:${c.id}`);
+    setOpening(`${c.saveAll ? 'save' : 'book'}:${c.id}`);
     // The reader names it as the page does (#concert-book): "Winter Concert: all my music".
     const title = `${c.title || (c.type === 'Concert' ? 'Concert' : c.type || 'Concert')}: ${bookWords({ scores: conducted.has(c.id) }).name.toLowerCase()}`;
     if (!preview) recordActivity('part.open', `${title} · ${thisDevice()}`);
@@ -644,7 +662,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
       // The note names every page of the book, so it can be built again from this device alone.
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
       show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: numbered(pieceStarts(inBook), c.front?.rows),
-        place: { kind, call: { id: c.id, title: c.title, type: c.type, front: c.front }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]), startPlace: back?.place });
+        saveAll: c.saveAll, place: { kind, call: { id: c.id, title: c.title, type: c.type, front: c.front }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]), startPlace: back?.place });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
@@ -1278,8 +1296,9 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     { id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after.length > 0, group: '' },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true, group: 'Music' },
     { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: LIBRARY_SHOWN && !!libraryOwner, group: 'Music' },
-    // As their sections: Messages shows in Musician view too (a note there).
-    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId), group: 'Office' },
+    // As their sections: Messages shows in Musician view too (a note there). It holds its place while the page loads: the phone's
+    // strip would take a second line as it came.
+    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!view && !error) || (!!view && !!personnelId), group: 'Office' },
     { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId, group: 'Office' },
     { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0, group: 'Office' },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true, group: 'Contract and pay' },
@@ -1400,19 +1419,6 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     return () => window.clearInterval(timer);
   }, [hash, search, menuReady, navigate]);
 
-  // On a phone the menu is a strip wider than the screen: keep the lit entry in it.
-  const navRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const strip = navRef.current;
-    const lit = strip?.querySelector<HTMLElement>('[aria-current]');
-    if (!strip || !lit || strip.scrollWidth <= strip.clientWidth) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // To the strip's own start padding (the gutter plus a side cutout), past its faded edge (member.css).
-    // From the boxes, not offsetLeft: held sideways the strip is static and offsetLeft counts from another parent.
-    const left = strip.scrollLeft + lit.getBoundingClientRect().left - strip.getBoundingClientRect().left - parseFloat(getComputedStyle(strip).paddingLeft);
-    strip.scrollTo({ left, behavior: still ? 'auto' : 'smooth' });
-  }, [litId]);
-
   // In the office's Player view this page sits in a box that scrolls, and an iPhone crops a full-screen reader to that
   // box (#phone-office), so there it opens from <body>, as the office's own two doors open it.
   if (reading && homeTool) setHomeTool(null);
@@ -1460,12 +1466,12 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
 
       <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onPointerDown={byHand} onKeyDown={byHand}>
         <div className="dir-member-layout">
-          <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page" aria-busy={!menuReady}>
+          <nav ref={stripHeight} className="dir-member-nav no-print" aria-label="On this page" aria-busy={!menuReady}>
             {menuGroups.map(({ name, items }) => (
               <div key={name || 'now'} className="dir-member-nav-group">
                 {name && items.length > 1 && <span className="dir-member-nav-label" aria-hidden="true">{name}</span>}
                 {items.map(({ id, label, Icon }) => (
-                  <a key={id} href={`#${id}`} aria-current={litId === id ? 'location' : undefined} onClick={e => jump(e, id)}>
+                  <a key={id} className={MENU_MAIN.includes(id) ? 'dir-member-nav-main' : undefined} href={`#${id}`} aria-current={litId === id ? 'location' : undefined} onClick={e => jump(e, id)}>
                     <Icon size={16} aria-hidden /> {label}
                   </a>
                 ))}
@@ -1477,6 +1483,14 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
                 <CalendarDays size={16} aria-hidden /> Calendar and news
               </Link>
             )}
+            {/* On a phone only (member.css, #short-menu): the rest of the page, in one list. */}
+            <Pick className="dir-member-nav-more" value="" aria-label="More of this page"
+              aria-current={MENU_MAIN.includes(litId) ? undefined : 'location'}
+              onChange={e => (e.target.value === '/' ? navigate('/') : goTo(e.target.value))}>
+              <option value="" disabled hidden>More</option>
+              {sections.filter(s => !MENU_MAIN.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+              {!preview && <option value="/">Calendar and news</option>}
+            </Pick>
           </nav>
 
           <main className="dir-member-main">
@@ -1563,7 +1577,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
                     {/* "December 19" stays together: at Largest the day wrapped to "19" alone. */}
                     <span style={{ display: 'block' }}>{dayLabel(rehearsal.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
                     {callTimes(rehearsal).split(' · ').filter(Boolean).map((t, i, all) => (
-                      <Fragment key={t}>{i ? '\u00a0· ' : ''}<span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
+                      <Fragment key={t}>{i ? ' ' : ''}<span className="dir-member-nowrap">{t}{i < all.length - 1 ? '\u00a0·' : zone ? ` ${zone}` : ''}</span></Fragment>
                     ))}
                   </p>
                   {/* Excused first: a player who is not coming need not read on. */}
@@ -1665,6 +1679,12 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
                           onOpen={el => { void openBook({ ...concert, front: frontOf(concert) }, book.parts, 'list', el, 'book'); }} />
                       )}
                       {book && concertDownload(concert, book.parts, true)}
+                      {book && saves && rowsOf(book.parts).filter(r => r.state !== 'tacet').length > 1 && (
+                        <button type="button" className="dir-tool-btn dir-member-saveall" disabled={opening === `save:${concert.id}`}
+                          onClick={e => { void openBook({ ...concert, front: frontOf(concert), saveAll: true }, book.parts, 'list', e.currentTarget); }}>
+                          <Download size={16} aria-hidden /> {bookWords({ scores: conducted.has(concert.id) })[opening === `save:${concert.id}` ? 'busy' : 'save']}
+                        </button>
+                      )}
                       <ol className="dir-member-pieces" role="list" aria-label={`${concert.title || 'Concert'}, in concert order`}>
                         {list.map(p => pieceRow(p, partsOn(p, [concert]), studyScores(p, [concert]), music.rowIds.get(`${concert.id}|${p.id}`), concert.id, someMissing(book?.parts)))}
                       </ol>
@@ -1881,7 +1901,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
       {homeTool && !reading && overPage(<Suspense fallback={null}><HomeTools tool={homeTool} onClose={() => setHomeTool(null)} /></Suspense>)}
       {reading && overPage(
         <Suspense fallback={null}>
-          <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces}
+          <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} saveAll={reading.saveAll}
             setlist={reading.set?.rows.map(({ mine, ...row }) => ({ ...row, here: isHere({ mine, ...row }), open: isOpen(mine) ? undefined : openOf(mine[0], row.title) }))}
             parts={reading.set?.rows.filter(isHere).flatMap(r => r.mine.map(p => ({ title: p.label, here: isOpen([p]), open: isOpen([p]) ? undefined : openOf(p, r.title) })))}
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}

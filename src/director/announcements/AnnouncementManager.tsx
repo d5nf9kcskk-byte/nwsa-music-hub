@@ -328,11 +328,11 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                     {a.publishAt && a.publishAt > now && (
                       <span className="dir-ann-scheduled">
                         <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled · posts {fmtWhen(a.publishAt, TZ)}
-                        {__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}
+                        {'\u00a0· '}
                       </span>
                     )}
                     {isOwner && a.createdBy && (
-                      <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}</span>
+                      <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{'\u00a0· '}</span>
                     )}
                     {__ORG_PERSONNEL__ ? [forSections(a), (a.ensembleId || !forSections(a)) && ensembleName(a.ensembleId)].filter(Boolean).join('\u00a0· ') : ensembleName(a.ensembleId)}
                     {a.expiresAt ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
@@ -352,7 +352,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                   )}
                   {announcementDownloads(a).length > 0 && (
                     <div className="dir-ens-sub">
-                      {announcementDownloads(a).map(f => f.name).join(__ORG_PERSONNEL__ ? '\u00a0· ' : ' · ')}
+                      {announcementDownloads(a).map(f => f.name).join('\u00a0· ')}
                     </div>
                   )}
                 </div>

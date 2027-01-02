@@ -148,18 +148,18 @@ export function PersonnelImport({ ensembles, concerts, existingNames, held, onCl
           {plan && !plan.refused && (
             <div className="pers-import-preview">
               <p><strong>{plan.people.length}</strong> to add{drafts > 0 && <> · <strong>{drafts}</strong> draft contracts</>}{plan.skipped.length > 0 && <> · <strong>{plan.skipped.length}</strong> left out</>}{plan.differ ? <> · <strong>{plan.differ}</strong> {plan.differ === 1 ? 'roster row differs' : 'roster rows differ'} from the Hub</> : null}</p>
-              {plan.headings.length > 0 && <p className="dir-field-hint">Headings: {plan.headings.join(' · ')}</p>}
+              {plan.headings.length > 0 && <p className="dir-field-hint">Headings: {plan.headings.join('\u00a0· ')}</p>}
               <ul style={{ maxHeight: 280, overflowY: 'auto' }} aria-label="Everyone to add, as they will be stored">
                 {plan.people.map(p => (
                   <li key={p.name}>
                     <strong>{p.name}</strong>
-                    {' · '}<EmailText>{[
+                    {'\u00a0· '}<EmailText>{[
                       p.section || 'no section',
                       p.seat ? `Chair ${p.seat}` : null,
                       p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : null,
                       p.email ? (usableEmail(p.email) ? p.email : `${p.email} (not an email address, so no invitation can go out)`) : 'no email',
                       p.feeCents != null ? `${formatCents(p.feeCents)}${p.services ? ` × ${p.services}` : ''}` : 'no fee',
-                    ].filter(Boolean).join(' · ')}</EmailText>
+                    ].filter(Boolean).join('\u00a0· ')}</EmailText>
                   </li>
                 ))}
               </ul>

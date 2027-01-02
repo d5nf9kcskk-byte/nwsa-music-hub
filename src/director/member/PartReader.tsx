@@ -16,7 +16,7 @@ import {
   SIDE_ZONE, placeStroke, smooth, applyPatch, cutLine, cutsPart, rubsOut, makePicture, PAPER, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, aheadOf, AHEAD_PX, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { GRAY_INK, LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, MAX_ZOOM, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, grayed, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs, type PartCrop, type PartCrops, cropFor, cropPoints, packCrops } from './layers';
-import { putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
+import { marksAsked, putSetup, sendLayers, setupAccount, watchLayers, watchMarks, watchPrefs, watchSetup, whenKnown, writeMarks, writeOwn, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampBpm, clampPace } from './practice';
 import type { TurnSync } from './ReaderTurns';
@@ -624,7 +624,8 @@ const sentAt = (at: number) => new Date(at).toLocaleString(undefined, { month: '
 const NOT_SAVING = 'Your marks are not saving. Check that you are still signed in, then close the part and open it again.';
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
-const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
+const TAP_AGAIN = 'Your copy is ready.', SAVING_ALL = 'Making one PDF, with your marks…';
+const MARKS_LATE = __ORG_STANDALONE__ ? '' : 'The Hub has not answered yet, so some of your marks or page changes may be missing from this copy.';
 /** Snippets and pictures (#reader-pictures): on one's own copy only (a shared layer carries none), never a TACET page. */
 const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Tap the layer’s name on the bar and choose one of your own.';
 const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
@@ -661,6 +662,8 @@ const PAGE_OUT = 'That page is taken out of your page order. Open Rearrange in t
 const MARKS_LEFT_OUT = 'Your marks could not be put on this copy. It is the part as posted.';
 const PAGES_LEFT_OUT = 'Your crop and page order could not be put in this copy. Its pages are as posted.';
 const PICTURE_LEFT_OUT = 'A picture on your marks could not be had here (check your internet): on this copy it shows as a crossed box.';
+/** All that a copy can be said to lack. */
+const COPY_LACKS = [MARKS_LEFT_OUT, PICTURE_LEFT_OUT, PAGES_LEFT_OUT, `${PICTURE_LEFT_OUT} ${PAGES_LEFT_OUT}`];
 
 /**
  * The practice tools (#reader-longtail, docs/reader-longtail.md): a metronome,
@@ -835,7 +838,7 @@ const toSight = (li: HTMLLIElement | null) => {
   list.scrollTop = li.offsetTop - list.offsetTop - (list.clientHeight - li.offsetHeight) / 2;
 };
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks: postedMarks, pieces: postedPieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, startPlace = 0, onTurned, onClose, viewOnly = false, sounds, scoreFor, principal, assign, pageImages }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks: postedMarks, pieces: postedPieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1, startPlace = 0, onTurned, onClose, viewOnly = false, saveAll = false, sounds, scoreFor, principal, assign, pageImages }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -863,6 +866,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A score to study (#study-scores): to read here and nothing else. No File group (Save, Print, Share), Cmd/Ctrl+P does
    *  nothing, the browser's own print prints a blank page (member.css), and a long press or right click offers no save. */
   viewOnly?: boolean;
+  /** "Save all my parts" opened it (#save-all): the book is handed over as soon as its marks are in. */
+  saveAll?: boolean;
   /** A score to study has no marks, and its piece has recordings all the same: whose they are, the score's own path, and the piece's name. */
   sounds?: { owner: string; path: string; title: string; composer?: string };
   /** The score of the part on the page, to read beside it (#one-destination: every door to a part gets it, a book too,
@@ -899,8 +904,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** How far reader page `n` is turned to stand upright. */
   const quarterAt = (n: number) => order?.rows[n - 1]?.q ?? 0;
   const [page, setPage] = useState(startPage);
-  const sayPage = useEffectEvent((n: number) => onTurned?.(rawOf(order, n), n));
-  useEffect(() => { sayPage(page); }, [page, order]);
   /** 'app': pdf.js itself did not load. 'part': pdf.js could not open this part. */
   const [failed, setFailed] = useState<null | 'app' | 'part'>(null);
   const [attempt, setAttempt] = useState(0);
@@ -1035,7 +1038,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [lookAhead, setLookAhead] = useState(true);
   const [penStat, setPenStat] = useState<ReturnType<typeof penRate>>(null);
   const tally = useRef<PenTally>({ n: 0, events: 0, t0: 0, t1: 0, paint: 0, draws: 0, ahead: 0, wait: 0, late: 0 });
-  const [inkNote, setInkNote] = useState('');
+  const [inkNote, setInkNote] = useState(saveAll ? SAVING_ALL : '');
   /** What `sayElsewhere` says, OWN_AGAIN, and that the page beside this one takes no marks: apart from `inkNote`, so none of them wipes a warning that marks were not saved or sent. Gone with the next touch or a turn (`stopFirstOff`), or a layer chosen. */
   const [otherPart, setOtherPart] = useState('');
   const [canUndo, setCanUndo] = useState(false);
@@ -1063,7 +1066,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const woLive = useRef(false);
   /** The marked copy last made for Save or Print (#reader-marked-pdf), until the marks change. */
   // The kept marked copy, good only while nothing it shows has changed: every change to marks, layers or settings counts `changed` up.
-  const copy = useRef<{ at: number; file: File; /** It lacks something, and is kept for one more tap only. */ once?: boolean } | null>(null);
+  // `short`: the words for what it lacks.
+  const copy = useRef<{ at: number; file: File; short: string } | null>(null);
   const changed = useRef(0);
   const keys = useRef(new Map<string, string>());
   const store = useRef(new Map<string, PartMarks>());
@@ -1174,6 +1178,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** What has been sent on each part (by path), the newest; `painted` is what the page on screen draws. */
   const [layers, setLayers] = useState<ReadonlyMap<string, LayerDocs>>(new Map());
   const newest = useRef<ReadonlyMap<string, LayerDocs>>(new Map());
+  /** Parts whose shared layers this person may not have: nothing more to wait for. */
+  const refused = useRef(new Set<string>());
   const painted = useRef<ReadonlyMap<string, LayerDocs>>(new Map());
   const paintedFor = useRef('');
   /** The writer's drafts by draft path (also in `store`, where the pen finds them). */
@@ -1521,7 +1527,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The player's own page order (#reader-rearrange) is put on the music as it arrives, and when another device changes it: never
   // under a hand, while marking, in concert mode, or behind a screen that shows these pages.
   const ordsNow = useMemo(() => JSON.stringify([...prefs].flatMap(([path, { ord }]) => (ord.length ? [[path, ord]] : []))), [prefs]);
-  const calm = useEffectEvent(() => !draw && !concert && !cropping && !placing && !arranging && !gesture.current);
+  const calm = useEffectEvent(() => !draw && !concert && !cropping && !placing && !arranging && sheet !== 'bookmarks' && !gesture.current);
   useLayoutEffect(() => {
     if (ordsNow === ords) return;
     let t = 0;
@@ -1599,6 +1605,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // that is, or the place it was left at. A book's parts answer one after another, so that is asked again of each order, until all
   // are in hand or the player turns. `at`: the page put up last. An order that comes later moves nobody.
   const [opening, setOpening] = useState<{ at: number } | null>({ at: startPage });
+  // Until the page it opens on is settled, what is noted is where it was: shut again before their order is here, it still opens there.
+  const sayPage = useEffectEvent((n: number) => (opening ? onTurned?.(startPage, startPlace) : onTurned?.(rawOf(order, n), n)));
+  useEffect(() => { sayPage(page); }, [page, order, opening]);
   if (laidAs !== order) {
     const now = opening?.at === page, to = (now && !startPlace && order?.from.get(startPage)) || followPage(laidAs, page, order, now ? startPlace : 0);
     setLaidAs(order); setHalf(false); setPage(to); setOpening(now ? { at: to } : null);
@@ -1804,7 +1813,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setHint(false); // how to turn a page: they know now
     // A book (#reader-layers): the pen does not carry a shared layer into a part this person does not write it on.
     // It goes back to their own marks, and stays there until they choose again. Said only if the pen was on it (the tools open).
-    if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setOtherPart(OWN_AGAIN); }
+    if (target !== 'mine' && seatFor(marks, order ? order.rows[to - 1]?.path : marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setOtherPart(OWN_AGAIN); }
     landAt.current = land;
     turning.current = true;
     letSettle();
@@ -2215,11 +2224,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // the part is set to go as posted.
   const markedCopy = async (): Promise<File> => {
     const plain = asFile(bytes, fileName);
-    if (!marks || !posted || !postedMarks) return plain;
+    if (!marks || !postedMarks) return plain;
+    // Still opening, or it will not open here: which page is which is not known yet. Never without the marks and without a word.
+    if (!posted) { setInkNote(MARKS_LEFT_OUT); return plain; }
     const at = changed.current;
-    if (copy.current?.at === at) return copy.current.file;
+    if (copy.current?.at === at) {
+      const { file, short } = copy.current;
+      if (short) setInkNote(n => (n.endsWith(TAP_AGAIN) ? n : short)); // its note may have gone since (Mark, then Done)
+      return file;
+    }
     const overlays: PageOverlay[] = [];
     let missing = false;
+    const line = { up: true };
     for (let n = 1; n <= posted.numPages; n++) {
       const ref = pageRef(postedMarks.parts, n);
       if (!ref || prefs.get(ref.path)?.bare) continue;
@@ -2228,7 +2244,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // A page's pictures are decoded for it alone, and let go once it is drawn: a long book never holds them all.
       const ids = [...new Set(m.list.flatMap(x => (x.s.tool === 'im' && x.s.i ? [x.s.i] : [])))];
       if (all.length) overlays.push({ index: n - 1, wo: all.some(onPaper), ink: all.some(x => !onPaper(x)), paint: async (ctx, wo) => {
-        const got = wo && ids.length ? await loadPictures(marks.ownerId, ids) : new Map<string, ImageBitmap>();
+        const got = wo && ids.length ? await loadPictures(marks.ownerId, ids, line) : new Map<string, ImageBitmap>();
         if (wo && got.size < ids.length) missing = true;
         try { drawMarks(ctx, wo, m, id => got.get(id)); } finally { for (const b of got.values()) b.close(); }
       } });
@@ -2254,17 +2270,24 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         file = named(await arrangedPdf(overlays.length ? new Uint8Array(await file.arrayBuffer()) : bytes, seen), overlays.length ? 'marked' : 'my pages');
       } catch { whole = false; }
       // Kept only if nothing changed while it was made: a mark written meanwhile must not be missing from the next hand-over.
-      // Nor a picture that could not be had (no signal): the next hand-over tries again.
-      copy.current = at === changed.current ? { at, file, ...(missing || !whole ? { once: true } : {}) } : null;
-      if (missing || !whole) setInkNote([missing && PICTURE_LEFT_OUT, !whole && PAGES_LEFT_OUT].filter(Boolean).join(' '));
+      // One that lacks something (`short`: a picture that could not be had, no signal) is kept only until it is handed over.
+      const short = [missing && PICTURE_LEFT_OUT, !whole && PAGES_LEFT_OUT].filter(Boolean).join(' ');
+      copy.current = at === changed.current ? { at, file, short } : null;
+      if (short) setInkNote(short);
       return file;
-    } catch { setInkNote(MARKS_LEFT_OUT); return plain; }
+    } catch { copy.current = { at, file: plain, short: MARKS_LEFT_OUT }; setInkNote(MARKS_LEFT_OUT); return plain; }
   };
   /** Making the copy can outlast the tap a phone's share sheet needs: the copy is kept, and the next tap hands it over at once. */
   const hand = async (go: (f: File) => Promise<boolean | 'again'>) => {
-    const again = (await go(await markedCopy())) === 'again', once = copy.current?.once;
-    if (again) setInkNote(n => (!once || !n ? TAP_AGAIN : n.endsWith('once more.') ? n : `${n} Tap once more.`));
-    else if (once) copy.current = null; // one that lacks something is for the tap that was asked for, and no other
+    setInkNote(n => (COPY_LACKS.includes(n) ? '' : n)); // said of the last copy, not of this one
+    // Pressed before the music, or the marks on every part, were here. Said once the copy has gone: a phone's sheet lies over the note,
+    // and the save that "Save all" makes by itself clears it meanwhile.
+    const early = !postedMarks ? '' : !posted ? MARKS_LEFT_OUT : postedMarks.parts.every(({ path }) => ordKnown.has(path) && cropsKnown.has(path) && store.current.has(path) && (layers.has(path) || refused.current.has(path))) ? '' : MARKS_LATE;
+    // What the copy lacks is said first.
+    if ((await go(await markedCopy())) === 'again') { setInkNote(n => (n.endsWith(TAP_AGAIN) ? n : COPY_LACKS.includes(n) ? `${n} ${TAP_AGAIN}` : TAP_AGAIN)); return; }
+    if (copy.current?.short) copy.current = null; // the next one tries again for what this one lacks
+    setInkNote(n => (n.endsWith(TAP_AGAIN) || [SAVING_ALL, MARKS_LATE].includes(n) ? '' : n));
+    if (early) setInkNote(early);
   };
   useEffect(() => {
     const marks = postedMarks; // another order of the pages starts no listener again
@@ -2284,8 +2307,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // The rules give them to those the Hub has handed the part. Refused on a copy this device
       // kept: ask the Hub once to check and note it (marks.handed), then listen again.
       const listen = (again: boolean): (() => void) => watchLayers(key, docs => { changed.current++; newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(path); }, () => {
+        if (again || !marks.handed) refused.current.add(path);
         if (again || dead || !marks.handed) return;
-        void marks.handed(path).then(ok => { if (ok && !dead) offs.push(listen(true)); }, () => {});
+        void marks.handed(path).then(ok => { if (ok && !dead) offs.push(listen(true)); else refused.current.add(path); }, () => { refused.current.add(path); });
       });
       offs.push(listen(false));
       const withIt = (had: ReadonlySet<string>) => had.has(path) ? had : new Set(had).add(path);
@@ -2314,6 +2338,30 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       watchMarks(marks.ownerId, keys.current.get(space)!, (pages, own, same) => { changed.current++; store.current.set(space, pages); if (own) onOwn(); else onMarks(same); }, () => setInkNote(NOT_LOADED), store.current.get(space)));
   }, [postedMarks, ownSpaces]);
   useEffect(() => { const offs = ownOffs.current; return () => { for (const off of offs.values()) off(); offs.clear(); }; }, [postedMarks]);
+  // "Save all my parts" (#save-all): saved by itself once the Hub has answered for the marks on every part (`marksAsked`: this
+  // device's own copy comes first, without what another device or a section leader has added since), they are here, and nothing more
+  // has come for a moment. With no answer, or a late one, the note says marks may be missing, with Save on it. A part never given a
+  // setting has no list of own layers to wait for (`bmKnown`). By the posted part, so another order of the pages never saves it again.
+  const draftOn = (path: string) => { const s = postedMarks && seatFor(postedMarks, path); return s ? draftPath(path, s.kind) : ''; };
+  const marksIn = useEffectEvent(() => (!postedMarks || (postedMarks.parts.every(({ path }) => store.current.has(path) && (!draftOn(path) || store.current.has(draftOn(path)))
+    && prefs.has(path) && (layers.has(path) || refused.current.has(path)) && (owns.has(path) || bmKnown.has(path)))
+    && ownSpaces.split('\n').every(at => !at || store.current.has(at))) ? changed.current : -1));
+  const askHub = useEffectEvent(() => Promise.all([...new Set(postedMarks?.parts.map(p => p.path))].map(async p => marksAsked(postedMarks!.ownerId, await markKey(p), draftOn(p) && await markKey(draftOn(p))))));
+  const saveNow = useEffectEvent(() => { void hand(savePart); });
+  useEffect(() => {
+    if (!saveAll || !saves || !posted) return;
+    let left = 40, seen = -1, still = 0, heard = false;
+    void askHub().then(all => { if (all.every(Boolean)) heard = true; else left = 1; }, () => { left = 1; }); // no signal: no use waiting
+    const wait = setInterval(() => {
+      const at = heard ? marksIn() : -1;
+      still = at >= 0 && at === seen ? still + 1 : 0;
+      seen = at;
+      if (still < 3 && --left) return;
+      clearInterval(wait);
+      if (still < 3) setInkNote(MARKS_LATE); else saveNow();
+    }, 200);
+    return () => clearInterval(wait);
+  }, [saveAll, saves, posted]);
   // A layer switched off or on draws at once.
   useEffect(() => { onInk(); }, [prefs]);
 
@@ -5161,7 +5209,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           : question.to === 'send' ? { title: 'Send to everyone', say: question.say, yes: 'Send', field: { label: 'A note for them, if you like', maxLength: 200, onKeyDown: noEnter } }
           : { title: 'Clear marks', say: question.to === 'clear' ? question.say : 'Clear your marks on this page? Undo brings them back.', yes: 'Clear' })} />}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
-      {!concert && inkNote && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}</p>}
+      {!concert && inkNote && !(failed && inkNote === SAVING_ALL) && !liesOver(inkNote) && <p className="dir-part-reader-note" role="alert">{noteSaid(inkNote, pencil)}{saves && (inkNote.endsWith(TAP_AGAIN) || inkNote === MARKS_LATE) && <>{' '}<button type="button" onClick={() => { panel.current?.focus({ preventScroll: true }); if (inkNote === MARKS_LATE) setInkNote(SAVING_ALL); void hand(savePart); }}>Save or share</button></>}</p>}
       {!concert && penTest && <p className="dir-part-reader-note" role="status">
         {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Pencil to ink: ${penStat.waitMs} ms, at most ${penStat.lateMs} ms. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} pixels.` : 'This browser offers no look-ahead.'}`
           : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
@@ -5265,7 +5313,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </p>
               <div>
                 <button type="button" className="dir-tool-btn" style={action} onClick={retry}>Try again</button>
-                {saves && <button type="button" className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }}>
+                {saves && <button type="button" className="dir-tool-btn" style={action} onClick={() => { void hand(savePart); }}>
                   <Download size={18} aria-hidden /> Save
                 </button>}
               </div>

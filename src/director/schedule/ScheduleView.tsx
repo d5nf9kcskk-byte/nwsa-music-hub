@@ -425,7 +425,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                     >
                       {p.title}
                     </a>
-                    {p.composer && <span className="dir-event-piece-by"> · {p.composer}</span>}
+                    {p.composer && <span className="dir-event-piece-by">{'\u00a0· '}{p.composer}</span>}
                   </li>
                 ))}
               </ul>

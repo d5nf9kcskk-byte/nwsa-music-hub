@@ -87,7 +87,15 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
   frostiness... a little definition so that not all of the sections blur
   together"). `member/member.css` owns it: a rail from 1024px, a strip pinned
   under the header below that, lit by scroll position, no `#hash` (Back stays
-  Back). Every `<section>` in `.dir-member-main` is a panel by STRUCTURE, so a
+  Back). The strip is four places and More (#short-menu, Jan 2027): `MENU_MAIN`
+  in MemberApp names the four, More is a `Pick` listing every other section and
+  is lit for them; the rail lists them all. A new section goes in `sections` and
+  so lands in More by itself. What does not fit takes a second line: nothing
+  slides and no word is cut. Messages is in it while the page loads too, so the
+  second line never comes under the thumb. `stripHeight` keeps the strip's height
+  in `--m-strip`, which every section's `scroll-margin-top` uses. Over a quarter
+  of the screen (an iPhone's own very large text) it is not pinned: it scrolls away.
+  Every `<section>` in `.dir-member-main` is a panel by STRUCTURE, so a
   new card needs no class; never style one inline, which is how they lost
   their edges to the glass. `--dir-border` is the app's one line (on AISO the
   gold rule), the same as the office's (#clear-lines), and panels take
@@ -140,6 +148,8 @@ Moved word for word from the root `CLAUDE.md` on 2026-12-20 (#claude-md-split). 
 - **The public menu has a Sign out row on personnel builds** (#331):
   `/director?signout` in `STAFF_LOGINS`, answered by `PersonnelEntry.tsx`
   (asks `signOutQuestion`, then AuthGate's sign-out), for players and staff.
+  Its pages are plain lines, no Resources fold, and `/concerts` is "Concerts"
+  everywhere on a personnel build (#short-menu).
   A personnel build's calendar import reads a `.ics` file only and its CSP
   names no `corsproxy.io`; the school keeps both (`csp.selfcheck.mjs` pins
   both ways). One ensemble, no ensemble filter on the public calendar,

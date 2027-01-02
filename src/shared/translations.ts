@@ -953,7 +953,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'sa.open':              { en: 'Forms are open', es: 'Hay formularios abiertos' },
   'sa.closesToday':       { en: ' — closes today', es: ', cierra hoy' },
   'sa.by':                { en: ' — by {date}', es: ', hasta el {date}' },
-  'sa.more':              { en: ' · +{count} more', es: ' · +{count} más' },
+  'sa.more':              { en: '\u00a0· +{count} more', es: '\u00a0· +{count} más' },
   'play.title':           { en: 'Playing today', es: 'Tocan hoy' },
   'play.guest':           { en: 'guest', es: 'invitado' },
   'play.foot':            { en: 'Booked a time on a sign-up form? Your name appears here, and on this event in your subscribed calendar.', es: '¿Reservaste un horario en un formulario de inscripción? Tu nombre aparece aquí y en este evento en el calendario al que estás suscrito.' },
@@ -967,6 +967,8 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
     // members-only, so whoever reads this row is already signed in.
     'nav.musicianLogin':        { en: 'My page',            es: 'Mi página' },
     'nav.signOut':              { en: 'Sign out',           es: 'Cerrar sesión' },
+    // One name for one page: the tab bar and the office already say Concerts.
+    'nav.concerts':             { en: 'Concerts',           es: 'Conciertos' },
     'nav.contact':              { en: 'Message the office', es: 'Escribe a la oficina' },
     'contact.officeTitle':      { en: 'Message the office', es: 'Escribe a la oficina' },
     'search.hintNoAssignments': { en: 'Find events, repertoire, announcements, and ensembles.', es: 'Encuentra eventos, repertorio, anuncios y ensambles.' },

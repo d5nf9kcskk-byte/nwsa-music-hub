@@ -19,7 +19,7 @@ export function IsThisYou({ student, ensembles, asParent, yes, onYes, onNo }: {
       <div className="pub-confirm-title">{asParent ? t('lookup.isThisYourStudent') : t('lookup.isThisYou')}</div>
       <div className="pub-confirm-name">{student.name}</div>
       <div className="pub-confirm-detail">
-        {[student.instrument, student.grade].filter(Boolean).join(' · ')}
+        {[student.instrument, student.grade].filter(Boolean).join('\u00a0· ')}
       </div>
       <div className="pub-tag-row" style={{ justifyContent: 'center', marginTop: 8 }}>
         {(student.ensembleIds ?? []).map(id => {

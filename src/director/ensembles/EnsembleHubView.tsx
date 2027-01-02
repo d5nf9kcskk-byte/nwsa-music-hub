@@ -113,7 +113,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
               ensemble.defaultLocation,
               (ensemble.meetingDays ?? []).map(d => WEEKDAY_LABELS[d]).join(' '),
               formatTimeRange(ensemble.defaultStartTime, ensemble.defaultEndTime),
-            ].filter(Boolean).join(' · ')}
+            ].filter(Boolean).join('\u00a0· ')}
           </div>
         </div>
         {!__ORG_PERSONNEL__ && (
@@ -197,7 +197,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                   </span>}
                   {' '}
                   {e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: {e.title || e.type}
-                  {' · '}{fmtDay(e.date)}
+                  {'\u00a0· '}{fmtDay(e.date)}
                   {__ORG_PERSONNEL__ ? noteAfterWord(e.changeNote) : e.changeNote ? ` — ${e.changeNote}` : ''}
                 </button>
               )}

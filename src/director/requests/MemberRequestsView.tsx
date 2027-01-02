@@ -116,7 +116,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
               <p className="dir-msg-meta" style={{ flexBasis: '100%' }}>
                 {keepTimes([r.blocking === 'yes' ? 'It is stopping them from doing something' : r.blocking === 'no' ? 'It is not stopping them' : '',
                   r.happenedAt ? `Happened ${formatDate(r.happenedAt.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })} at ${formatTime(r.happenedAt.slice(11, 16))}` : '',
-                  r.often === 'once' ? 'Happened once' : r.often === 'always' ? 'Happens every time' : ''].filter(Boolean).join(' · '))}
+                  r.often === 'once' ? 'Happened once' : r.often === 'always' ? 'Happens every time' : ''].filter(Boolean).join('\u00a0· '))}
               </p>
             )}
             {r.kind === 'appIssue' && (

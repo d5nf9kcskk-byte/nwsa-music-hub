@@ -472,7 +472,7 @@ function Row({ row, showConcert, tally, onPhoto, onRemove }: {
       <div className="dir-checkin-who">
         <div className="dir-checkin-name">{row.studentName}</div>
         <div className="dir-field-hint">
-          {[row.grade, row.instrument].filter(Boolean).join(' · ')}
+          {[row.grade, row.instrument].filter(Boolean).join('\u00a0· ')}
           {showConcert ? ` · ${row.eventTitle}` : ''}
           {row.attendance ? ` · ${row.attendance === 'required' ? 'Required' : 'Optional'}` : ''}
         </div>

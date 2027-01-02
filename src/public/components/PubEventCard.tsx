@@ -160,7 +160,7 @@ export function PubEventCard({
             the Concert Season sheet prints; it lives on the event, not in
             two places that can drift. */}
         {__ORG_PERSONNEL__
-          ? (e.slot || (detailLink && e.dress && e.type !== 'Concert')) && <div className="pub-event-slot">{[e.slot, detailLink && e.type !== 'Concert' && e.dress && `${t('event.dress')}: ${e.dress}`].filter(Boolean).join(' · ')}</div>
+          ? (e.slot || (detailLink && e.dress && e.type !== 'Concert')) && <div className="pub-event-slot">{[e.slot, detailLink && e.type !== 'Concert' && e.dress && `${t('event.dress')}: ${e.dress}`].filter(Boolean).join('\u00a0· ')}</div>
           : e.slot && <div className="pub-event-slot">{e.slot}</div>}
 
         {/* A personnel build shows a call's note only when it is cancelled: never what an updated call used to be (#player-no-history). */}
@@ -231,7 +231,7 @@ export function PubEventCard({
                       {/* Title and composer in ONE text run: as two flex
                           items a long title and its composer wrapped into
                           two side-by-side columns. */}
-                      <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by">{__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}{p.composer}</span> : ''}</span>
+                      <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by">{'\u00a0· '}{p.composer}</span> : ''}</span>
                     </Link>
                     {myPart && (
                       <a className="pub-event-mypart" {...linkAttrs(myPart.url)}>

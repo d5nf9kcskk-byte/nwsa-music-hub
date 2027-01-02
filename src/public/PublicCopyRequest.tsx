@@ -246,7 +246,7 @@ export function PublicCopyRequest() {
           <div className="pub-signup-me">
             <div>
               <div className="pub-signup-me-name">{student.name}</div>
-              <div className="pub-muted">{[student.instrument, student.grade].filter(Boolean).join(' · ')}</div>
+              <div className="pub-muted">{[student.instrument, student.grade].filter(Boolean).join('\u00a0· ')}</div>
             </div>
             <button className="pub-signup-switch" onClick={() => { setPickedStudent(null); setQ(''); setEnsemblePick(''); resetPiece(); }}>
               Not you?
@@ -267,7 +267,7 @@ export function PublicCopyRequest() {
               {matches.map(s => (
                 <button key={s.id} className="pub-signup-name-row" onClick={() => setPickedStudent(s)}>
                   <span className="pub-roster-name">{s.name}</span>
-                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join(' · ')}</span>
+                  <span className="pub-roster-instr">{[s.instrument, s.grade].filter(Boolean).join('\u00a0· ')}</span>
                 </button>
               ))}
               {folded && matches.length === 0 && (

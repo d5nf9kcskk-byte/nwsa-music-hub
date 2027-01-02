@@ -49,9 +49,7 @@ export const ADULT_ENSEMBLES: Ensemble[] = __ORG_PERSONNEL__ && import.meta.env.
 ] : [];
 
 /** The concert's program, in order. */
-// `hub.fixture.apart` (reader-turns-reader.browser-check.mjs): the book it turns ends with a page of music, not with a TACET page.
-const APART = !!globalThis.localStorage?.getItem('hub.fixture.apart');
-const PROGRAM = ['fx-fledermaus', 'fx-blue-danube', 'fx-thunder-lightning', 'fx-voices-of-spring', 'fx-feuerfest', ...(APART ? [] : ['fx-radetzky'])];
+const PROGRAM = ['fx-fledermaus', 'fx-blue-danube', 'fx-thunder-lightning', 'fx-voices-of-spring', 'fx-feuerfest', 'fx-radetzky'];
 
 // Public-domain New Year's staples. Instrumentation is as IMSLP and Wikipedia
 // list it for each work; editions differ.
@@ -106,7 +104,7 @@ export const ADULT_PIECES: RepertoirePiece[] = __ORG_PERSONNEL__ && import.meta.
     fullTitle: 'Radetzky March, Op. 228', composer: 'Johann Strauss I',
     composerDates: '1804–1849', catalogNumber: 'Op. 228', year: '1848', duration: 3,
     instrumentation: '3 2 2 2 — 4 2 3 0 — perc — str',
-    eventIds: APART ? [] : ['fx-new-years-concert'],
+    eventIds: ['fx-new-years-concert'],
     // Strings only so far: the second flute's page says there is no part for that chair yet.
     memberParts: ['Score', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses']
       .map(label => ({ label, role: label === 'Score' ? 'score' as const : 'part' as const, path: `members/parts/fx-radetzky/${label}.pdf`, sha256: '' })),
@@ -394,6 +392,7 @@ export const FIXTURE_CONCERT_PERSONNEL: ConcertPersonnel[] = __ORG_PERSONNEL__ &
     { name: 'Clarinet', needed: 2 }, { name: 'Bassoon', needed: 2 }, { name: 'Horn', needed: 4 },
     { name: 'Trumpet', needed: 2 }, { name: 'Trombone', needed: 1 }, { name: 'Timpani', needed: 1 },
     { name: 'Percussion', needed: 1 }, { name: 'Harp', needed: 1 },
+    { name: 'Saxophone' }, // nobody in it and no count: the one card with "Take off this concert" (#empty-section)
   ],
   saidYes: FIXTURE_PERSONNEL.filter(p => p.section && !['fx-p10', 'fx-p15', 'fx-p23'].includes(p.id)).map(p => p.id),
   // The second flute also plays Piccolo on this concert (#doubling), so the

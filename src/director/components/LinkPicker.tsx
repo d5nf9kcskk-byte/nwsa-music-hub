@@ -141,7 +141,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
         group: 'Events',
         label: eventLabel(e, ensembleMap),
         sub: [formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' }), e.type, e.location]
-          .filter(Boolean).join(' · '),
+          .filter(Boolean).join('\u00a0· '),
         url: `/event/${e.id}`,
         date: e.date,
       });
@@ -180,7 +180,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
         key: `asg-${a.id}`,
         group: 'Assignments',
         label: a.title,
-        sub: [a.type, `Due ${formatDate(a.dueDate, { month: 'short', day: 'numeric' })}`].join(' · '),
+        sub: [a.type, `Due ${formatDate(a.dueDate, { month: 'short', day: 'numeric' })}`].join('\u00a0· '),
         url: `/assignments/${a.id}`,
       });
     }
@@ -329,7 +329,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
                       e.concertAttendance === 'required' ? 'Required'
                         : e.concertAttendance === 'optional' ? 'Optional' : '',
                       e.checkin?.enabled ? 'Station on' : 'Station off',
-                    ].filter(Boolean).join(' · ')}
+                    ].filter(Boolean).join('\u00a0· ')}
                   </span>
                 </button>
                 {!e.checkin?.enabled && (

@@ -301,12 +301,13 @@ export function zoneName(timeZone: string, at = new Date()): string {
  * for it wherever it opens: My parts and the reader's title. "Part book" told a player nothing;
  * "All my music" says what is in it. A conductor's book is their scores.
  */
-export function bookWords(o: { scores?: boolean }): { name: string; open: string; busy: string; line: string; order: string } {
+export function bookWords(o: { scores?: boolean }): { name: string; open: string; save: string; busy: string; line: string; order: string } {
   const what = o.scores ? 'scores' : 'music';
   const order = 'concert order';
   return {
     name: `All my ${what}`,
     open: `Open all my ${what}`,
+    save: `Save all my ${o.scores ? 'scores' : 'parts'} as one PDF`,
     busy: `Getting your ${what} ready…`,
     line: `Every piece you play on this concert, in ${order}, as one book: turn the page to reach the next piece.`,
     order,

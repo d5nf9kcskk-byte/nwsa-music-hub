@@ -47,7 +47,13 @@ paths:
 - **Save and Print hand over the pages as the player has them** (`arrangedPdf.ts`): cropped and straightened by hand, in their
   order, the marks laid on first. Trim margins is not in it: that is worked out from the screen's own drawing. `prefs.asis`, a row under
   "Save and Print with marks", sends the pages as posted. A copy that could not be made so is the one as posted, says so,
-  and is not kept for the next tap. It is a PDF page still, never a picture of one.
+  and is kept only until it is handed over. It is a PDF page still, never a picture of one.
+- **"Save all my parts" goes by the POSTED document** (`posted`, `postedMarks`), never by `doc` or `marks`: those are new each
+  time the order changes, and it would save the book again by itself, or not wait for a part with every page taken out. A Save
+  pressed before the order and the crops of every part are known (`ordKnown`, `cropsKnown`) says so (`MARKS_LATE`): `prefs` has
+  an entry before the Hub has answered.
+- **What holds page numbers while it is open is named in `calm`** (the Bookmarks card, Crop, Jump): an order that came in under
+  it would put a bookmark on another page. Until the page it opens on is settled (`opening`), what is noted is where it was.
 - **Not in the standalone reader** (`__ORG_STANDALONE__`): no row, and its saved copy is as it was.
 - **Left out**: a page taken out and brought back stands as posted, not turned as it was; Newzik's Renumber and Uncount, and pages from another part. On the Jump and Smart buttons screens a page on its
   side is shown as it was posted.

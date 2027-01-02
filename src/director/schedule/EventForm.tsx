@@ -1323,9 +1323,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   placeholder="e.g. Opens the show · 20 minutes"
                 />
                 <div className="dir-field-hint">
-                  Only when the date belongs to someone else and we are part
-                  of it. Shows on the Concert Season sheet, the event page and
-                  subscribed calendars. Leave blank for our own concerts.
+                  {__ORG_PERSONNEL__
+                    ? 'Only when the date belongs to someone else and we are part of it. Shows on the Concerts page, the event page and subscribed calendars. Leave blank for our own concerts.'
+                    : 'Only when the date belongs to someone else and we are part of it. Shows on the Concert Season sheet, the event page and subscribed calendars. Leave blank for our own concerts.'}
                 </div>
               </div>
               {/* Personnel orgs: parts reach a player through Posted parts
@@ -1473,7 +1473,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                             <label htmlFor={`chart-${c.id}`}>
                               <strong>{c.title || 'Seating'}</strong>
                               {ensName && <> — {ensName}</>}
-                              {c.date && <> · {c.date}</>}
+                              {c.date && <>{'\u00a0· '}{c.date}</>}
                             </label>
                             {attached && sibling && (
                               <label className="dir-field-hint" style={{ display: 'flex', gap: 6, marginTop: 4 }}>
@@ -1520,8 +1520,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                               <label htmlFor={`chart-${c.id}`}>
                                 <strong>{works || c.title || 'Seating'}</strong>
                                 {works && c.title ? <> — {c.title}</> : null}
-                                {ensName && <> · {ensName}</>}
-                                {c.date && <> · {c.date}</>}
+                                {ensName && <>{'\u00a0· '}{ensName}</>}
+                                {c.date && <>{'\u00a0· '}{c.date}</>}
                               </label>
                             </span>
                           </div>
