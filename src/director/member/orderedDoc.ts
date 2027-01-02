@@ -19,6 +19,15 @@ const white = ({ canvas }: Parameters<PDFPageProxy['render']>[0]) => {
   return { promise: Promise.resolve(), cancel: () => {} } as unknown as ReturnType<PDFPageProxy['render']>;
 };
 
+/** Marks on a picture of a page that stands `q` round: `draw` is in the posted page's own points, as they are kept. */
+export function inPosted(ctx: CanvasRenderingContext2D, q: number, draw: () => void) {
+  const k = ctx.getTransform().a, w = ctx.canvas.width / k, h = ctx.canvas.height / k;
+  ctx.save();
+  if (q === 90) ctx.transform(0, 1, -1, 0, w, 0); else if (q === 180) ctx.transform(-1, 0, 0, -1, w, h); else if (q === 270) ctx.transform(0, -1, 1, 0, 0, h);
+  draw();
+  ctx.restore();
+}
+
 /** `eye`: pages come turned the way they are seen, for a picture. Without it a page lies as it was posted, in the points its
  *  marks are kept in, and the reader turns it with its marks. */
 export function orderedDoc(doc: PDFDocumentProxy, order: Order | null, eye = false): PDFDocumentProxy {

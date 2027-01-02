@@ -148,14 +148,14 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
 /** `spans`: which part's copy each page is, for the day it was opened (#part-dates); `marks` has the same only once the page knows whose they are. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true; /** A score's: it has no row to take it from. */ composer?: string; set?: OnSet };
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; spans?: PartSpan[]; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; /** Where that is in the player's own order (#reader-rearrange). */ startPlace?: number; viewOnly?: true; /** A score's: it has no row to take it from. */ composer?: string; set?: OnSet };
 /** A single part's concert program for the reader's Setlist (#reader-setlist): each piece, and their parts of it: the first is the one it opens. */
 type SetPiece = { no?: number; title: string; by?: string; composer?: string; mark?: string; mine: { path: string; label: string; sha256?: string }[] };
 type OnSet = { rows: SetPiece[]; at: Where };
 /** Where a part was opened from: My parts, or a part request. Parts open only from those (Grant, 2026-12-19). */
 type Where = 'list' | 'requests';
 /** Back where the player was (#reader-resume): the page, and whose marks were on it (the page may not know yet). */
-type Back = { page: number; owner: string };
+type Back = { page: number; place?: number; owner: string };
 /** A part this device could not keep (private mode, a full disk). */
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
 const HIRE_BLOCKED = 'This part is hire material with no publisher permission in date. Ask the librarian.';
@@ -639,7 +639,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
       // The note names every page of the book, so it can be built again from this device alone.
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
       show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, spans: bookSpans(inBook), marks, pieces: numbered(pieceStarts(inBook), c.front?.rows),
-        place: { kind, call: { id: c.id, title: c.title, type: c.type, front: c.front }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]) });
+        place: { kind, call: { id: c.id, title: c.title, type: c.type, front: c.front }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]), startPlace: back?.place });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
@@ -684,7 +684,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     const put = (r: Reading) => { if (!still || still()) show(gen, r); };
     const owner = marksOwner || (preview ? '' : back?.owner ?? '');
     const place = { kind: 'part' as const, path: part.path, label: part.label, pieceTitle };
-    const startPage = back?.page;
+    const startPage = back?.page, startPlace = back?.place;
     if (blockedParts.has(part.path)) { fail(HIRE_BLOCKED); return bad; }
     setPartError(null);
     setOpening(part.path);
@@ -699,7 +699,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
       if (keptBlocked(kept)) { if (uid) await deletePart(uid, part.path).catch(() => {}); refreshSaved(); fail(HIRE_BLOCKED); return bad; }
-      if (kept && !isUpdated(kept, part.sha256)) { put({ bytes: kept.bytes, title, fileName, opener, spans: spansOn(kept.sha256), marks: marksOn(kept.sha256), place, startPage, set }); return bad; }
+      if (kept && !isUpdated(kept, part.sha256)) { put({ bytes: kept.bytes, title, fileName, opener, spans: spansOn(kept.sha256), marks: marksOn(kept.sha256), place, startPage, startPlace, set }); return bad; }
       try {
         const bytes = await download(part.path, part.label, pieceTitle, !!kept);
         // A full or private-mode disk still lets them read it now, and says so.
@@ -707,14 +707,14 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
         if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes, rights: rightsByPath.get(part.path) }).catch(() => { unkept = true; });
         refreshSaved();
         const sha = await sha256Hex(bytes);
-        put({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, spans: spansOn(sha), marks: marksOn(sha), place, startPage, set });
+        put({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, spans: spansOn(sha), marks: marksOn(sha), place, startPage, startPlace, set });
       } catch (err) {
         if (err instanceof PartRefused) fail(err.message);
         else if (kept) {
           const note = err instanceof PartUnavailable
             ? 'Your saved copy. A newer one is up, but the Hub could not send it just now.'
             : 'Your saved copy. A newer one is up. Open it again with internet.';
-          put({ bytes: kept.bytes, title, fileName, note, opener, spans: spansOn(kept.sha256), marks: marksOn(kept.sha256), place, startPage, set });
+          put({ bytes: kept.bytes, title, fileName, note, opener, spans: spansOn(kept.sha256), marks: marksOn(kept.sha256), place, startPage, startPlace, set });
         } else fail(err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL);
       }
     } finally {
@@ -758,7 +758,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
     const was = openPlace(uid);
     if (!was) return;
     forgetOpen();
-    const back = { page: was.page, owner: was.owner };
+    const back = { page: was.page, place: was.place, owner: was.owner };
     if (was.what.kind === 'part') void openPart({ path: was.what.path, label: was.what.label }, was.what.pieceTitle, 'list', undefined, back);
     else void openBook(was.what.call, was.what.entries, 'list', undefined, was.what.kind, back);
   });
@@ -1884,9 +1884,9 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
             {...(reading.viewOnly ? { viewOnly: true } : { scoreFor, principal: principalPanel })}
             sounds={reading.viewOnly && marksOwner && reading.place.kind === 'part' ? { owner: marksOwner, path: reading.place.path, title: reading.place.pieceTitle, composer: reading.composer } : undefined}
             {...(uid && !reading.viewOnly ? { pageImages: (path: string, sha256: string, size: PageSize) => partPages(uid, path, sha256, size) } : {})}
-            startPage={reading.startPage} onTurned={page => {
+            startPage={reading.startPage} startPlace={reading.startPlace} onTurned={(page, seen) => {
               if (!uid || reading.viewOnly) return;
-              rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page });
+              rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page, place: seen });
               // In a book, only the part whose page is on screen counts as opened (#part-dates).
               const at = reading.spans && pageRef(reading.spans, page);
               if (at) notePartOpened(uid, at.path, at.sha256);

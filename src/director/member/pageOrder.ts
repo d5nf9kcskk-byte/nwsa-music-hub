@@ -116,6 +116,30 @@ export function turnedBox<T extends { x: number; y: number; w: number; h: number
   return { ...c, x: Math.max(0, Math.min(ax, bx)), y: Math.max(0, Math.min(ay, by)), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
 }
 
+/** What shows of a page from top to bottom for the eye, as the half turn's line is kept by: its rows, and how tall the whole page stands. */
+export function eyeRows(c: { x: number; y: number; width: number; height: number } | null, paper: { width: number; height: number }, q: number): { cut: { y: number; height: number } | null; tall: number } {
+  const tall = q % 180 ? paper.width : paper.height;
+  if (!q || !c) return { cut: c, tall };
+  const b = turnedBox({ x: c.x / paper.width, y: c.y / paper.height, w: c.width / paper.width, h: c.height / paper.height }, q);
+  return { cut: { y: b.y * tall, height: b.h * tall }, tall };
+}
+
+/** One part's pages as they are shown, for a screen that shows that part alone: the reader's page they begin on, and the part's page on each (0: a blank one). */
+export function pagesOf(order: Order | null, span: PartSpan, count: number): { first: number; pages: number[] } {
+  if (!order) return { first: span.start, pages: asPosted(count).map(e => e.p) };
+  const first = order.from.get(span.start) ?? 1, end = order.from.get(span.start + count) ?? order.rows.length + 1;
+  return { first, pages: order.rows.slice(first - 1, end - 1).map(r => r.raw && r.raw - span.start + 1) };
+}
+type Place = { p: number; to?: { p: number } };
+/** Spots on the music by where their pages are shown, and those on a page that is taken out, which are kept as they are. One on a page
+ *  this copy of `count` pages does not have comes after the last, where the screen asks for it to be placed again. */
+export function spotsShown<T extends Place>(list: readonly T[], pages: readonly number[], count: number): { shown: T[]; aside: T[] } {
+  const at = (p: number) => pages.indexOf(p) + 1 || (p > count ? pages.length + 1 : 0), has = (s: T) => at(s.p) > 0 && (!s.to || at(s.to.p) > 0);
+  return { shown: list.filter(has).map(s => ({ ...s, p: at(s.p), ...(s.to && { to: { ...s.to, p: at(s.to.p) } }) })), aside: list.filter(s => !has(s)) };
+}
+/** ...and back, by the part's own pages. */
+export const spotsKept = <T extends Place>(list: readonly T[], pages: readonly number[]): T[] => list.map(s => ({ ...s, p: pages[s.p - 1], ...(s.to && { to: { ...s.to, p: pages[s.to.p - 1] } }) }));
+
 // ── What the Rearrange screen does to a list. Each page on it has an id of its own, for two copies are not one. ──
 export interface Item extends OrderPage { id: number }
 type Ids = ReadonlySet<number>;

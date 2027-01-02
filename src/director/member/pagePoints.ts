@@ -144,6 +144,12 @@ export const turnOf = (g: Pick<Laid, 'size' | 'r'>, k: number): number[] | undef
   return [c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy];
 };
 
+/** What shows of a page, in its points, once the page stands `q` degrees of quarter turns round (#reader-rearrange): the same part of it about the same middle. */
+export const quarterCut = (c: Size & { x: number; y: number; r?: number }, q: number) => {
+  const [width, height] = q % 180 ? [c.height, c.width] : [c.width, c.height];
+  return { x: c.x + (c.width - width) / 2, y: c.y + (c.height - height) / 2, width, height, r: (c.r ?? 0) + q };
+};
+
 /** The part shown, as shares of the whole page, and how far the page is turned about its middle. */
 export interface Cut { x: number; y: number; w: number; h: number; r?: number }
 /** Crop mode's two fingers (#reader-crop): the cut that puts what was under `a` under `b`, `k` times as large. `a` and `b` are

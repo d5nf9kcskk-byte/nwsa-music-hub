@@ -877,7 +877,7 @@ check(/aria-live="polite">\{pages \? `\$\{pc >= 0 && page === pFirst \? `\$\{pie
 // (iOS before 16.4) gets the reader's own message, never the crash screen.
 check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(reader) && /import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/.test(reader)
   && /\}, \(\) => \{ if \(!dead\) setFailed\('app'\); \}\)\s*\.catch\(\(\) => \{ if \(!dead\) setFailed\('part'\); \}\);\s*return \(\) => \{ dead = true;/.test(reader)
-  && /loading\.promise\.then\(d => \{ if \(!dead\) \{ setDoc\(d\); setPage\(p => Math\.min\(p, d\.numPages\)\); \} \}, \(\) => \{ if \(!dead\) setFailed\('part'\); \}\)/.test(reader),
+  && /loading\.promise\.then\(d => \{ if \(!dead\) setPosted\(d\); \}, \(\) => \{ if \(!dead\) setFailed\('part'\); \}\)/.test(reader),
   'pdf.js is loaded by the open reader; failing to load it, or to open the part, is caught there, and told apart');
 // A failed import() stays failed for the life of the page, so Try again
 // reloads the app there (and says so); a part pdf.js could not open loads again.
@@ -899,7 +899,7 @@ check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); i
 // stay decoded, a turn lets go of the last ones, and another part lets go of all of them.
 check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(reader) && /\} finally \{ letGo\(q, n \+ 1\); \}/.test(reader)
   && /const letGo = \(q: PDFPageProxy, n: number\) => \{ if \(!inView\(n\)\) letGoUnlessHeld\(q\); \};/.test(reader)
-  && /for \(const \[n, q\] of heldPages\.current\) if \(!inView\(n\)\) \{ HELD_PAGES\.delete\(q\); q\.cleanup\(\); heldPages\.current\.delete\(n\); \}/.test(reader)
+  && /for \(const \[n, q\] of heldPages\.current\) if \(!inView\(n\)\) \{\s*heldPages\.current\.delete\(n\);\s*if \(\[\.\.\.heldPages\.current\.values\(\)\]\.includes\(q\)\) continue;[^\n]*\n\s*HELD_PAGES\.delete\(q\);\s*q\.cleanup\(\);\s*\}/.test(reader)
   && /for \(const q of heldPages\.current\.values\(\)\) \{ HELD_PAGES\.delete\(q\); q\.cleanup\(\); \} heldPages\.current\.clear\(\); \}, \[doc\]\);/.test(reader),
   'only the pages in view stay decoded; every other page is cleaned up once drawn');
 // Page pictures made at posting (#reader-page-images): a page is painted from its picture only when the picture
@@ -918,7 +918,7 @@ check(/\} finally \{ letGo\(p, n\); if \(q2\) letGo\(q2, n \+ 1\); \}/.test(read
     'page pictures paint only when sharp (or the phone size when a long score has no full size, #reader-phone-memory) and the page\'s shape, only for a kept part, behind the part\'s own guard');
 }
 // The page strip and a snippet draw pages too: they never clean up a page the reader holds.
-check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./pagePicture.ts', import.meta.url), 'utf8')) && /return drawPicture\(doc, n, THUMB_PX, /.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /drawPicture\(doc!, n, 480, \(\) => \(gone\(\) \? '' : undefined\)\)/.test(reader) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
+check(/letGoUnlessHeld\(pg\);/.test(readFileSync(new URL('./pagePicture.ts', import.meta.url), 'utf8')) && /return drawPicture\(doc, n, THUMB_PX, /.test(readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8')) && /drawPicture\(eyeDoc!, n, 480, \(\) => \(gone\(\) \? '' : undefined\)\)/.test(reader) && /\} finally \{ letGoUnlessHeld\(p\); \}/.test(reader),
   'the page strip and a snippet leave the pages in view decoded');
 // A new size stretches the page at once and is drawn sharp once it has held SETTLE_MS; every music draw skips annotations.
 check(/wait = window\.setTimeout\(\(\) => ask\(next\), SETTLE_MS\);/.test(reader) && /const SETTLE_MS = 150;/.test(reader)
@@ -951,11 +951,11 @@ check(SIDE_ZONE === 0.25 && /width: `\$\{SIDE_ZONE \* 100\}%`, background/.test(
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(reader.includes('const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min(z, MAX_ZOOM));') && !/const MAX_ZOOM/.test(reader)
   && reader.includes('const z = g.z0 * dist(m, n) / g.d0; g.m1 = mid(m, n); lay(Math.min(Math.max(z, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); shrink(g.far ? z : 1, g.m1);'), 'zoom stops at MAX_ZOOM, and the page is never laid out below its fitted size');
-check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
+check(/const px = Math\.min\(fitScale\(full, box, fitsWidth\(box, wide\)\) \* z \*/.test(reader) && /const d = await render\(page, halfOn, zoom\);/.test(reader) && /if \(zoom === 1\) keep\(k0, d\);/.test(reader) && /\}, \[doc, order, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread\]\);/.test(reader) && /doc\.getPage\(n\)/.test(reader)
   && /const top = h && n < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(n \+ 1\);/.test(reader)
   && /const beside = spread && n < pages && !starts\.includes\(n \+ 1\) \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(n \+ 1\) : null/.test(reader)
   // The sixth asks a page's size only, for a layer copied from it or pasted onto it.
-  && (reader.match(/getPage\(/g) ?? []).length === 6 && /const v = \(await doc!\.getPage\(n\)\)\.getViewport\(\{ scale: 1 \}\); return \{ width: v\.width, height: v\.height \}; \} catch \{ return undefined; \}/.test(reader) && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
+  && (reader.match(/getPage\(/g) ?? []).length === 6 && /const v = \(await posted!\.getPage\(n\)\)\.getViewport\(\{ scale: 1 \}\); return \{ width: v\.width, height: v\.height \}; \} catch \{ return undefined; \}/.test(reader) && /const takeSnippet = async \(g: Ink\) => \{[\s\S]{0,1400}?const p = await doc\.getPage\(n\);/.test(reader),
   'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes); a snippet draws its one page once, when it is taken');
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader), 'two fingers pinch; a double tap zooms in or back out');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
@@ -973,19 +973,19 @@ check(/const by = e\.key === 'Enter' \? 0 : pedalBy\(rs\.pedal, e\.key\);\s*if \
 check(/=> box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\);/.test(reader) && /\(byWidth \? room\.w \/ pg\.width : Math\.min\(room\.w \/ pg\.width, room\.h \/ pg\.height\)\);/.test(reader) && /const SHORT_AREA = 450;/.test(reader),
   'a short, wide area (a phone turned sideways) fits the page\'s width, and so does any wide area when the player asks (Fit width); anything else, the whole page');
 // View settings (#reader-view): margins trimmed, fit width, the zoom and the contrast, kept per player per part.
-check(/const cut = await cutOf\(p, n, base\);/.test(reader) && /const size = \{ width: cut\?\.width \?\? base\.width, height: cut\?\.height \?\? base\.height \};/.test(reader)
+check(/const flat = await cutOf\(p, n, base\), cut = quarter\(flat, base, n\);/.test(reader) && /const size = \{ width: cut\?\.width \?\? base\.width, height: cut\?\.height \?\? base\.height \};/.test(reader)
   && /p\.getViewport\(\{ scale: px, offsetX: -\(cut\?\.x \?\? 0\) \* px, offsetY: -\(cut\?\.y \?\? 0\) \* px \}\)/.test(reader)
   && /ctx\.scale\(w \/ g\.size\.width, H \/ g\.size\.height\);\s*toPagePoints\(ctx, g\);/.test(reader)
   && /return width \* height > full\.width \* full\.height \* 0\.96 \? null : \{ x, y, width, height \};/.test(reader),
   'with the margins trimmed the printed part fills the screen, a mark stays where it was written on the paper, and a page with nothing to trim is left whole');
 // Crop (#reader-crop): Edition > Crop, page by page. Each page is cut its own part's way, and a list not read yet is never saved over.
 const cropMode = readFileSync(new URL('./CropMode.tsx', import.meta.url), 'utf8');
-check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test(reader) && /\{cropping && doc && \(\s*<CropMode /.test(reader) && /const \[cropping, setCropping\] = useState\(false\);/.test(reader)
+check(/word="Crop" onClick=\{\(\) => \{ closeSheet\(\); openCrop\(\); \}\}/.test(reader) && /\{cropping && eyeDoc && \(\s*<CropMode doc=\{eyeDoc\} /.test(reader) && /const \[cropping, setCropping\] = useState\(false\);/.test(reader)
   && /had = ref && cropsOf\.get\(ref\.path\), crop = had && cropFor\(had, ref\.page\);\s*if \(crop\) return cropPoints\(crop, full\);/.test(reader) && /\|\$\{trim\}\|\$\{crops\}\|/.test(reader)
-  && /\}, \[doc, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread\]\);/.test(reader),
+  && /\}, \[doc, order, page, pages, halfOn, halfTurns, box, zoom, marks, concert, trim, crops, lines, lineDrops, wide, spread\]\);/.test(reader),
   'Edition > Crop opens Crop; each page is cut by its own part and its own number, and a changed crop draws the pages again; Trim margins stays a switch of its own');
-check(/if \(cropsKnown\.has\(onPart\)\) \{ setAuto\(false\); stillPage\(\); setCropping\(true\); \}\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: Math\.min\(span\.count, pages - span\.start \+ 1\)/.test(reader)
-  && /whenKnown\(marks\.ownerId, key, 'crop', /.test(reader) && /savePrefs\(c\.path, packCrops\(prefs\.get\(c\.path\) \?\? NO_PREFS, c\.pages, c\.count\), \(\) => setInkNote\(/.test(reader),
+check(/if \(cropsKnown\.has\(onPart\)\) \{ setAuto\(false\); stillPage\(\); setCropping\(true\); \}\s*else setInkNote\(/.test(reader) && /if \(!span \|\| !cropsKnown\.has\(ref\.path\)\) return null;/.test(reader) && /count: countOf\(whole\), crop: crop && turnedBox\(crop, quarterAt\(n\)\)/.test(reader) && /const countOf = \(span: PartSpan\) => Math\.min\(span\.count, \(posted\?\.numPages \?\? 0\) - span\.start \+ 1\);/.test(reader)
+  && /whenKnown\(marks\.ownerId, key, 'crop', /.test(reader) && /savePrefs\(c\.path, packCrops\(prefs\.get\(c\.path\) \?\? NO_PREFS, new Map\(\[\.\.\.c\.pages\]\.map\(\(\[p, crop\]\) => \[p, asKept\(c\.path, p, crop\)\]\)\), c\.count\), \(\) => setInkNote\(/.test(reader),
   'no crop is made or saved before the crops kept are in hand; a part of no known length has the pages of its file; both fields are saved together, and a refused save is said');
 check(/if \(WRITES && marks && key\) writePrefs\(marks\.ownerId, key, path, p, failed\);\s*else if \(WRITES\) return;\s*\/\/[^\n]*\s*const \{ crop, pc, turn \} = readPrefs\(\{ prefs: p \}\);\s*setPrefs\(m => new Map\(m\)\.set\(path, \{ \.\.\.\(m\.get\(path\) \?\? NO_PREFS\), \.\.\.p, \.\.\.\(p\.pc \? \{ crop, pc, turn \} : \{\}\) \}\)\);/.test(reader),
   'a saved setting shows at once: a second save made before the store answers is built on the first; crops show as the store says them back, so the pages are not drawn twice');
@@ -1016,9 +1016,9 @@ check(/onPointerDown=\{e => e\.preventDefault\(\)\} \/\/ the reader keeps/.test(
   && /g\.line = g\.line === false && !!splitGrip\.current && Math\.abs\(dy\) > Math\.abs\(dx\);/.test(reader) && /if \(vk !== k && v\.n === d\.n && v\.h === d\.h\) \{ v\.c\.width = v\.c\.height = 0; views\.delete\(vk\); \}/.test(reader),
   'the half turn\'s dot takes no touch from the page but a drag up or down, and a page has one half view kept, wherever its line has been');
 // The half turn's line (#reader-half-split): each page its part's own, kept only over a list in hand, and drawn again when it is let go.
-check(/`\$\{n\}\|\$\{h && \(keptLine\(n\) \?\? 'middle'\)\}`/.test(reader) && /splitOn\(\(ref && linesOf\.get\(ref\.path\)\) \?\? \[\], ref\?\.page \?\? 0, cut, base\.height\) \?\? 0\.5/.test(reader)
+check(/`\$\{n\}\|\$\{h && \(keptLine\(n\) \?\? 'middle'\)\}`/.test(reader) && /splitOn\(\(ref && linesOf\.get\(ref\.path\)\) \?\? \[\], ref\?\.page \?\? 0, rows\.cut, rows\.tall\) \?\? 0\.5/.test(reader)
   && /whenKnown\(marks\.ownerId, key, 'hs', /.test(reader) && /const mayLine = !!here && !__ORG_STANDALONE__ && linesKnown\.has\(here\.path\);/.test(reader)
-  && /\{halfOn && line && mayLine && !draw && !concert && !placing && \(\s*<SplitLine key=\{page\}/.test(reader) && /const lineSet = [^\n]*\n\s*setLineDrops\(n => n \+ 1\);/.test(reader) && /onDrop=\{lineBack\}/.test(reader)
+  && /\{halfOn && line && mayLine && !draw && !concert && !placing && !arranging && \(\s*<SplitLine key=\{page\}/.test(reader) && /const lineSet = [^\n]*\n\s*setLineDrops\(n => n \+ 1\);/.test(reader) && /onDrop=\{lineBack\}/.test(reader)
   && /\{mayLine && halfTurns && here && page < pages && <Row word="Half turn on this page" sw=\{halves\}/.test(reader),
   'the half turn\'s line is the page\'s own or the part\'s, moved only when those kept are in hand, never while marking or in concert mode; a page without one can have it again in Settings');
 // Score view (#reader-score-view): a switch with the view settings, kept for the part; two pages only on a wide area, each region with its own columns.
@@ -1083,7 +1083,7 @@ check(/\['st', 'Stamps', StampIcon\]/.test(reader)
 // Sizes (#reader-stamp-tray, Grant 2026-12-18: "the stamps need to be sizeable"): each stamp keeps its own size for new ones,
 // and a stamp on the page is sized by its handle or the tray's slider, one field written, with its Undo.
 check(/const sizeFor = \(g: Glyph\) => clampWidth\('st', stampSizes\[g\] \?\? WIDTH\.st\);/.test(reader)
-  && /const newStamp = \(on: Under, g: Glyph, x: number, y: number, now: number\) => makeStamp\(g, colorOn\(on, 'st'\), x, y, now, sizeFor\(g\), styles\.st\.a\);/.test(reader)
+  && /const newStamp = \(on: Under, g: Glyph, x: number, y: number, now: number\) => \(\{ \.\.\.makeStamp\(g, colorOn\(on, 'st'\), x, y, now, sizeFor\(g\), styles\.st\.a\), \.\.\.stands\(on\) \}\);/.test(reader)
   && /send\(ref, c\.spill, \{ \[c\.id\]: \{ w: to \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: c\.spill, patch: \{ \[c\.id\]: \{ w: c\.s\.w \} \}, redo: \{ \[c\.id\]: \{ w: to \} \} \}\]\);\s*setChosen/.test(reader) && !/sizeStamp\(c\.s\.g/.test(reader)
   && /const w = clampWidth\('st', \(r\.w0 \* Math\.hypot\(p\.x - xy\[0\], p\.y - xy\[1\]\)\) \/ r\.d0\);/.test(reader)
   && /<span className="dir-part-reader-handle" onPointerDown=\{e => handleDown\(e, sel\)\}/.test(reader)
@@ -1133,7 +1133,7 @@ check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r
   'Select\'s handle: a palm never scales; the scale kept is the one the drag reached, for the marks it began on; held marks follow their page or are let go');
 check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Region, dx: number, dy: number\)/.test(reader)
   && /\[dx, dy\] = keepDelta\(held\.list\.map\(h => h\.s\), g\.on, g\.xy\[n - 2\] - g\.xy\[0\], g\.xy\[n - 1\] - g\.xy\[1\]\);/.test(reader)
-  && /const from = fromClip\(g\.ref\.path, g\.ref\.page, !!to\), keep = g\.ink \? from\.filter\(s => s\.tool !== 'im'\) : from;/.test(reader)
+  && /const from = fromClip\(g, !!to\), keep = g\.ink \? from\.filter\(s => s\.tool !== 'im'\) : from;/.test(reader)
   && /oy: c\?\.y, paper: \{ width, height \},/.test(reader) && /own = deg \? heldTo\(parts, put, \{ l: 0, t: 0, r: width, b: height \}, undefined, false\) : put,/.test(reader) && /const seen = !to && there\.some\(/.test(reader) && /const t = b && !seen && heldOn\(g, parts, put, false\);/.test(reader)
   && /\? y0 \+ Math\.min\(Math\.abs\(toY - y0\), roomAt\(on, /.test(reader)
   && /keepMany\(g, \(t \? keep\.map\(s => twisted\(s, t\)\) : there\)\.map\(s => \(g\.ink \? \{ \.\.\.s, color: 'k' as const \} : s\)\)\)/.test(reader)
@@ -1219,7 +1219,7 @@ check(/const shapeNow = useMemo\(\(\) => heldOne && findShape\(heldOne\), \[held
   check(/onPointerDownCapture=\{e => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(e\.isPrimary\) hushed\.current = false;/.test(reader) && /onKeyDownCapture=\{\(\) => window\.clearTimeout\(tapTimer\.current\)\}/.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);/.test(reader)
     && /useEffect\(\(\) => \(\) => \{ setTray\(false\); window\.clearTimeout\(tapTimer\.current\); if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); \} \}, \[draw\]\);/.test(reader), 'a touch, a pinch, a key or a pedal meanwhile, or marking ended some other way, calls that off, and leaves no stamp half carried and no card or tray open unseen');
   check(/if \(sheet\) \{ setSheet\(null\);[^}]*\{ e\.stopPropagation\(\); hushed\.current = true; \} \}/.test(reader) && /if \(hushed\.current\) return;/.test(reader) && /const arrow = \(e: React\.MouseEvent, by: 1 \| -1\) => \{\s*if \(e\.detail && hushed\.current\) return;/.test(reader), 'a touch that shuts a panel does nothing else: not its other fingers, nor its click on a page arrow');
-  check(/if \(placing \|\| cropping\) return;/.test(reader) && /if \(cropping && doc\) return;/.test(reader) && /useModalA11y<HTMLDivElement>\(onCancel, true, \{ closeOnBack: true \}\)/.test(cropMode), 'Escape and Back leave Crop, not the part, and no key or pedal turns the page under it');
+  check(/if \(placing \|\| cropping \|\| arranging\) return;/.test(reader) && /if \(cropping && eyeDoc\) return;/.test(reader) && /useModalA11y<HTMLDivElement>\(onCancel, true, \{ closeOnBack: true \}\)/.test(cropMode), 'Escape and Back leave Crop, not the part, and no key or pedal turns the page under it');
   check(/if \(draw\) lastTwoTap\.current = t;/.test(taps) && /const TWO_TAP_MS = 400;/.test(reader), 'the second tap of Undo has 400 ms to begin');
   check(/g\.n = Math\.max\(g\.n, pointers\.current\.size\);/.test(reader) && /n: 2, from: new Map\(pointers\.current\), far: was\?\.kind === 'one' \? was\.moved : was\?\.kind === 'ink' && Math\.hypot\(/.test(reader), 'every finger is counted, and a first finger that had moved makes it no tap');
   check(/if \(g\.still\) lay\(g\.z0, g\.z0, g, g\.m0, g\.m0\); else zoomAt\(live\.current\);/.test(reader) && /\[\.\.\.g\.from\.keys\(\)\]\.slice\(0, 2\)\.map\(id => pointers\.current\.get\(id\)\)/.test(reader), 'a tap leaves no zoom behind, and a pinch goes by its first two fingers');
@@ -1345,7 +1345,7 @@ check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*win
 // The answer to a line paints nothing (#reader-pen-lag), so the line is drawn as it stays: only where its page still is, with a shared
 // layer's sign, and under a layer above its own once the hand rests.
 check(/const here = !pages \|\| inView\(on, xy\[0\], xy\[1\]\) === on, kind = /.test(reader) && /if \(cv && here\) inRegion\(cv, on, ctx => \{ drawMark\(ctx, s, xy, on\.ink, picOf, paperNow\(\)\); if \(kind\) drawLayerTag\(/.test(reader)
-  && /if \(kind \|\| \(home && ownRefs\(\{ \.\.\.ref, path: home\.path \}\)\[0\]\?\.path !== ref\.path\)\) \{ inkDue\.current = true; inkRests\(\); \}/.test(reader)
+  && /if \(kind \|\| twice \|\| \(home && ownRefs\(\{ \.\.\.ref, path: home\.path \}\)\[0\]\?\.path !== ref\.path\)\) \{ inkDue\.current = true; inkRests\(\); \}/.test(reader)
   && /if \(inkDue\.current \|\| \(moved && /.test(reader) && /woLive\.current = inkDue\.current = false;/.test(reader)
   && /const onMarks = useEffectEvent\(\(same = false\) => \{ if \(!same\) paintInk\(\); if \(toolBox === 'erased'\)/.test(reader) && /setDrafts\(m => new Map\(m\)\.set\(draft, pages\)\); if \(!same\) onInk\(\);/.test(reader),
   'a line kept is not painted again by the Hub\'s answer, and it is right without that');
@@ -1438,7 +1438,7 @@ check(!/flushSync\(stopDraw\)|turn\(-?1\); if \(fingerMode\)/.test(reader), 'no 
 check(/onClick=\{\(\) => \{ setSheet\(null\); setTray\(false\); turn\(1\); \}\}/.test(reader) && /if \(by\) \{ e\.preventDefault\(\); if \(draw\) \{ setSheet\(null\); setTray\(false\); \} step\(by\); \}/.test(reader)
   && /const stopDraw = \(\) => \{ letSettle\(\); aim\('mine'\); setDraw\(false\); setTool\(wrote\.current\); setHeld\(null\); \};/.test(reader),
   'the strip has a next-page arrow, so the Pencil never needs a finger to turn; the tools stay open over a turn, finger drawing too, and an open panel of theirs goes (#reader-turn-marking)');
-check(/const p = onPage\(e\);\s*\/\/[^\n]*\n\s*if \(!p\?\.g\.ref\) \{ if \(p\) \{ stopFirstOff\(\);[^\n]*if \(draw && onPart\) setOtherPart\(TACET_NOTE\);[^\n]*else setTacetTry\(page\); offAtLift\.current = false;[^\n]*\} return false; \}/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
+check(/const p = onPage\(e\);\s*\/\/[^\n]*\n\s*if \(!p\?\.g\.ref\) \{ if \(p\) \{ stopFirstOff\(\);[^\n]*if \(draw && onPart\) setOtherPart\(order\?\.rows\[page\]\?\.path \? BLANK_NOTE : TACET_NOTE\);[^\n]*else setTacetTry\(page\); offAtLift\.current = false;[^\n]*\} return false; \}/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
 check(/marks here were made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
   && /for \(const on of ownRefs\(ref\)\) for \(const sp of SPILLS\) if \(store\.current\.get\(on\.path\)\?\.has\(pageDocId\(ref\.page, sp\)\)\) send\(on, sp, \{\}, ref\.sha256\);/.test(reader),
@@ -1468,12 +1468,12 @@ check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action
 // Back where the player was (#reader-resume): an iPhone or iPad closes a web
 // app for its memory, mid-concert too. What is open and its page are noted
 // while the reader is open; closing it drops the note; a launch opens it again.
-check(/const \[page, setPage\] = useState\(startPage\);\s*const sayPage = useEffectEvent\(\(n: number\) => onTurned\?\.\(n\)\);\s*useEffect\(\(\) => \{ sayPage\(page\); \}, \[page\]\);/.test(reader)
-  && /onTurned=\{page => \{\s*if \(!uid \|\| reading\.viewOnly\) return;\s*rememberOpen\(\{ uid, what: reading\.place, owner: reading\.marks\?\.ownerId \?\? '', page \}\);/.test(app)
+check(/const \[page, setPage\] = useState\(startPage\);\s*const sayPage = useEffectEvent\(\(n: number\) => onTurned\?\.\(rawOf\(order, n\), n\)\);\s*useEffect\(\(\) => \{ sayPage\(page\); \}, \[page, order\]\);/.test(reader)
+  && /onTurned=\{\(page, seen\) => \{\s*if \(!uid \|\| reading\.viewOnly\) return;\s*rememberOpen\(\{ uid, what: reading\.place, owner: reading\.marks\?\.ownerId \?\? '', page, place: seen \}\);/.test(app)
   && /onClose=\{\(\) => \{ if \(uid\) \{ forgetOpen\(\); setOpenedLog\(partsOpened\(uid\)\); \} setReading\(null\); \}\}/.test(app)
   && /<PartReader key=\{reading\.place\.kind === 'part' \? reading\.place\.path : `\$\{reading\.place\.kind\}:\$\{reading\.place\.call\.id\}`\}/.test(app),
   'what is open, whose marks, and each page turned to are noted on the device; closing the reader drops the note (the Musician view touches none)');
-check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*const back = \{ page: was\.page, owner: was\.owner \};/.test(app)
+check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*const back = \{ page: was\.page, place: was\.place, owner: was\.owner \};/.test(app)
   && /if \(was\.what\.kind === 'part'\) void openPart\(\{ path: was\.what\.path, label: was\.what\.label \}, was\.what\.pieceTitle, 'list', undefined, back\);\s*else void openBook\(was\.what\.call, was\.what\.entries, 'list', undefined, was\.what\.kind, back\);/.test(app)
   && /if \(!READS \|\| !uid \|\| preview \|\| resumed\.current\) return;\s*resumed\.current = true;\s*resume\(\);\s*\}, \[uid, preview\]\);/.test(app)
   && app.split('openPlace(').length === 2,
@@ -1691,9 +1691,18 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && !/Extract pages|MIDI|Share by link|MusicXML|Note Identifier|Smart Annotations/.test(menu.replace(/\{\/\*[\s\S]*?\*\/\}/g, '')),
     'the "…" menu is Newzik\'s, in its order (Performance mode, Edition, Interactivity, Piece details, Share and export, Settings), without what Grant left out');
   // Jumps on the music (#reader-jumps).
-  check(/const PlaceMode = lazy\(\(\) => import\('\.\/PlaceMode'\)/.test(reader) && !/^import .*'\.\/PlaceMode'/m.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(placing \|\| cropping\) return;/.test(reader)
-    && /const busy = \[recording, draw, concert, cropping \|\| !!placing,/.test(reader) && /const quiet = rs\.autoHide && !noFinger && !placing/.test(reader),
+  check(/const PlaceMode = lazy\(\(\) => import\('\.\/PlaceMode'\)/.test(reader) && !/^import .*'\.\/PlaceMode'/m.test(reader) && /const onKey = useEffectEvent\(\(e: KeyboardEvent\) => \{\s*window\.clearTimeout\(tapTimer\.current\);\s*if \(placing \|\| cropping \|\| arranging\) return;/.test(reader)
+    && /const busy = \[recording, draw, concert, cropping \|\| !!placing \|\| !!arranging,/.test(reader) && /const quiet = rs\.autoHide && !noFinger && !placing && !arranging/.test(reader),
     'the Jump screen is loaded when asked, and the reader under it takes no key, hides no bar and lets no part in');
+  // The player's own page order (#reader-rearrange): what is kept goes by the posted page, and an order not read yet is never saved over.
+  check(/const RearrangeMode = lazy\(\(\) => import\('\.\/RearrangeMode'\)/.test(reader) && !/^import .*'\.\/RearrangeMode'/m.test(reader)
+    && /\{WRITES && !viewOnly && !__ORG_STANDALONE__ && prefs\.has\(partHere\) && <Row Icon=\{LayoutGrid\} word="Rearrange" go onClick=\{openOrder\} \/>\}/.test(menu), 'Rearrange is in Edition, loaded when asked, and not in the standalone reader or a score to look at');
+  check(/if \(recording\) \{ setInkNote\(STOP_FIRST\); return; \}\s*if \(!ordKnown\.has\(partHere\)\) \{ setInkNote\([^\n]*\); return; \}\s*setAuto\(false\); setLanding\(null\); stillPage\(\); setArranging\(partHere\);/.test(reader) && /whenKnown\(marks\.ownerId, key, 'ord', /.test(reader)
+    && reader.match(/setArranging\(partHere\)/g)?.length === 1, 'Rearrange waits for the saved order, or its Done would write over it');
+  check(/const order = useMemo<Order \| null>\(\(\) => \{\s*if \(__ORG_STANDALONE__ \|\| !posted \|\| !postedMarks \|\| ords === '\[\]'\) return null;/.test(reader) && /const calm = useEffectEvent\(\(\) => !draw && !concert && !cropping && !placing && !arranging && !gesture\.current\);/.test(reader)
+    && /if \(calm\(\)\) setOrds\(ordsNow\); else t = window\.setTimeout\(put, CALM_MS\);/.test(reader), 'another order never comes under a hand, while marking or in concert mode');
+  check(/const marks = postedMarks;[^\n]*\n\s*if \(!marks\) return;\s*let dead = false;/.test(reader) && /\}, \[postedMarks\]\);/.test(reader) && /for \(let n = 1; n <= posted\.numPages; n\+\+\) \{\s*const ref = pageRef\(postedMarks\.parts, n\);/.test(reader)
+    && /turns=\{postedMarks \? \{ owner: postedMarks\.ownerId, parts: postedMarks\.parts,/.test(reader), 'the marks listened to, the copy saved with its marks and the turns sent to others go by the posted file');
   // Whether they show in concert mode is Grant's answer to give. This line changes only with it.
   check(/if \(g\.spot\) \{ lastTap\.current = null; g\.spot\.click\(\); return; \}/.test(reader) && /if \(spot && g\?\.kind === 'ink' && !g\.rub\) g\.over = spot;/.test(reader) && reader.includes(`.closest('button:not([data-side]):not(.spot-on), a')`) && !/onPointer/.test(readFileSync(new URL('./MusicSpots.tsx', import.meta.url), 'utf8')),
     'a touch on a spot reaches the page: a tap presses it, and a pinch, a swipe or a line may begin there');
@@ -1702,8 +1711,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   check(/const SmartMode = lazy\(\(\) => import\('\.\/SmartMode'\)/.test(reader) && !/^import .*'\.\/SmartMode'/m.test(reader), 'the Smart buttons screen is loaded when asked');
   check(/const go = !\(metroOn && bpm === s\.bpm\);\s*ask\(\{ what: 'metro', bpm: s\.bpm, \.\.\.\(s\.k === 'metro' \? \{ go \} : \{\}\) \}\);/.test(reader), 'a metronome button starts it and, pressed again, stops it; a tempo button never starts or stops it');
   check(/drop\(\);[^\n]*\n\s*count\.current = firstCount\(audio\.current\.currentTime \+ 0\.08\);/.test(readFileSync(new URL('./ReaderTools.tsx', import.meta.url), 'utf8')), 'started again while it runs, the click begins at beat one with none of the old clicks left');
-  check(/\{marks && !draw && !placing && !__ORG_STANDALONE__ && \(\s*<MusicSpots [^\n]* of=\{concert \? path => spotsOf\(path\)\.filter\(isJump\) : spotsOf\}/.test(reader), 'concert mode shows the jumps and no smart button; no spot while marking or in the standalone reader');
-  check(/swapSpots\(spotsOf\(path\), kind, now\)/.test(reader), 'jumps, or smart buttons, are saved over the list as it is now, so the other kind stays');
+  check(/\{marks && !draw && !placing && !arranging && !__ORG_STANDALONE__ && \(\s*<MusicSpots [^\n]* of=\{concert \? path => spotsOf\(path\)\.filter\(isJump\) : spotsOf\}/.test(reader), 'concert mode shows the jumps and no smart button; no spot while marking or in the standalone reader');
+  check(/swapSpots\(spotsOf\(path\), kind, \[\.\.\.aside, \.\.\.spotsKept\(now, pages\)\]\)/.test(reader), 'jumps, or smart buttons, are saved over the list as it is now, so the other kind stays');
   check(/\{!__ORG_STANDALONE__ && <Row Icon=\{Piano\} word="Piano" onClick=/.test(menu) && /<Row Icon=\{CircleHelp\} word="Help"/.test(menu) && /const ReaderPiano = lazy\(\(\) => __ORG_STANDALONE__ \?/.test(reader) && /\{piano && !concert && !draw && \(/.test(reader),
     'the piano and Help are in the menu; the standalone reader has no piano, and concert mode none');
   check(['Landscape double page', 'Sepia effect', 'Show miniatures bar', 'Auto-dismiss menu bars', 'Pencil writes when it touches the page', 'Turn pages with fingers', 'Insert picture', 'Animation', 'Half-page turn', 'Next piece after last page', 'Show next piece title after last page'].every(w => menu.includes(`word="${w}"`))
@@ -1834,7 +1843,7 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /const setlistOn = setRows\.length > 1;/.test(reader)
     && /\{setlistOn && <button type="button" className="dir-part-reader-icon" aria-expanded=\{sheet === 'pieces'\} onClick=\{e => \{ setFind\(''\); openSheet\('pieces', e\.currentTarget\); \}\}/.test(reader)
     && /<ListMusic size=\{22\} aria-hidden \/><\/button>\}/.test(reader)
-    && /pieces\.map\(\(p, i\) => \(\{ no: p\.no, title: p\.title, composer: p\.composer, mark: marks && !pageRef\(marks\.parts, p\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
+    && /pieces\.map\(\(p, i\) => \(\{ no: p\.no, title: p\.title, composer: p\.composer, mark: postedMarks && !pageRef\(postedMarks\.parts, postedPieces\[i\]\.at\) \? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: \(\) => turnTo\(p\.at\) \}\)\)/.test(reader)
     && panel.length > 100 && /\{setlistPanel\}/.test(panel) && /<b className="dir-part-reader-setno" aria-hidden>\{count && \(\(r\.no \?\? i \+ 1\) \|\| ''\)\}<\/b>/.test(list) && /aria-current=\{r\.here \|\| undefined\} disabled=\{!r\.go\} onClick=\{\(\) => go\(r\)\}/.test(list)
     && /word="Previous"/.test(list) && /word="Next"/.test(list) && /const go = \(row\?: \{ go\?: \(\) => void \}\) => \{ closeSheet\(\); row\?\.go\?\.\(\); \};/.test(list)
     && !/piecesList|<h3>Pieces<\/h3>/.test(reader) && marksPanel.length > 100 && !/setRows|setlistPanel/.test(marksPanel)
@@ -1846,12 +1855,12 @@ check(/placedBookmarks\(marks\.parts, pages, prefs\)/.test(reader)
     && foot.indexOf('Previous piece:') > 0 && foot.indexOf('Previous piece:') < foot.indexOf('aria-label={`Setlist:') && foot.indexOf('aria-label={`Setlist:') < foot.indexOf('Next piece:')
     && /disabled=\{!prevRow\?\.go\}/.test(foot) && /disabled=\{!nextRow\?\.go\}/.test(foot) && /data-at="start" role="group" aria-label="Setlist"/.test(foot),
     'the top bar has no Setlist, Prev piece or Next piece; the foot\'s left corner holds previous, Setlist, next (disabled at the ends), and the Setlist opens as a popover above it');
-  check(/setlist\?: readonly SetlistRow\[\];/.test(reader) && /pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader)
-    && /const setOf = \(concertId: string \| undefined, at: Where\): OnSet \| undefined => \{/.test(app) && /place, startPage, set \}/.test(app)
+  check(/setlist\?: readonly SetlistRow\[\];/.test(reader) && /pieces: postedPieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader)
+    && /const setOf = \(concertId: string \| undefined, at: Where\): OnSet \| undefined => \{/.test(app) && /place, startPage, startPlace, set \}/.test(app)
     && /part && \(\(still: \(\) => boolean\) => openPart\(part, title, reading!\.set!\.at, reading!\.opener, undefined, reading!\.set, still\)\)/.test(app)
     && /here: isHere\(\{ mine, \.\.\.row \}\), open: isOpen\(mine\) \? undefined : openOf\(mine\[0\], row\.title\) \}\)\)\}/.test(app),
     'a part opened from a concert carries the concert\'s program, and a tap in its Setlist opens that piece\'s part in the same reader, the way My parts opens it, with the program again');
-  check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks, pieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)
+  check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks: postedMarks, pieces: postedPieces = NO_PIECES, setlist = NO_SETLIST, parts = NO_SETLIST, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)
     && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(app) && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(library)
     && /piece: pieceTitle \}\);/.test(app) && /pieces: numbered\(pieceStarts\(inBook\), c\.front\?\.rows\),\n/.test(app) && /no: p\.tacet \? 0 : \+\+n,/.test(app) && /pieces: pieceStarts\(inBook\),\n/.test(setlists)
     && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece, composer \}\);/.test(setlists),
@@ -2053,13 +2062,13 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     && /\.dir-part-reader-done \{[^}]*background: var\(--rd-mark\); color: var\(--rd-mark-ink\);/.test(css)
     && /\.dir-part-reader\[data-draw\] :is\(\.dir-part-reader-room, \.dir-part-reader-duo\[data-on\] \.dir-part-reader-area\) \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
     'marking shows the bar in the marking colour, with Done filled in it, and frames the page');
-  check(/\{book && <small>\{nowLine\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : onFront \? 'Concert information' : 'Tacet: nothing to play here';/.test(reader)
+  check(/\{book && <small>\{nowLine\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : onFront \? 'Concert information' : onBlank \? 'Blank page' : 'Tacet: nothing to play here';/.test(reader)
     && /<b>\{going \? `Opening \$\{going\.title\}…` : book \? nowLine : title\}<\/b>\{piecesOn && !onFront && <small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
     'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar), and says which piece of how many it is');
   // A layer copied (#reader-layer-copy): its key first, since `send` keeps nothing without one; and never half a layer.
   check(/keys\.current\.set\(space, await markKey\(space\)\);[\s\S]{0,300}const papers = await Promise\.all\([^\n]*\n\s*copied\.forEach\(\(p, i\) => send\(\{ path: space, page: p\.page \}, p\.spill, anew\(p\.strokes, papers\[i\], p\.paper\), from !== null \? p\.sha256 : part\?\.sha256\)\);/.test(reader)
     // A part opened by itself has no count (`wholePart`): what is past the file's last page would be written and never seen.
-    && /fitting\(clip, Math\.min\(part\.count, pages - part\.start \+ 1\)\)/.test(reader) && /keepLayer\(clip\);\s*layerCopied\(\{\}\);\s*const papers = [^\n]*\n\s*if \(keptLayer\(owner\) === clip\) keepLayer\(\{ \.\.\.clip, pages: list\.map\(\(p, i\) => \(\{ \.\.\.p, paper: papers\[i\] \}\)\) \}\);/.test(reader)
+    && /fitting\(clip, countOf\(part\)\)/.test(reader) && /keepLayer\(clip\);\s*layerCopied\(\{\}\);\s*const papers = [^\n]*\n\s*if \(keptLayer\(owner\) === clip\) keepLayer\(\{ \.\.\.clip, pages: list\.map\(\(p, i\) => \(\{ \.\.\.p, paper: papers\[i\] \}\)\) \}\);/.test(reader)
     && /if \(n === null\) setNote\('Its marks are still loading\./.test(readFileSync(new URL('./LayersCard.tsx', import.meta.url), 'utf8')), 'a copied layer is written whole, under a key it has, and only once its marks have loaded');
   check(/\{book \? <ChevronLeft size=\{22\} aria-hidden \/> : <X size=\{22\} aria-hidden \/>\}<span>\{book \? title : 'Close'\}<\/span>/.test(reader), 'the way out says Close beside its X, or in a book its name beside a back arrow');
 
@@ -2606,7 +2615,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader-duo\[data-on\] \{ display: contents; \}\s*\.dir-study-pane \{ display: none; \}/.test(css)
     && /\.dir-part-reader-duo \{ display: contents; \}/.test(css),
     'Print from a part never puts the score beside it on paper, and the stage keeps its layout while no score shows');
-  check(/<div ref=\{duoRef\} className="dir-part-reader-duo" data-on=\{\(scorePath && !concert\) \|\| undefined\}\s/.test(reader) && /const scoreDoor = !viewOnly && onPart \? scoreFor\?\.\(onPart\) : undefined;/.test(reader),
+  check(/<div ref=\{duoRef\} className="dir-part-reader-duo" data-on=\{\(scorePath && !concert\) \|\| undefined\}\s/.test(reader) && /const scoreDoor = !viewOnly && partHere \? scoreFor\?\.\(partHere\) : undefined;/.test(reader),
     'the reader always holds the stage in one box (no remount when the score comes and goes), and offers the score of the part on the page');
 }
 
@@ -2795,7 +2804,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const sc = readFileSync(new URL('./PageScrubber.tsx', import.meta.url), 'utf8');
 check(/setPiano\(true\); if \(rs\.autoHide && !noFinger\) \{ setBarsOff\(true\); setHint\(false\); \}/.test(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8')), 'opening the piano puts the bars away, and a note hidden with them takes no Escape of its own (#reader-piano)');
   check(r.includes('export const BARS_IDLE_MS = 4000;')
-    && r.includes('const quiet = rs.autoHide && !noFinger && !placing && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;')
+    && r.includes('const quiet = rs.autoHide && !noFinger && !placing && !arranging && !barsOff && !draw && !concert && !fingerMode && !picked && !changes && (!toolBox || recording) && !soundCard && !tray && !unlocking && !hint && pages > 0;')
     && r.includes('const idleMs = quiet ? BARS_IDLE_MS : draw && !concert ? rs.closeAfter * 1000 : 0;')
     && r.includes('const idle = useEffectEvent(() => { if (pressing.current || gesture.current) return; if (!quiet) stopDraw(); else { const at = document.activeElement; if (at?.closest(\'.dir-part-reader-foot-sound\') || panel.current?.querySelector(\'.dir-part-reader-scrub-peek\')) return; setBarsOff(true); if (at?.closest(\'.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-scrub, .dir-part-reader-float, .dir-part-reader-tip\')) panel.current?.focus({ preventScroll: true }); } });') && r.includes('if (idleMs && !question && !pressing.current) t = window.setTimeout(idle, quiet && byHand.current ? BARS_TURNED_MS : idleMs);'),
     'the bars hide 4 s after the last touch, never while marking, in concert mode or with something open');
@@ -2828,9 +2837,9 @@ check(/setPiano\(true\); if \(rs\.autoHide && !noFinger\) \{ setBarsOff\(true\);
   check(css.includes('.dir-part-reader { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }')
       && css.includes('.dir-part-reader :is(input, textarea) { -webkit-user-select: text; user-select: text; }'),
     'no word of the reader can be selected under the pen; a box to type in keeps its text');
-  check(r.includes('{rs.minis && doc && pages > 1 && !concert && !draw && (') && r.includes('page={page} hidden={barsOff}') && !sc.includes('scrollIntoView({'),
+  check(r.includes('{rs.minis && eyeDoc && pages > 1 && !concert && !draw && (') && r.includes('page={page} hidden={barsOff}') && !sc.includes('scrollIntoView({'),
     'the page scrubber shows with the bars only, never in concert mode or while marking');
-  check(r.includes('<PageScrubber doc={doc} pages={pages} page={page} hidden={barsOff} lastOn={lastOn} marked={markedPages} starts={startPages}')
+  check(r.includes('<PageScrubber doc={eyeDoc} pages={pages} page={page} hidden={barsOff} lastOn={lastOn} marked={markedPages} starts={startPages}')
     && sc.includes("', a piece begins here'") && sc.includes("', bookmarked'") && sc.includes('onKeyDown={move}'),
     'the one strip shows every page, marks piece starts and bookmarks, and moves by arrow keys without turning the page');
   check(sc.includes('setPointerCapture') && sc.includes('dir-part-reader-scrub-peek') && sc.includes('IntersectionObserver') && sc.includes("if (go !== page) onGo(go)"),

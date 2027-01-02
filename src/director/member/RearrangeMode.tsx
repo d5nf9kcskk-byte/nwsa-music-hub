@@ -60,7 +60,6 @@ export default function RearrangeMode({ name, count, page, ord, picture, onDone,
   const [note, setNote] = useState('');
   const [size, setSize] = useState(1);
   const fitted = fittedOrder(ord, count);
-  const leave = () => { if (!steps.at || window.confirm('Leave without saving your page order?')) onCancel(); };
   const grid = useRef<HTMLDivElement>(null);
   // Opened on the page the reader was at.
   const first = useEffectEvent(() => { const i = list.findIndex(e => e.p === page); if (i > 0) grid.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.scrollIntoView({ block: 'center' }); });
@@ -110,7 +109,7 @@ export default function RearrangeMode({ name, count, page, ord, picture, onDone,
     press.current = held.current = null;
     return had;
   };
-  const box = useModalA11y<HTMLDivElement>(() => { if (dropIt()) return; if (moving) setMoving(false); else leave(); }, true, { closeOnBack: true });
+  const box = useModalA11y<HTMLDivElement>(() => { if (dropIt()) return; if (moving) setMoving(false); else onCancel(); }, true, { closeOnBack: true });
   const follow = () => {
     const at = press.current, h = held.current, el = grid.current;
     if (!at || !h || !el) return;
@@ -200,7 +199,7 @@ export default function RearrangeMode({ name, count, page, ord, picture, onDone,
   return (
     <div ref={box} className="rearr" role="dialog" aria-modal="true" aria-label="Rearrange pages" tabIndex={-1}>
       <header className="rearr-top">
-        <button type="button" className="rearr-text" onClick={leave}>Cancel</button>
+        <button type="button" className="rearr-text" onClick={onCancel}>Cancel</button>
         <h2>Rearrange{name && <small>{name}</small>}</h2>
         <button type="button" className="rearr-text rearr-done" onClick={() => onDone(list)}>Done</button>
       </header>

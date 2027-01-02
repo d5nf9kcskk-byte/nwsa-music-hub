@@ -3,7 +3,9 @@
  * the Rearrange screen's buttons do to it. Run:
  *   node --experimental-strip-types src/director/member/pageOrder.selfcheck.ts
  */
-import { asPosted, broughtBack, copied, fittedOrder, follow, layOrder, movedTo, orderFor, packOrder, placeOf, rawOf, readOrder, takenOut, turnedBox, turnedPages, turnedPt, withBlank, without, type Item, type Order, type OrderPage } from './pageOrder.ts';
+import { inPosted } from './orderedDoc.ts';
+import { pointAt, quarterCut, viewAt } from './pagePoints.ts';
+import { asPosted, broughtBack, copied, eyeRows, pagesOf, spotsKept, spotsShown, fittedOrder, follow, layOrder, movedTo, orderFor, packOrder, placeOf, rawOf, readOrder, takenOut, turnedBox, turnedPages, turnedPt, withBlank, without, type Item, type Order, type OrderPage } from './pageOrder.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -54,6 +56,32 @@ for (const q of [0, 90, 180, 270]) {
   const c = { x: 0.125, y: 0.25, w: 0.5, h: 0.25, r: 2 }, back = turnedBox(turnedBox(c, q), 360 - q);
   check(same(back, c) && turnedBox(c, q).w === (q % 180 ? 0.25 : 0.5), `a crop seen on a turned page, and back (${q})`);
 }
+
+// A page that stands on its side is turned with its marks by the reader, and as a picture by the other screens: all see one page.
+const sheet = { width: 612, height: 792 }, close = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+for (const q of [90, 180, 270]) {
+  const c = quarterCut({ x: 0, y: 0, ...sheet }, q), g = { size: { width: c.width, height: c.height }, ox: c.x, oy: c.y, r: c.r, y0: 0, y1: 1, paper: sheet };
+  const eye = turnedPt(100 / 612, 50 / 792, q);
+  check(close(viewAt(g, 100, 50), eye) && close(pointAt(g, ...eye), [100, 50]), `a mark is seen and a touch lands where the picture of the page has them (${q})`);
+  let m = [2, 0, 0, 2, 0, 0], kept = m;
+  const ctx = { canvas: { width: c.width * 2, height: c.height * 2 }, getTransform: () => ({ a: 2 }), save: () => { kept = m; }, restore: () => { m = kept; },
+    transform: (a: number, b: number, d: number, e: number, x: number, y: number) => { const [A, B, C, D, E, F] = m; m = [A * a + C * b, B * a + D * b, A * d + C * e, B * d + D * e, A * x + C * y + E, B * x + D * y + F]; } };
+  let at = [0, 0];
+  inPosted(ctx as unknown as CanvasRenderingContext2D, q, () => { at = [(m[0] * 100 + m[2] * 50 + m[4]) / ctx.canvas.width, (m[1] * 100 + m[3] * 50 + m[5]) / ctx.canvas.height]; });
+  check(close(at, eye) && m[0] === 2, `and its marks are drawn there (${q})`);
+  // A crop: the same part of the page, the small turn of Straighten kept.
+  const cut = quarterCut({ x: 61.2, y: 79.2, width: 306, height: 198, r: 3 }, q), rows = eyeRows({ x: 61.2, y: 79.2, width: 306, height: 198 }, sheet, q), b = turnedBox({ x: 0.1, y: 0.1, w: 0.5, h: 0.25 }, q);
+  check(cut.r === 3 + q && close([cut.x + cut.width / 2, cut.y + cut.height / 2], [214.2, 178.2]) && close([rows.cut!.y / rows.tall, rows.cut!.height / rows.tall], [b.y, b.h]) && Math.abs(rows.cut!.height - cut.height) < 1e-9, `a crop shows the same part, and the half turn's line goes across it as it is seen (${q})`);
+}
+check(eyeRows(null, sheet, 90).tall === 612 && eyeRows(null, sheet, 180).tall === 792 && eyeRows(null, sheet, 0).cut === null, 'how tall a whole page stands');
+
+// ── Jumps and smart buttons, placed on the pages as they are shown ──
+const spots = [{ p: 1, n: 'a', to: { p: 3 } }, { p: 2 }, { p: 3, to: { p: 2 } }, { p: 3 }, { p: 9 }];
+const on = pagesOf(one, { path: 'c', sha256: '', start: 1, count: Infinity }, 4), seen = spotsShown(spots, on.pages, 4);
+check(same(on, { first: 1, pages: [3, 0, 1, 3] }) && same(pagesOf(null, { path: 'b', sha256: '', start: 6, count: 2 }, 2), { first: 6, pages: [1, 2] }) && same(pagesOf(book, { ...B, start: 6 }, 2), { first: 8, pages: [1, 2] }), 'the pages of one part, in the order they are shown');
+check(same(seen.shown, [{ p: 3, n: 'a', to: { p: 1 } }, { p: 1 }, { p: 5 }]) && same(seen.aside, [{ p: 2 }, { p: 3, to: { p: 2 } }]), `a spot is where its page is; one on a page that is out is set aside; one on a page this copy never had is to be placed again (${JSON.stringify(seen)})`);
+check(same([...spotsKept(seen.shown.slice(0, 2), on.pages), ...seen.aside], [{ p: 1, n: 'a', to: { p: 3 } }, { p: 3 }, { p: 2 }, { p: 3, to: { p: 2 } }]), 'and they are kept by the part\'s own page again, none lost');
+check(same(spotsShown(spots.slice(0, 4), [1, 2, 3, 4], 4).shown, spots.slice(0, 4)), 'with no order of their own, nothing changes');
 
 // ── The screen's buttons ──
 let id = 100;
