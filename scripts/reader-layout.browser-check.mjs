@@ -487,7 +487,7 @@ const scored = async (w, h) => {
   await g.until(`document.querySelector('.dir-reader-rec[data-phase="took"]')`, 15000); await g.tap('Save');
   check(await g.until(`document.querySelector('[data-tool=sounds]')`) && !await g.ev(`document.body.innerText.includes('the piece you began it on')`), `${name}: Save opens the list with the take: it is this piece's`); await g.tap('Close Recordings');
   await g.key('Escape'); if (!await g.ev(`!document.querySelector('.dir-part-reader')`)) await g.key('Escape'); await g.until(`!document.querySelector('.dir-part-reader')`);
-  await g.ev(`[...document.getElementById(piece).querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Flute 1Updated')).click()`); await g.until(HAS('Mark'), 15000); await calm(g);
+  await g.ev(`[...document.getElementById(piece).querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Flute 1Updated')).click()`); await g.until(`${HAS('Mark')} && ${HAS('Recordings of this piece')} && !document.querySelector('.dir-part-reader').closest('[inert]')`, 30_000); await calm(g);
   await g.tap('Recordings of this piece');
   check(await g.until(HAS('Play Slow')) && await g.ev(`!/other pieces/.test(${LIST})`), `${name}: what was added there is with the player's own part of the piece`);
   check(!g.errors.length, `${name}: no errors ${g.errors.slice(0, 2).join(' ')}`); await g.done();
