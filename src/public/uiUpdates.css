@@ -74,7 +74,9 @@
 .pub-cta-btn:active { opacity: 0.9; }
 
 /* ── Ensemble direct buttons ── */
-.pub-ens-btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Two to a line; a name too long for half the width takes what it needs (#no-cut-words). */
+.pub-ens-btn-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.pub-ens-btn-grid > * { flex: 0 1 calc(50% - 5px); box-sizing: border-box; }
 .pub-ens-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 13px 13px;
