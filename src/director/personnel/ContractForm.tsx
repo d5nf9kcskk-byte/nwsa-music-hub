@@ -200,7 +200,8 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
   const [form, setForm] = useState<FormState>(() => stateFrom(contract, person));
   const [opened] = useState(form);
   /** Typed words are asked about before they go, as in New Event. A save still closes at once. */
-  function leave() { askToClose(formChanged(form, opened), onClose); }
+  const typed = formChanged(form, opened);
+  function leave() { askToClose(typed, onClose); }
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -275,7 +276,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
   const templateChoices = templates; // all categories — the tag says which it's written for
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(leave)}>
+    <div className="dir-drawer-overlay" data-typed={typed ? '1' : undefined} {...backdropClose(leave)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={contract ? 'Edit contract' : 'New contract'}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">

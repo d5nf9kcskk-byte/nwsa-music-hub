@@ -47,6 +47,7 @@
   border-top: 1px solid #fecaca;
 }
 .pub-alert-row:first-of-type { border-top: none; }
+.pub-alert-row > span { flex: 1 1 0; min-width: 0; }
 .pub-alert-row svg { margin-left: auto; color: #b91c1c; flex-shrink: 0; }
 .pub-alert-group-in-banner {
   margin: 8px 0 0;

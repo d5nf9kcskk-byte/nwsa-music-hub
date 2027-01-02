@@ -302,7 +302,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
             renderItem={e => (
               <button key={e.id} className={e.status !== 'Cancelled' ? 'dir-today-alert changed' : 'dir-today-alert'} onClick={() => onNavigate('schedule', { date: e.date, eventId: e.id })}>
                 ⚠ {e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: {eventLabel(e)}
-                {noteAfterWord(e.changeNote)}
+                {noteAfterWord(e.changeNote, e.status !== 'Cancelled')}
               </button>
             )}
           />
@@ -495,7 +495,7 @@ function TodayCard({
             ))}
           </div>
         )}
-        {noteAlone(event.changeNote) && <div className="dir-today-change">⚠ {noteAlone(event.changeNote)}</div>}
+        {noteAlone(event.changeNote, !cancelled) && <div className="dir-today-change">⚠ {noteAlone(event.changeNote, !cancelled)}</div>}
         <div className="dir-today-rep">
           <Music size={13} />
           {linkedPieces.length > 0

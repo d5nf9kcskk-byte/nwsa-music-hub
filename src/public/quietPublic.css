@@ -49,7 +49,6 @@
 
 /* ── A student's page ── */
 .pub-changes { margin-top: 12px; }
-.pub-changes .pub-alert-row > span { flex: 1 1 0; min-width: 0; }
 
 /* ── Home ── */
 .pub-next-concert { margin: 12px 0; }

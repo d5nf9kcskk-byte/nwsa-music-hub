@@ -387,7 +387,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               {e.status !== 'Scheduled' && <span className={`dir-event-status ${e.status}`}>{e.status}</span>}
               {e.status === 'Scheduled' && e.changeNote && <span className="dir-today-tag changed">Changed</span>}
             </div>
-            {noteAlone(e.changeNote) && <div className="dir-today-change">⚠ {noteAlone(e.changeNote)}</div>}
+            {noteAlone(e.changeNote, e.status !== 'Cancelled') && <div className="dir-today-change">⚠ {noteAlone(e.changeNote, e.status !== 'Cancelled')}</div>}
             {/* Our slot inside someone else's show — above the meta row,
                 because it changes how to read the time and venue under it. */}
             {e.slot && <div className="dir-event-slot">{e.slot}</div>}

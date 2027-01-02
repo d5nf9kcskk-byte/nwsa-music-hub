@@ -116,7 +116,7 @@ check(!isChanged(fri), 'an untouched call is not marked');
     && !/changeFrom|wasLine|Was /.test(app) && !marks.includes("'Changed'"),
     'the player page marks an updated call "Updated" and never shows its note or what it was');
   const pub = (f: string) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8');
-  check(pub('components/PubEventCard.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? null : noteAlone(changeNoteBesideStatus(e, formatLang()))")
+  check(pub('components/PubEventCard.tsx').includes("{__ORG_PERSONNEL__ && !cancelled ? null : noteAlone(changeNoteBesideStatus(e, formatLang()), !cancelled)")
     && pub('components/PubEventCard.tsx').includes("t(__ORG_PERSONNEL__ ? 'card.updated' : 'card.changed')")
     && pub('components/PubEventCard.tsx').includes("title={__ORG_PERSONNEL__ ? undefined : e.changeLog"),
     'a personnel event card says Updated, with no note and no change log');
@@ -560,7 +560,7 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   const back = readFileSync(new URL('../../shared/overlayBack.ts', import.meta.url), 'utf8');
   check(form.includes('useModalA11y<HTMLDivElement>(() => closeOrAsk(), true')
     && form.split('closeOrAsk}').length - 1 === 2 && form.includes('{...backdropClose(closeOrAsk)}')
-    && form.includes('function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }')
+    && form.includes('const changed = formChanged(form, formBase(event, pieces, defaultDate, initialDraft));') && form.includes('function closeOrAsk() { askToClose(changed, onClose); }')
     && /if \(!changed\) close\(\);\s*else void ask\('Discard changes\?', 'Discard', 'Keep editing'\)\.then\(yes => \{ if \(yes\) close\(\); \}\);/.test(back),
     'Escape, Back, × and Cancel ask "Discard changes?" on a changed form, and Back is armed again when the answer is no');
   check(!/__ORG_PERSONNEL__\s*\?\s*'[^']*—/.test(form) && !/__ORG_PERSONNEL__\s*\?\s*"[^"]*—/.test(form),

@@ -196,4 +196,8 @@ assert(noteAlone('Cancelada: el salón se inundó') === 'El salón se inundó' &
 assert(keepTimes('Sale a las 6:00 p.m. · Patio') === 'Sale a las 6:00\u00a0p.m.\u00a0· Patio' && keepTimes('6:00 PM · Hall') === '6:00\u00a0PM\u00a0· Hall',
   'a time keeps its AM or PM and a line never starts with the dot, in both languages');
 
+assert(noteAlone('Cancelled: brass and percussion', true) === 'Cancelled: brass and percussion' && noteAlone('Cancelado', true) === 'Cancelado' && noteAlone('Changed: now 3:30', true) === 'Now 3:30' && noteAfterWord('Cancelled', true) === '\u00a0· Cancelled',
+  'on a call that is still on, a note that says Cancelled keeps the word');
+assert(keepTimes('Mon, Mar 3 · 3:00 PM – 3:20 PM (20 min)') === 'Mon, Mar 3\u00a0· 3:00\u00a0PM – 3:20\u00a0PM (20\u00a0min)', 'a length in minutes stays whole');
+
 console.log(`changeNoteEs self-check: ok (${checks} checks)`);

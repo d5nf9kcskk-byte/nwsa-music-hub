@@ -142,7 +142,7 @@ function AlertStrip({ onHome }: { onHome: boolean }) {
               <AlertTriangle size={14} style={{ verticalAlign: '-2px' }} />{' '}
               {e.status === 'Cancelled' ? t('alert.cancelledToday') : __ORG_PERSONNEL__ ? 'Updated today' : t('alert.changedToday')}:{' '}
               {e.title || ensName(e.ensembleIds)}
-              {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : noteAfterWord(changeNoteBesideStatus(e, formatLang()))}
+              {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? '' : noteAfterWord(changeNoteBesideStatus(e, formatLang()), e.status !== 'Cancelled')}
             </Link>
           )}
         />

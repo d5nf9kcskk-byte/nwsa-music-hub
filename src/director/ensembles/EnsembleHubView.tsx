@@ -44,15 +44,16 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
   const [addingStudents, setAddingStudents] = useState(false);
 
   const mine = useMemo(
-    () => events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now))
+    () => (__ORG_PERSONNEL__ ? events.filter(e => !isOver(e, today, orgClock(ORG.timezone).now)) : events)
       .filter(e => e.ensembleIds.includes(ensembleId) && e.status !== 'Cancelled' && e.date >= today)
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99')),
     [events, ensembleId, today],
   );
   const isClass = isClassGroup(ensemble ?? { kind: 'ensemble' });
+  const ahead = mine.filter(e => !isOver(e, today, orgClock(ORG.timezone).now));
   const nextMeeting = isClass
-    ? mine.find(e => e.type === 'Class' || e.type === 'Rehearsal')
-    : mine.find(e => e.type === 'Rehearsal');
+    ? ahead.find(e => e.type === 'Class' || e.type === 'Rehearsal')
+    : ahead.find(e => e.type === 'Rehearsal');
   const upcomingConcerts = mine.filter(e => isClass ? e.type !== 'Class' && e.type !== 'Rehearsal' : e.type !== 'Rehearsal').slice(0, 5);
   const rosterCount = students.filter(s => s.status === 'Active' && s.ensembleIds?.includes(ensembleId)).length;
   const myAnnouncements = announcements.filter(a => a.ensembleId === null || a.ensembleId === ensembleId).length;
@@ -198,7 +199,7 @@ export function EnsembleHubView({ ensembleId, onNavigate }: { ensembleId: string
                   {' '}
                   {e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: {e.title || e.type}
                   {'\u00a0· '}{fmtDay(e.date)}
-                  {noteAfterWord(e.changeNote)}
+                  {noteAfterWord(e.changeNote, e.status !== 'Cancelled')}
                 </button>
               )}
             />

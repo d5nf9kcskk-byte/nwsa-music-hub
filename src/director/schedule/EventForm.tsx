@@ -276,7 +276,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
   // through the reverse sync. Merge is add-only and runs once per event.
   const { pieces } = useRepertoire();
   // Hoisted, so the dialog hook above can ask it (#office-guards).
-  function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }
+  const changed = formChanged(form, formBase(event, pieces, defaultDate, initialDraft));
+  function closeOrAsk() { askToClose(changed, onClose); }
   // Equipment counts itself (#equipment-auto): a school counts the live
   // roster here; a personnel org shows the count the server last wrote.
   const equipmentTally = useMemo(
@@ -609,7 +610,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
     // Full screen at every width (Grant, 2026-12-11: "should open into a full
     // page, not a slide-over"): a concert's form runs past twenty fields and a
     // program list, too much for a sheet or a 540px side pane.
-    <div className="dir-drawer-overlay dir-drawer-full" {...backdropClose(closeOrAsk)}>
+    <div className="dir-drawer-overlay dir-drawer-full" data-typed={changed ? '1' : undefined} {...backdropClose(closeOrAsk)}>
       <div className="dir-drawer" data-event-type={form.type} role="dialog" aria-modal="true" aria-label={event ? 'Edit event' : 'New event'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">

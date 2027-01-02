@@ -314,7 +314,7 @@ export function WhosOutView({ initialDate, initialEnsembleId = '', onNavigate }:
                   <div className="dir-sc-ov-title">{o.student!.name}</div>
                   <div className="dir-sc-ov-meta">
                     Lesson pull-out{o.startTime && o.endTime ? `\u00a0· ${keepTimes(formatTimeRange(o.startTime, o.endTime))}` : ''}
-                    {o.reason ? `\u00a0· ${o.reason}` : ''}, back after
+                    {o.reason ? `\u00a0· ${o.reason.trim().replace(/\.$/, '')}` : ''}, back after
                   </div>
                 </div>
               </button>

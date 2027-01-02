@@ -97,7 +97,8 @@ assert(closed === 1, 'a click with no press before it must not close');
     && ev.includes('<button className="dir-drawer-close" onClick={closeOrAsk}>×</button>')
     && ev.includes('<button className="dir-btn dir-btn-ghost" onClick={closeOrAsk}>Cancel</button>')
     && !ev.includes('? closeOrAsk : onClose')
-    && ev.includes('function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }'),
+    && ev.includes('const changed = formChanged(form, formBase(event, pieces, defaultDate, initialDraft));')
+    && ev.includes('function closeOrAsk() { askToClose(changed, onClose); }') && ev.includes("data-typed={changed ? '1' : undefined}"),
   'Edit Event asks on every way out, in every org');
   const ann = readFileSync(new URL('../director/announcements/AnnouncementManager.tsx', import.meta.url), 'utf8');
   const form = ann.slice(ann.indexOf('function AnnouncementForm('));
@@ -114,11 +115,11 @@ assert(closed === 1, 'a click with no press before it must not close');
   const src = (p: string) => readFileSync(new URL(`../director/${p}`, import.meta.url), 'utf8');
   for (const [p, outs] of [['personnel/PersonnelForm.tsx', 4], ['personnel/ContractForm.tsx', 4]] as const) {
     const t = src(p);
-    assert(/function leave\(\) \{ askToClose\(formChanged\(/.test(t) && t.includes('useModalA11y<HTMLDivElement>(() => leave(), true, { closeOnBack: true })')
+    assert(/const typed = formChanged\(/.test(t) && t.includes('function leave() { askToClose(typed, onClose); }') && t.includes("data-typed={typed ? '1' : undefined}") && t.includes('useModalA11y<HTMLDivElement>(() => leave(), true, { closeOnBack: true })')
       && (t.match(/onClick=\{leave\}|backdropClose\(leave\)|\(\) => leave\(\)/g) ?? []).length === outs && !/onClick=\{onClose\}|backdropClose\(onClose\)/.test(t), `${p} asks on every way out`);
   }
   const tpl = src('personnel/ContractTemplatesView.tsx');
-  assert((tpl.match(/leave\(onClose\)|leave\(\(\) => setEditing\(null\)\)/g) ?? []).length === 4 && tpl.includes('askToClose(inEditor && formChanged(draft, opened), go)'), 'the template editor asks on every way out');
+  assert((tpl.match(/leave\(onClose\)|leave\(\(\) => setEditing\(null\)\)/g) ?? []).length === 4 && tpl.includes('const typed = inEditor && formChanged(draft, opened);') && tpl.includes('askToClose(typed, go)') && tpl.includes("data-typed={typed ? '1' : undefined}"), 'the template editor asks on every way out');
   { // The school's piece form is a drawer and AISO's a page: each marks what is typed, and no way out of it skips the question.
     const f = src('repertoire/RepertoireManager.tsx'), form = f.slice(f.indexOf('const leave = '), f.indexOf('function inProgramOrder'));
     assert((form.match(/dataset\.typed = '1'/g) ?? []).length === 2 && form.includes('backdropClose(leave)') && !/(onClick=\{|backdropClose\()onBack/.test(form), 'the piece form asks on both sites');
@@ -128,7 +129,7 @@ assert(closed === 1, 'a click with no press before it must not close');
   // The school's typed forms (Jan 2027, #both-sites): each says so on its root and asks on every way out. A screen with a text
   // box and no `data-typed` is one of these: a search, a part of a form above, a box that saves as it goes, or a form that
   // keeps a draft (the assignment editor, the announcement form).
-  const noQuestion = ['ensembles/EnsembleRosterEditor', 'schedule/EventForm', 'schedule/VenueAddressInput', 'schedule/ChangeNoteEsField', 'assignments/AssignmentsView',
+  const noQuestion = ['ensembles/EnsembleRosterEditor', 'schedule/VenueAddressInput', 'schedule/ChangeNoteEsField', 'assignments/AssignmentsView',
     'assignments/RubricEditor', 'roster/RosterView', 'roster/RosterEmailBar', 'repertoire/RepertoireManager', 'repertoire/PiecePicker', 'announcements/AnnouncementManager',
     'components/LinkPicker', 'components/RichTextArea', 'requests/MemberRequestsView', 'signups/SignupRosterIntake', 'signups/SignupSlotBuilder', 'documents/DocumentsView'];
   const { readdirSync } = await import('node:fs');

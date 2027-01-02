@@ -312,7 +312,7 @@ export function PublicHome() {
               <Link key={e.id} to={`/event/${e.id}`} className="pub-alert-row">
                 <span><strong>{label(e)}</strong>
                 {e.status === 'Cancelled' ? `: ${t('alert.cancelled')}` : ''}
-                {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}` : noteAfterWord(changeNoteFor(e, formatLang()))}</span>
+                {__ORG_PERSONNEL__ && e.status !== 'Cancelled' ? `: ${t('card.updated')}` : noteAfterWord(changeNoteFor(e, formatLang()), e.status !== 'Cancelled')}</span>
                 <ChevronRight size={14} />
               </Link>
             )}

@@ -164,7 +164,7 @@ export function PubEventCard({
           : e.slot && <div className="pub-event-slot">{e.slot}</div>}
 
         {/* A personnel build shows a call's note only when it is cancelled: never what an updated call used to be (#player-no-history). */}
-        {__ORG_PERSONNEL__ && !cancelled ? null : noteAlone(changeNoteBesideStatus(e, formatLang())) && <div className="pub-event-change">⚠ {noteAlone(changeNoteBesideStatus(e, formatLang()))}</div>}
+        {__ORG_PERSONNEL__ && !cancelled ? null : noteAlone(changeNoteBesideStatus(e, formatLang()), !cancelled) && <div className="pub-event-change">⚠ {noteAlone(changeNoteBesideStatus(e, formatLang()), !cancelled)}</div>}
 
         {/* One orchestra: its name on every titled call says nothing. */}
         {__ORG_PERSONNEL__ && Object.keys(ensembleMap).length < 2 ? null : e.title && ensembleObjs.length > 0 && (

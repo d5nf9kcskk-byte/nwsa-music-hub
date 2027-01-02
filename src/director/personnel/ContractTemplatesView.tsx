@@ -126,10 +126,11 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
 
   const inEditor = editing !== null && (editing === 'new' ? true : current !== null);
   /** Typed words are asked about before they go, as in New Event. */
-  function leave(go: () => void) { askToClose(inEditor && formChanged(draft, opened), go); }
+  const typed = inEditor && formChanged(draft, opened);
+  function leave(go: () => void) { askToClose(typed, go); }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(() => leave(onClose))}>
+    <div className="dir-drawer-overlay" data-typed={typed ? '1' : undefined} {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Contract templates">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">

@@ -88,7 +88,7 @@ export function EnsembleAlerts({
                 &nbsp;· {fmtShortDate(e.date)}
                 {e.startTime ? keepTimes(` · ${formatTime(e.startTime)}`) : ''}
                 {/* AISO: no dash, and not "Cancelled" a second time. */}
-                {__ORG_PERSONNEL__ && !cancelled ? '' : noteAfterWord(changeNoteBesideStatus(e, formatLang()))}
+                {__ORG_PERSONNEL__ && !cancelled ? '' : noteAfterWord(changeNoteBesideStatus(e, formatLang()), !cancelled)}
               </span>
             </Link>
           );
