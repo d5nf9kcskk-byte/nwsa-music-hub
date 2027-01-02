@@ -39,6 +39,9 @@
 /* The cards under the bars and the Setlist go back too: shrinkBack.ts puts their holder back, and what is in it shrinks. */
 .dir-part-reader-changes-at[data-open="off"] > :is(.dir-part-reader-sheet, .dir-part-reader-changes), .dir-part-reader-changes-at[data-open="off"]::before { opacity: 0; transition-duration: 180ms; }
 .dir-part-reader-changes-at[data-open="off"] > :is(.dir-part-reader-sheet, .dir-part-reader-changes) { scale: .15; }
+/* Put back, an open group of the menu stays open and does not unroll again. Marking takes the top bar away, and the card goes with it. */
+.dir-part-reader-changes-at[data-open="off"] .dir-part-reader-sub { transition: none; }
+.dir-part-reader[data-draw] > .dir-part-reader-changes-at[data-open="off"] { display: none; }
 /* What a row of the "…" menu opens unrolls under it. */
 .dir-part-reader-sub { transition: grid-template-rows 300ms ease-out; }
 @starting-style {

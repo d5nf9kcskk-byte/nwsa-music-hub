@@ -66,6 +66,8 @@ Where the reader's bars, notes, cards and buttons are. The still page and the ma
   by what is before it), with `data-closing` so that nothing reads it as open; the marking bar's trays, Color and Shapes by
   themselves (#reader-bar-points), so look for a panel there with `:not([data-open="off"])`. Those stand by
   their button (`--back`, a clamp of the panel's own width) and the kit draws their point. A group in the "…" menu is a `Sub`, one box inside a grid row that opens over 300 ms.
+  A card put back keeps its own aim (`openSheet` writes it on the holder before the next one is measured), keeps an open
+  group open, and is not shown at all once marking has begun (the top bar it hung from is gone).
 - **The tuner is there at every width.**
 - **One switch, one knob**: `.dir-part-reader-switch` is one set of rules with one `<i>`. Never a second set, never an
   `::after`: two sets once drew two knobs.

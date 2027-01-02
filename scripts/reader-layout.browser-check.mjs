@@ -366,6 +366,14 @@ const cards = async (w, h) => {
     await sleep(400);
     check(ghost && ghost[0] && ghost[1] === 1 && Math.abs(ghost[2] - stood) < 2 && await m.ev(`!document.querySelector('${card}')`), `${name}: shut, ${card} shrinks where it stood and is gone (${ghost}, stood at ${stood})`);
   }
+  // From one card to the next, the one leaving stays where it was; marking starts with no card left over the page.
+  await m.ev(`document.querySelector('.dir-part-reader-now').click()`); await sleep(500);
+  const left = () => m.ev(`Math.round(document.querySelector('[data-at="title"]').offsetLeft)`), from = await left();
+  await m.ev(`document.querySelector('[aria-label="More"]').click()`); await sleep(20);
+  const went = await left(); await sleep(500);
+  check(Math.abs(went - from) < 2, `${name}: the title card leaves from where it stood (${from}, ${went})`);
+  await m.ev(`document.querySelector('.dir-part-reader-markbtn').click()`); await sleep(20);
+  check(await m.ev(`(() => { const c = document.querySelector('.dir-part-reader-menu'); return !c || !c.getClientRects().length; })()`), `${name}: Mark takes the menu away at once`);
   await m.done();
   const q = await open(w, h); await q.ev(`document.querySelector('.dir-part-reader-now').click()`);
   check(await q.ev(`!document.getAnimations().some(a => a.effect.target.closest('.dir-part-reader-changes-at')) && document.querySelector('[data-at="title"]').getBoundingClientRect().width > 200`), `${name}: with reduced motion a panel is just there`);

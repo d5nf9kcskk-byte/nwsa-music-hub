@@ -1174,7 +1174,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Where the "…" menu is: its list, or one of Settings' pages, or Piece details (#reader-newzik). */
   const [menuAt, setMenuAt] = useState<MenuPage>('root');
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
-  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); } aimAt({ currentTarget: el }, '--rd-sheet-aim'); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
+  const openSheet = (s: Sheet, el: HTMLButtonElement) => { setSoundCard(''); if (s === 'file') { setMenuAt('root'); setMenuOpen(null); }
+    // A card on its way out keeps its own button (#reader-cards): the next aim is the new card's only.
+    panel.current?.querySelectorAll<HTMLElement>('.dir-part-reader-changes-at:not([data-closing])').forEach(h => h.style.setProperty('--rd-sheet-aim', document.documentElement.style.getPropertyValue('--rd-sheet-aim'))); aimAt({ currentTarget: el }, '--rd-sheet-aim'); toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
   /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
   const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
   // Where the marking tools sit (#reader-toolbar): always floating over the page, as high or low as they were left, kept on
