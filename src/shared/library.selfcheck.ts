@@ -35,6 +35,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'recBegin', 'recCommit', 'recDelete', 'recShare', 'recUnshare', 'shared', 'sharedSound', 'print', 'picture'];
   check(ops.every(op => libraryOp('on', op) === 'ok'), 'reader on: every library op');
   check(libraryOp('read-only', 'calls') === 'ok' && libraryOp('off', 'calls') === 'off', 'who a concert calls, for assigning parts (#office-assign), is not the reader\'s to lock, and there is none with no reader');
+  check(libraryOp('read-only', 'rehearsal') === 'ok' && libraryOp('off', 'rehearsal') === 'off', 'nor is who is at a rehearsal (#rehearsal-panel)');
   check(ops.every(op => libraryOp('off', op) === 'off') && libraryOp(undefined, 'begin') === 'off' && libraryOp('ON', 'begin') === 'off', 'no reader (or an unknown state): no library');
   check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,recDelete,recUnshare,shared,sharedSound,print,picture' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
     'reader read-only: a person may delete a piece, take its audio off, delete a recording, decline an offer and have a picture\'s link taken off, and the office may print a batch; nothing else');

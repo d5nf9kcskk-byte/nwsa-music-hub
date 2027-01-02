@@ -19,7 +19,7 @@ import { scoreOrderRank } from '../scoreOrder.ts';
 import { instrumentFamily } from '../../shared/instrumentFamily.ts';
 import { partIsMine } from '../../shared/memberView.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
-import { nextConcert, peopleAt, rehearsalNow, seatedAt } from './personnelOrder.ts';
+import { isRehearsal, nextConcert, peopleAt, rehearsalNow, seatedAt } from './personnelOrder.ts';
 import type { CalendarEvent, Contract, Personnel } from '../types.ts';
 import { readFileSync } from 'node:fs';
 
@@ -419,6 +419,12 @@ assert(nextConcert(nextCal, '2027-01-05')?.id === 'early' && nextConcert(nextCal
   assert(on('08:00') === 'a' && on('10:30') === 'a' && on('13:29') === 'a' && on('13:30') === 'b', 'the first rehearsal stays an hour past its end, then the next one comes');
   assert(on('16:59') === 'b' && on('17:00') === 'd' && on('22:30', '2027-01-10') === undefined, 'the last of the day gives way to the next day, and after the last there is none');
   assert(on('12:10', '2027-01-09', [day('a', '2027-01-09', '10:00', '12:00'), day('b', '2027-01-09', '12:10', '14:00')]) === 'b', 'one that has started takes over from one running over');
+  const both = [day('full', '2027-01-09', '10:00', '13:00'), day('sec', '2027-01-09', '11:00', '11:30'), day('tom', '2027-01-10', '10:00', '13:00')];
+  assert(['10:30', '12:30', '12:59', '13:30'].every(t => on(t, '2027-01-09', both) === 'full') && on('14:00', '2027-01-09', both) === 'tom', 'a shorter one inside a longer one does not end the longer');
+  const photo = [day('photo', '2027-01-09'), day('dress', '2027-01-09', '19:00', '22:00')];
+  assert(on('09:00', '2027-01-09', photo) === 'dress' && on('18:45', '2027-01-09', photo) === 'dress' && on('09:00', '2027-01-08', photo) === 'dress', 'one with no time gives way to the one that has a time, that day and the day before');
+  assert(on('23:30', '2027-01-09', [day('late', '2027-01-09', '21:00', '00:30')]) === 'late', 'one that ends past midnight is still on');
+  assert(isRehearsal({ type: 'Sectional', status: 'Scheduled' }) && !isRehearsal({ type: 'Event', status: 'Scheduled' }) && !isRehearsal({ type: 'Concert', status: 'Scheduled' }) && !isRehearsal({ type: 'Rehearsal', status: 'Cancelled' }), 'rehearsals and sectionals only, and none that is cancelled');
   assert(on('20:00', '2027-01-09', [day('x', '2027-01-09')]) === 'x' && on('23:59', '2027-01-09', [day('x', '2027-01-09', '21:00', '23:30')]) === 'x', 'no end time lasts the day, and a late one does not wrap past midnight');
   // Who is there, as the roll lists them: called by contract, archived left out, in score order, at the concert's chair.
   const P = (id: string, section: string, seat: number, more = {}) => ({ id, name: id, section, instrument: section, seat, status: 'Contracted', ensembleIds: ['o'], ...more }) as Parameters<typeof peopleAt>[2][number];
@@ -427,6 +433,8 @@ assert(nextConcert(nextCal, '2027-01-05')?.id === 'early' && nextConcert(nextCal
   const paper = (...ids: string[]) => ids.map(id => ({ id: `k-${id}`, personnelId: id, status: 'Signed', scope: 'per-service', eventIds: ['c'], category: 'chair' })) as unknown as Parameters<typeof peopleAt>[3];
   const ids = (contracts: Parameters<typeof peopleAt>[3], everyone = false) => peopleAt(call, [show], people, contracts, [{ id: 'c', principals: [{ section: 'Flute', personnelId: 'fl2' }] }], everyone).map(p => p.id).join();
   assert(ids(paper('vln', 'fl1', 'fl2', 'gone')) === 'fl2,fl1,vln' && ids(paper('vln')) === 'vln', `a rehearsal has the people its concert's contracts call: ${ids(paper('vln', 'fl1', 'fl2', 'gone'))}`);
+  const off = { ...show, id: 'c2', date: '2027-01-16', status: 'Cancelled' as const }, twice = [{ ...paper('vln')[0], eventIds: ['c', 'c2'] }] as Parameters<typeof peopleAt>[3];
+  assert(peopleAt(call, [show, off], people, twice, []).map(p => p.id).join() === 'vln', 'a contract that also names a cancelled concert still calls its player to this rehearsal');
   assert(ids([]) === 'fl2,fl1,vln' && ids(paper('vln'), true) === 'fl2,fl1,vln', 'with no contracts on it, or everyone asked for, the orchestra');
 }
 assert(nextSeat(dc[1].people) === 3, 'the next Flute chair counts her');

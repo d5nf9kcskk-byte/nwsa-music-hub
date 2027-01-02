@@ -38,7 +38,7 @@ import { LIBRARY, MARK_IMAGES, notePartOpened, partsOpened, clearParts, deletePa
 import { isDithered, isSha256, unpackPages, type PageImage, type PageSize } from '../../shared/pageBundle';
 import { bookSpans, markKey, pageRef, partWords, pieceStarts, wholePart, type PartSpan, type BookPiece, type LayerSeat, type ReaderMarks } from './partPages';
 import type { ScoreDoor } from './StudyView';
-import { calledIds, rehearsalNow, withPodium } from '../personnel/personnelOrder';
+import { calledIds, isRehearsal, rehearsalNow, withPodium } from '../personnel/personnelOrder';
 import { askPlayers } from '../personnel/rehearsalPeople';
 import type { RowOf } from '../personnel/RehearsalPanel';
 import { displayName, firstName } from '../../shared/personName';
@@ -1075,7 +1075,7 @@ export default function MemberApp({ user, signOut, preview, previewLoading, staf
   };
   /** The rehearsals this person conducts (#rehearsal-panel): theirs are the order and the players, one tap away in the
    *  reader. From every call, not `calls`: a rehearsal that runs over its end is still the one they are in. */
-  const podium = useMemo(() => allCalls.filter(e => e.podium && e.type !== 'Concert' && !isCancelled(e)), [allCalls]);
+  const podium = useMemo(() => allCalls.filter(e => e.podium && isRehearsal(e)), [allCalls]);
   // Asked for as a score opens, so the players are there when the hall has no signal.
   const askAt = reading && !preview ? rehearsalNow(podium, today, nowAt)?.id : undefined;
   useEffect(() => { if (askAt) void askPlayers('memberPart', askAt).catch(() => {}); }, [askAt]);

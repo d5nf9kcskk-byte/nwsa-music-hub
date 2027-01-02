@@ -271,17 +271,21 @@ export function defaultService<T extends Timed>(sorted: T[], today: string, now:
   }) ?? sorted[sorted.length - 1];
 }
 
+/** What the Rehearsal panel shows (#rehearsal-panel): a rehearsal still on the calendar. Not a concert, nor a reception the orchestra is asked to. */
+export const isRehearsal = (e: Pick<CalendarEvent, 'type' | 'status'>): boolean =>
+  (e.type === 'Rehearsal' || e.type === 'Sectional') && e.status !== 'Cancelled';
+
 /**
- * The rehearsal the conductor is in (#rehearsal-panel), else the next one. Rehearsals run over, so one that has ended
- * stays for an hour, unless the next one that day has started. Undefined: none is left.
+ * The rehearsal the conductor is in, else the next one. Rehearsals run over, so one that has ended stays for an hour,
+ * unless the next one that day has started. One with no time set gives way to any that day with a time. Undefined: none is left.
  */
 export function rehearsalNow<T extends Timed>(services: readonly T[], today: string, now: string): T | undefined {
-  const sorted = [...services].sort(byWhen);
-  return sorted.find((e, i) => {
-    if (e.date !== today) return e.date > today;
-    const next = sorted[i + 1];
-    const over = e.endTime ? `${String(Number(e.endTime.slice(0, 2)) + 1).padStart(2, '0')}${e.endTime.slice(2)}` : '24:00';
-    const starts = (next?.date === today && next.startTime) || '24:00';
-    return now < over && now < starts;
-  });
+  const sorted = [...services].sort(byWhen), day = sorted.filter(e => e.date === today), timed = day.filter(e => e.startTime);
+  const on = timed.find(e => {
+    const starts = e.startTime ?? '', ends = e.endTime && e.endTime > starts ? e.endTime : ''; // an end past midnight is no end today
+    const next = timed.find(n => (ends ? n.startTime! >= ends : n.startTime! > starts))?.startTime ?? '24:00';
+    return now < (ends || next) || (now < next && now < `${String(Number(ends.slice(0, 2)) + 1).padStart(2, '0')}${ends.slice(2)}`);
+  }) ?? (timed.length ? undefined : day[0]);
+  const later = sorted.filter(e => e.date > today);
+  return on ?? (later.length ? rehearsalNow(later, later[0].date, '00:00') : undefined);
 }

@@ -2879,12 +2879,15 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\{!concert && !draw && sheet === 'rehearsal' && rehearsal && \(/.test(reader),
     'one button in the top bar opens the rehearsal panel, and there is none in concert mode, while marking, or with no panel to show');
   check(panel.includes('id="rehearsal-order"') && panel.includes('id="rehearsal-people"') && !/role="tab"|<Fold|<details/.test(panel), 'the order and the players are on the one panel: no switch and no fold between them');
-  check(/const podium = useMemo\(\(\) => allCalls\.filter\(e => e\.podium && e\.type !== 'Concert' && !isCancelled\(e\)\), \[allCalls\]\);/.test(app) && /: podium\.length \? \(rowOf: RowOf\)/.test(app) && /: undefined;\n {2}\/\/ The player's requests/.test(app),
+  check(/const podium = useMemo\(\(\) => allCalls\.filter\(e => e\.podium && isRehearsal\(e\)\), \[allCalls\]\);/.test(app) && /: podium\.length \? \(rowOf: RowOf\)/.test(app) && /: undefined;\n {2}\/\/ The player's requests/.test(app),
     'signed in as a player, only a person who conducts a coming rehearsal has the button');
   check(lib.includes("OfficeRehearsal && owner.startsWith('staff:') ? { rehearsal:") && shared.includes('__ORG_PERSONNEL__ && OfficeRehearsal ? { rehearsal:') && lib.includes('const OfficeRehearsal = __ORG_STANDALONE__ ? null : lazy('),
     'the office has it at every door to the reader; the school and the standalone reader never load it');
+  check(/<PanelGuard>\{rehearsal\(p => \{/.test(reader) && /if \(!__ORG_STANDALONE__ && rehearses\) void import\('\.\.\/personnel\/RehearsalPanel'\)/.test(reader), 'the panel\'s file is fetched as the music opens, and if it does not load the score stays up');
+  check(panel.includes("const concerts = useMemo(() => events.filter(e => e.type === 'Concert'), [events]);"), 'the office\'s panel asks who is called with every concert, a cancelled one too, as Take Roll does');
+  check(/if \(e instanceof LibraryRefused\) kept\.delete\(key\);/.test(ask), 'once the Hub refuses, the names it gave before are not shown');
   check(!/localStorage|indexedDB|sessionStorage|putPart/.test(ask + panel), 'other people\'s names are kept in memory only, never on the device');
-  check(src('../../public/PlayerPrivacy.tsx').includes('The conductor of a rehearsal sees, for that rehearsal, the names, instruments and chairs of the players called to it.'), 'the privacy page says what a conductor sees');
+  check(src('../../public/PlayerPrivacy.tsx').includes('The conductor of a rehearsal, and the librarian, see the names, instruments and chairs of the players for it.'), 'the privacy page says what a conductor sees');
 }
 
 // Links to the player page (#player-links; Grant, 2026-12-20): a post's link lands a player on their own section.

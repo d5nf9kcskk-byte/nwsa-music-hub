@@ -6,9 +6,12 @@
 .dir-rehearsal-lists { display: grid; gap: 14px; }
 .dir-rehearsal-lists h3 { margin: 4px 6px; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 .dir-rehearsal-lists .dir-part-reader-setlist { max-height: none; overflow: visible; }
+/* A piece that cannot be opened from here is words: no arrow, and lighter than one that can. */
+.dir-rehearsal-lists .dir-part-reader-setlist > li > button:disabled:not([aria-current]) { font-weight: 500; }
 .dir-rehearsal-note, .dir-rehearsal-words { margin: 4px 6px; font-size: var(--m-15); line-height: 1.4; overflow-wrap: anywhere; }
 .dir-rehearsal-note { color: var(--dir-text-muted); }
-.dir-rehearsal-words { white-space: pre-wrap; }
+p.dir-rehearsal-words { white-space: pre-wrap; }
+.dir-rehearsal-words > :first-child { margin-top: 0; }
 .dir-rehearsal-people { columns: 180px; column-gap: 16px; padding: 0 6px; }
 .dir-rehearsal-people > div { padding-bottom: 10px; }
 .dir-rehearsal-people h4 { margin: 0 0 2px; break-after: avoid; font-size: var(--m-15); font-weight: 800; }

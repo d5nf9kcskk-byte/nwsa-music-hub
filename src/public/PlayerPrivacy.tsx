@@ -73,7 +73,7 @@ export default function PlayerPrivacy() {
               <li>The office staff who book and pay players, and the executive director. The office also keeps the roster in its own spreadsheet, which the Hub keeps up to date.</li>
               <li>You, when you sign in: your own calls, parts, contracts, payments and messages, and your email, phone, mailing address and how you are paid, which you can change yourself under My profile. Other players do not see your record.</li>
               <li>A section's principal on a concert sees, for that concert, the names and chairs of the players in their section and who plays each of the section's parts. They can choose who plays each part. Nothing else of your record is shown to them, and the office sees every change.</li>
-              <li>The conductor of a rehearsal sees, for that rehearsal, the names, instruments and chairs of the players called to it. A conductor who signs in as a player sees nothing else of your record.</li>
+              <li>The conductor of a rehearsal, and the librarian, see the names, instruments and chairs of the players for it. A conductor who signs in as a player sees nothing else of your record.</li>
               <li>Only the Hub's owner sees the list of sign-in times, the history of changes and the record of parts opened.</li>
               <li>Your requests and problem reports, and any screenshot you add, are seen only by you and the office staff who answer them. When you send a sick notice the office is also emailed your name and which rehearsal or concert it is for, never what you wrote.</li>
               <li>Your marks on your parts are shown only to you. The office's screens do not show them.</li>

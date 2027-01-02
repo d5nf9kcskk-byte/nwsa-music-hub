@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Component, Suspense, lazy, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
   CopyPlus, X, Download, Printer, Share, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
@@ -731,6 +731,12 @@ const RearrangeMode = lazy(() => __ORG_STANDALONE__ ? Promise.reject(new Error('
 const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
   .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
 
+/** What a door hands the reader to show (#rehearsal-panel) never takes the page down: its file may not load with no signal. */
+class PanelGuard extends Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? <p role="alert">This did not load. Check your internet, then close the Hub and open it again.</p> : this.props.children; }
+}
 function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose: () => void }) {
   return (
     <div className="dir-part-reader-changes-at" hidden={!tool}>
@@ -885,8 +891,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  the piece on the page, for any concert it is on. Absent: no Assign button (players, everyone else). */
   assign?: (path: string | undefined) => React.ReactNode;
   /** The conductor and the office (#rehearsal-panel): this rehearsal's order and its players, one tap away while reading.
-   *  It is handed the program's row for a piece by its title, so a tap on the order opens that piece. Absent: no button. */
-  rehearsal?: (rowOf: (title: string) => { here: boolean; go?: () => void } | undefined) => React.ReactNode;
+   *  It is handed the program's row for a piece by its title (two of one title: by composer), so a tap on the order opens that piece. Absent: no button. */
+  rehearsal?: (rowOf: (piece: { title: string; composer?: string }) => { here: boolean; go?: () => void } | undefined) => React.ReactNode;
 }) {
   /** Whose setup this is. The device's copy is made theirs before anything below reads it (#reader-setup). */
   const [account] = useState(() => { const who = setupAccount(); try { if (who) openSetup(localStorage, who); } catch { /* no storage */ } return who; });
@@ -4469,6 +4475,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     ? pieces.map((p, i) => ({ no: p.no, title: p.title, composer: p.composer, mark: postedMarks && !pageRef(postedMarks.parts, postedPieces[i].at) ? 'Tacet' : undefined, here: i >= fromPiece && i <= toPiece, go: () => turnTo(p.at) }))
     : setlist.length > 1 ? setlist.map(s => ({ no: s.no, title: s.title, by: s.by, composer: s.composer, mark: s.mark, here: !!s.here, go: travel(s) })) : [];
   const setlistOn = setRows.length > 1;
+  // The Rehearsal panel's own file, fetched as the music opens: the hall may have no signal by the time it is wanted.
+  const rehearses = !!rehearsal;
+  useEffect(() => { if (!__ORG_STANDALONE__ && rehearses) void import('../personnel/RehearsalPanel').catch(() => {}); }, [rehearses]);
   const partRows = parts.length > 1 ? parts.map(s => ({ title: s.title, here: !!s.here, go: travel(s) })) : [];
   /** The title is a button (#reader-title) once there is another part or piece to go to. */
   const titled = setlistOn || partRows.length > 0;
@@ -5201,7 +5210,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && !draw && sheet === 'rehearsal' && rehearsal && (
         <div ref={shrinkBack} className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-rehearsal" role="group" aria-label="Rehearsal order and personnel">
-            {rehearsal(title => { const r = setRows.find(x => x.title === title); return r && { here: r.here, go: r.go && (() => go(r)) }; })}
+            <PanelGuard>{rehearsal(p => {
+              const same = setRows.filter(r => r.title === p.title), r = same.length > 1 ? same.find(x => x.composer === p.composer) : same[0];
+              return r && { here: r.here, go: r.go && (() => go(r)) };
+            })}</PanelGuard>
           </div>
         </div>
       )}

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import './rehearsal.css';
 import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
-import { displayName } from '../../shared/personName';
+import { displayName, firstName } from '../../shared/personName';
 import { plainError } from '../../shared/plainError';
 import { Pick } from '../../shared/Pick';
+import { NotesText } from '../../public/components/NotesText';
 import { db } from '../firebase';
 import { useCurrentDirector } from '../currentDirector';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
@@ -17,11 +19,11 @@ import { seesPayroll } from '../scopedRoles';
 import { formatDate, formatTime, formatTimeRange, keepTimes } from '../utils';
 import type { CalendarEvent, RepertoirePiece } from '../types';
 import { rehearsalPieces } from './concertRoster';
-import { byWhen, isRollMark, peopleAt, rehearsalNow, seatLabel } from './personnelOrder';
+import { byWhen, isRehearsal, isRollMark, peopleAt, rehearsalNow, seatLabel } from './personnelOrder';
 import { askPlayers, keptPlayers, type RehearsalPlayer } from './rehearsalPeople';
 
-/** The reader's own row for a piece, by its title: whether it is the one on the page, and the way to it when it can be opened from here. */
-export type RowOf = (title: string) => { here: boolean; go?: () => void } | undefined;
+/** The reader's own row for a piece: whether it is the one on the page, and the way to it when it can be opened from here. */
+export type RowOf = (piece: { title: string; composer?: string }) => { here: boolean; go?: () => void } | undefined;
 
 const day = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -32,11 +34,11 @@ const day = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day
  * opens on the rehearsal going on now, else the next one; the name at the top picks another.
  *
  * `services`: the rehearsals it may show. `concerts`: where a rehearsal with no order of its own takes its program.
- * `people`: from the roster this person reads. `fetchPeople`: for one who may not, from the Hub.
+ * `people`: from the roster this person reads, undefined until it has come. `fetchPeople`: for one who may not, from the Hub.
  */
 export function RehearsalPanel({ services, concerts, pieces, rowOf, people, fetchPeople }: {
   services: readonly CalendarEvent[]; concerts: readonly CalendarEvent[]; pieces: RepertoirePiece[]; rowOf: RowOf;
-  people?: (service: CalendarEvent) => RehearsalPlayer[]; fetchPeople?: (eventId: string) => Promise<RehearsalPlayer[]>;
+  people?: (service: CalendarEvent) => RehearsalPlayer[] | undefined; fetchPeople?: (eventId: string) => Promise<RehearsalPlayer[]>;
 }) {
   const [picked, setPicked] = useState('');
   // The clock as the panel opened: a rehearsal that ends while it is read stays.
@@ -83,12 +85,13 @@ export function RehearsalPanel({ services, concerts, pieces, rowOf, people, fetc
           {order ? (
             <ol className="dir-part-reader-list dir-part-reader-setlist">
               {order.list.map((p, i) => {
-                const row = rowOf(p.title);
+                const row = rowOf(p);
                 return (
                   <li key={p.id}>
                     <button type="button" aria-current={row?.here || undefined} disabled={!row?.go} onClick={row?.go}>
                       <b className="dir-part-reader-setno" aria-hidden>{i + 1}</b>
                       <span>{p.title}{p.composer && <small>{p.composer}</small>}</span>
+                      {row?.go && !row.here && <ChevronRight size={18} aria-hidden />}
                     </button>
                   </li>
                 );
@@ -96,7 +99,7 @@ export function RehearsalPanel({ services, concerts, pieces, rowOf, people, fetc
             </ol>
           ) : !at.repertoire && <p className="dir-rehearsal-note">No pieces are listed for this rehearsal.</p>}
           {!order && at.repertoire && <p className="dir-rehearsal-words">{at.repertoire}</p>}
-          {at.notes && <><h3>Notes</h3><p className="dir-rehearsal-words">{at.notes}</p></>}
+          {at.notes && <><h3>Notes</h3><div className="dir-rehearsal-words"><NotesText text={at.notes} /></div></>}
         </section>
         <section aria-labelledby="rehearsal-people">
           <h3 id="rehearsal-people">Personnel{players?.length ? ` (${players.length})` : ''}</h3>
@@ -111,7 +114,7 @@ export function RehearsalPanel({ services, concerts, pieces, rowOf, people, fetc
                 <ul>
                   {s.list.map(p => (
                     <li key={p.id}>
-                      <span>{displayName(p.name)}{p.preferredName && !displayName(p.name).startsWith(p.preferredName) && ` (${p.preferredName})`}</span>
+                      <span>{displayName(p.name)}{p.preferredName && p.preferredName !== firstName(p.name) && ` (${p.preferredName})`}</span>
                       <span><small>{seatLabel(p)}</small>{isRollMark(p.mark) && <b>{p.mark}</b>}</span>
                     </li>
                   ))}
@@ -138,14 +141,14 @@ export default function OfficeRehearsal({ rowOf }: { rowOf: RowOf }) {
   const { contracts, loading: contractsLoading } = useContracts();
   const { concertDocs } = useConcertPersonnel();
   const { records } = useServiceAttendance();
-  const live = useMemo(() => events.filter(e => e.status !== 'Cancelled' && e.ensembleIds.length > 0), [events]);
-  const concerts = useMemo(() => live.filter(e => e.type === 'Concert'), [live]);
-  const services = useMemo(() => live.filter(e => e.type !== 'Concert'), [live]);
+  // Every concert, a cancelled one too, as Take Roll asks: a contract that names one still calls its player to the rest.
+  const concerts = useMemo(() => events.filter(e => e.type === 'Concert'), [events]);
+  const services = useMemo(() => events.filter(e => isRehearsal(e) && e.ensembleIds.length > 0), [events]);
   if (loading || (payroll && (rosterLoading || contractsLoading))) return <p className="dir-rehearsal-note" role="status">Loading…</p>;
   return (
     <RehearsalPanel services={services} concerts={concerts} pieces={pieces} rowOf={rowOf}
-      {...(payroll ? { people: (e: CalendarEvent) => peopleAt(e, concerts, personnel, contracts, concertDocs)
-        .map(p => ({ ...p, mark: records.find(r => r.eventId === e.id && r.personnelId === p.id)?.status })) }
+      {...(payroll ? { people: (e: CalendarEvent) => (personnel.length ? peopleAt(e, concerts, personnel, contracts, concertDocs)
+        .map(p => ({ ...p, mark: records.find(r => r.eventId === e.id && r.personnelId === p.id)?.status })) : undefined) }
         : { fetchPeople: (eventId: string) => askPlayers('memberLibrary', eventId) })} />
   );
 }

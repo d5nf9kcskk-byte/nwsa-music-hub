@@ -13,8 +13,13 @@ export const keptPlayers = (eventId: string) => kept.get(keyOf(eventId));
  *  calls they conduct) or the Librarian (`memberLibrary`). Names and chairs only (functions/src/officeCalls.ts). */
 export async function askPlayers(fn: 'memberPart' | 'memberLibrary', eventId: string): Promise<RehearsalPlayer[]> {
   const key = keyOf(eventId);
-  const { call } = await import('../member/libraryStore');
-  const { players } = await call<{ players: RehearsalPlayer[] }>('rehearsal', { eventId }, fn);
-  kept.set(key, players);
-  return players;
+  const { call, LibraryRefused } = await import('../member/libraryStore');
+  try {
+    const { players } = await call<{ players: RehearsalPlayer[] }>('rehearsal', { eventId }, fn);
+    kept.set(key, players);
+    return players;
+  } catch (e) {
+    if (e instanceof LibraryRefused) kept.delete(key); // the Hub said no: what it said before is not shown either
+    throw e;
+  }
 }
