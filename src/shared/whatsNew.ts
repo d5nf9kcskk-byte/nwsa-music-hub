@@ -4525,5 +4525,30 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Calendar subscription links (Add to Calendar) are working again. They went briefly dead this morning when the same allowance stopped the feed files from being built.',
     ],
   },
+  {
+    id: '2027-01-02-stalled-uploads',
+    date: '2027-01-02',
+    title: 'Lost the internet while sending a file? The Hub tells you',
+    audience: 'both',
+    expires: '2027-01-16',
+    bullets: [
+      'If the connection drops while a file is going up, you see a message in about half a minute. Before, the bar could sit still for ten minutes.',
+      'What you typed and the file you picked stay. Press the button again when you are back online. A video carries on from where it stopped.',
+      'A slow connection is fine: as long as you are online, it keeps going.',
+    ],
+  },
 ] satisfies WhatsNewEntry[]),
+  // A lost connection while a file goes up (#stalled-uploads). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-stalled-uploads-office',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Lost the internet while sending a file? The Hub tells you',
+    audience: 'staff' as const,
+    expires: '2027-01-16',
+    bullets: [
+      'If the connection drops while a file is going up, you see a message in about half a minute. Before, the bar could sit still for ten minutes.',
+      'The file you picked is kept: press Try again when you are back online. A slow connection is never cut off.',
+    ],
+  }] : []),
 ];

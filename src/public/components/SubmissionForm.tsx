@@ -1,13 +1,15 @@
 import { plainError } from '../../shared/plainError';
 import { Pick } from '../../shared/Pick';
 import { useEffect, useRef, useState } from 'react';
-import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref as storageRef, getDownloadURL } from 'firebase/storage';
 import { storage } from '../../director/firebaseAuth';
 import { VideoRecorder } from '../../shared/components/VideoRecorder';
 import { submitAssignmentVideo, newSubmissionId } from '../../director/hooks/useAssignmentSubmissions';
 import { usePublicSubmissionReceipts } from '../hooks/usePublicSubmissionReceipts';
 import { primaryStudent, rememberStudent } from '../../shared/identity';
-import { withRetry } from '../../shared/withRetry';
+import { LOST, withRetry } from '../../shared/withRetry';
+import { orLost } from '../../shared/orLost';
+import { putFile } from '../../shared/putFile';
 import { chunkCountFor } from '../../shared/submissionChunks';
 import { isBlankVideoFile } from '../../shared/blankVideo';
 import {
@@ -166,19 +168,8 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
   async function uploadToStorage(blob: Blob, fileName: string): Promise<{ url: string; size: number }> {
     if (!storage) throw new Error('Storage not configured');
     const path = `submissions/${assignment.id}/${selectedStudentId}/${Date.now()}-${fileName}`;
-    const sRef = storageRef(storage, path);
-    const task = uploadBytesResumable(sRef, blob, { contentType: blob.type || 'video/mp4' });
-    return new Promise((resolve, reject) => {
-      task.on(
-        'state_changed',
-        snap => setUploadProgress(Math.round(snap.bytesTransferred / snap.totalBytes * 100)),
-        reject,
-        async () => {
-          const url = await getDownloadURL(task.snapshot.ref);
-          resolve({ url, size: task.snapshot.totalBytes });
-        },
-      );
-    });
+    const sent = await putFile(storageRef(storage, path), blob, { contentType: blob.type || 'video/mp4' }, done => setUploadProgress(Math.round(done * 100)));
+    return { url: await orLost(getDownloadURL(sent.ref)), size: sent.totalBytes };
   }
 
   /** The recorder hands over a finished take — stage it, never send it. */
@@ -328,7 +319,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
     // Generated up front so every retry below writes the SAME doc instead
     // of minting a new one each attempt.
     const submissionId = newSubmissionId();
-    await withRetry(() => submitAssignmentVideo({
+    await withRetry(() => orLost(submitAssignmentVideo({
       assignmentId: assignment.id,
       studentId: selectedStudentId,
       studentName,
@@ -339,7 +330,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
       fileSize: size,
       notes: notes.trim() || undefined,
       submittedAt: Date.now(),
-    }, submissionId));
+    }, submissionId)));
     return { videoUrl: url };
   }
 
@@ -384,7 +375,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
   /** Firebase's raw errors ("Missing or insufficient permissions.") tell a
    *  student nothing they can act on — but the error CODE (storage/… vs
    *  permission-denied) is what tells the director which layer refused, so
-   *  it rides along in parentheses. */
+   *  it rides along in parentheses. A lost connection is nobody's refusal: words alone. */
   function submitErrorMessage(e: unknown): string {
     const raw = e instanceof Error ? e.message : String(e);
     const code = typeof (e as { code?: unknown } | null)?.code === 'string'
@@ -394,7 +385,7 @@ export function SubmissionForm({ assignment, students, onSubmitted }: Submission
       /permission|unauthorized|insufficient|app-?check/i.test(`${code} ${raw}`) ? t('vid.errPermission')
       : /quota|retry-limit|network|offline/i.test(`${code} ${raw}`) ? t('vid.errNetwork')
       : plainError(e instanceof Error && e.name === 'Error' ? new Error(raw) : null, t('vid.errGeneric'));
-    return code ? `${friendly} (${code})` : friendly;
+    return code && code !== LOST ? `${friendly} (${code})` : friendly;
   }
 
   if (submitted) {

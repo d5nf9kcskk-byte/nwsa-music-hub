@@ -1,3 +1,6 @@
+/** The code of an error that says the connection was lost: Storage's own, and orLost.ts's. It was waited for already, so it is never tried again here. */
+export const LOST = 'storage/retry-limit-exceeded';
+
 /**
  * Retries a flaky async step a few times with backoff before giving up.
  * Extracted from SubmissionForm.tsx's Phase 0 fix (#video-upload-reliability)
@@ -9,7 +12,7 @@ export async function withRetry<T>(fn: () => Promise<T>, attempts = 3, baseDelay
     try {
       return await fn();
     } catch (e) {
-      if (attempt >= attempts) throw e;
+      if (attempt >= attempts || (e as { code?: unknown } | null)?.code === LOST) throw e;
       await new Promise(resolve => setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1)));
     }
   }

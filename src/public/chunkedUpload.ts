@@ -1,6 +1,8 @@
-import { ref as storageRef, uploadBytesResumable } from 'firebase/storage';
+import { ref as storageRef } from 'firebase/storage';
 import { storage } from '../director/firebaseAuth';
 import { withRetry } from '../shared/withRetry';
+import { putFile } from '../shared/putFile';
+import { orLost } from '../shared/orLost';
 import { CHUNK_SIZE_BYTES, chunkCountFor, chunkPartPath } from '../shared/submissionChunks';
 import {
   fingerprintFile, getSession, getSessionByFingerprint, newSession, putSession,
@@ -75,19 +77,17 @@ export async function sessionForRecording(sessionId: string, assignmentId: strin
   }
 }
 
-async function uploadOneChunk(path: string, chunk: Blob, contentType: string): Promise<void> {
+async function uploadOneChunk(path: string, chunk: Blob, contentType: string, onProgress: (done: number) => void): Promise<void> {
   if (!storage) throw new Error('Storage not configured');
-  const sRef = storageRef(storage, path);
-  const task = uploadBytesResumable(sRef, chunk, { contentType });
-  await new Promise<void>((resolve, reject) => {
-    task.on('state_changed', undefined, reject, () => resolve());
-  });
+  await putFile(storageRef(storage, path), chunk, { contentType }, onProgress);
 }
 
 /**
  * Upload every chunk of `blob` that `session` doesn't already record as
  * uploaded, in order, retrying each one before giving up on the whole
- * upload. Throws on a genuine failure (after retries) — this is the point
+ * upload. A lost connection is not retried here: putFile already waited for it
+ * (#stalled-uploads), and pressing Submit again carries on from the last
+ * finished chunk. Throws on a genuine failure (after retries) — this is the point
  * past which a problem is real and must surface normally, not fall back to
  * anything else.
  */
@@ -100,7 +100,7 @@ export async function uploadChunks(
       const start = index * CHUNK_SIZE_BYTES;
       const end = Math.min(start + CHUNK_SIZE_BYTES, blob.size);
       const path = chunkPartPath(assignmentId, studentId, sessionId, index);
-      await withRetry(() => uploadOneChunk(path, blob.slice(start, end), session.contentType));
+      await withRetry(() => uploadOneChunk(path, blob.slice(start, end), session.contentType, done => onProgress?.((index + done) / chunkCount)));
       await markChunkUploaded(sessionId, index);
     }
     onProgress?.((index + 1) / chunkCount);
@@ -145,11 +145,11 @@ export async function finalizeChunkedSubmission(args: FinalizeArgs): Promise<Fin
   }
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await orLost(fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
-    });
+    }));
   } catch {
     return { ok: false, failure: 'network', message: 'That did not reach the Hub. Check your connection and try again.' };
   }

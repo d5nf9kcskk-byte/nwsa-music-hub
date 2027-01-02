@@ -109,6 +109,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
 
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  /** What an upload that lost its connection left unsent, kept so Try again needs no second pick. */
+  const [again, setAgain] = useState<File[]>([]);
   const [job, setJob] = useState<{ name: string; done: number } | null>(null);
   const [editing, setEditing] = useState('');
   const [opening, setOpening] = useState('');
@@ -138,7 +140,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   const pathOf = (f: LibraryFile) => libraryPath(owner, f.id);
 
   async function add(picked: File[]) {
-    setError('');
+    setError(''); setAgain([]);
     let last = '';
     for (const file of picked) {
       try {
@@ -153,6 +155,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         last = fileId;
       } catch (err) {
         setError(`${file.name}: ${said(err)}`);
+        if (!(err instanceof LibraryRefused)) setAgain(picked.slice(picked.indexOf(file)));
         break;
       }
     }
@@ -323,6 +326,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
       {keeping && <p role="status" style={muted}>Storing {keeping.done + 1} of {keeping.total} on this device…</p>}
       {error && <p role="alert" className="dir-member-error">{error}</p>}
+      {error && again.length > 0 && !job && <button type="button" className="dir-tool-btn" onClick={() => void add(again)}>Try again</button>}
       {ready.length > 0 && shown.length === 0 && shelved.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
       {shown.map(f => (
         <div key={f.id} className="dir-member-row">

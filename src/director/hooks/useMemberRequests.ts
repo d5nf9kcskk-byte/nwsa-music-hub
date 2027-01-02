@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
-import { ref as storageRef, uploadBytes } from 'firebase/storage';
+import { ref as storageRef } from 'firebase/storage';
+import { putFile } from '../../shared/putFile';
 import { db } from '../firebase';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from './fixtures';
@@ -220,7 +221,7 @@ export function useMyRequests(personnelId: string, personnelName: string) {
     const ref = doc(collection(db, 'memberRequests'));
     const result = await sendOutcome(setDoc(ref, row), 'Request', onLate);
     if (!shot || result !== 'sent' || !storage) return { result, shotSent: false };
-    const shotSent = await uploadBytes(storageRef(storage, shotPath(ref.id)), shot, { contentType: shot.type }).then(() => true, () => false);
+    const shotSent = await putFile(storageRef(storage, shotPath(ref.id)), shot, { contentType: shot.type }).then(() => true, () => false);
     return { result, shotSent };
   }
 

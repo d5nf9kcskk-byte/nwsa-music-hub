@@ -27,6 +27,8 @@ export function LessonAttachmentsCell({ lesson, editable, onAttach, onRemove }: 
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  /** The file that did not go up, kept so Try again needs no second pick. */
+  const [again, setAgain] = useState<File | null>(null);
 
   async function open(a: LessonAttachment) {
     if (!storage || busy) return;
@@ -53,10 +55,10 @@ export function LessonAttachmentsCell({ lesson, editable, onAttach, onRemove }: 
 
   async function picked(file: File | undefined) {
     if (!file) return;
-    setBusy('upload'); setError('');
+    setBusy('upload'); setError(''); setAgain(null);
     const problem = await onAttach(file);
     setBusy('');
-    if (problem) setError(problem);
+    if (problem) { setError(problem); setAgain(file); }
   }
 
   if (!files.length && !editable) return null;
@@ -108,7 +110,8 @@ export function LessonAttachmentsCell({ lesson, editable, onAttach, onRemove }: 
           />
         </>
       )}
-      {error && <div className="dir-log-mailfail">{error}</div>}
+      {error && <div className="dir-log-mailfail" role="alert">{error}</div>}
+      {error && again && <button type="button" className="dir-tool-btn dir-log-attach-btn" disabled={!!busy} onClick={() => void picked(again)}>Try again</button>}
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { collection, doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
-import { getBlob, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
+import { getBlob, ref as storageRef } from 'firebase/storage';
+import { putFile } from '../../shared/putFile';
+import { LOST } from '../../shared/withRetry';
 import { db } from '../firebase';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON, FIXTURE_PIECES } from '../hooks/fixtures';
@@ -43,10 +45,8 @@ export const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
 export const takesOf = () => (auth ? takesOwner(auth.currentUser) : fxOn ? 'fixture' : '');
 
 /** Sound straight to Storage, onto a ticket the Hub wrote. */
-const putUp = (path: string, sound: Uint8Array | Blob, type: AudioType, onProgress: (done: number) => void) => new Promise<void>((resolve, reject) => {
-  const task = uploadBytesResumable(storageRef(storage!, path), sound, { contentType: type });
-  task.on('state_changed', s => onProgress(s.totalBytes ? s.bytesTransferred / s.totalBytes : 0), reject, () => resolve());
-});
+const putUp = (path: string, sound: Uint8Array | Blob, type: AudioType, onProgress: (done: number) => void) =>
+  putFile(storageRef(storage!, path), sound, { contentType: type }, onProgress);
 
 /**
  * Attach one audio file to a piece: the Hub makes room for it (or refuses),
@@ -139,7 +139,12 @@ export async function addRecording(owner: string, given: Omit<RecordingMeta, 'vi
   const { id } = await call<{ id: string }>('recBegin', { ...row, size: sound.size, type });
   // An upload that failed gives its room back at once. Not after recCommit: that may have gone through, with its answer lost.
   try { await putUp(recordingPath(owner, id), sound, type, onProgress); }
-  catch (e) { await call('recDelete', { id }).catch(() => {}); throw e; }
+  catch (e) {
+    const room = call('recDelete', { id }).catch(() => {});
+    // With no connection this cannot be answered either, and must not hold the message back.
+    if ((e as { code?: unknown } | null)?.code !== LOST) await room;
+    throw e;
+  }
   await call('recCommit', { id });
   // Kept here at once, so the first play needs no download. A full device only means it is fetched later.
   await keep(owner, id, sound).catch(() => {});
