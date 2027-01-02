@@ -121,8 +121,8 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
           </Pick>
           <Pick value={order} onChange={e => setOrder(e.target.value as typeof order)} aria-label="Sort players" style={{ ...BAR_PICK, flex: '2 1 130px' }}>
             <option value="name">By name</option>
-            <option value="instrument">By instrument, A to Z</option>
-            <option value="score">By instrument, score order</option>
+            <option value="instrument">Instrument, A to Z</option>
+            <option value="score">Score order</option>
           </Pick>
         </div>
         {/* Always here (Grant, 2026-12-19: "I can't go back to the admin side"), and the one way out: the page's own
