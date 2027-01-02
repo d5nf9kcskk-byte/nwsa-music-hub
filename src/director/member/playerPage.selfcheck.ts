@@ -818,7 +818,7 @@ check(/\(moreCalls \? after : after\.slice\(0, 5\)\)\.map\(/.test(app) && /\{mor
     && /querySelectorAll<HTMLElement>\('\.dir-member-main section'\)/.test(readFileSync(new URL('./liquidTap.ts', import.meta.url), 'utf8')),
     'every section in the main column is a panel, inside a group too, and lands with the rest');
   // Close inside a group, far between groups.
-  check(/\.dir-member-group \{ margin-top: 44px; \}/.test(sheetG) && /\.dir-member-group > section \{ margin-bottom: 12px; \}/.test(sheetG), 'panels in a group sit close; groups stand apart');
+  check(/\.dir-member-group \{ margin-top: 44px; \}/.test(sheetG) && /\.dir-member-group > :is\(section, \.dir-member-more\) \{ margin-bottom: 12px; \}/.test(sheetG), 'panels in a group sit close; groups stand apart');
   // The Next rehearsal is one call: the calls after it, the contract reminder and the calendar link live elsewhere.
   const hero = app.slice(app.indexOf('aria-labelledby="m-next"'), app.indexOf('<PlayerTodo '));
   check(!hero.includes('aria-label="After that"') && !hero.includes('dir-member-rehearsal-sign') && hero.indexOf('className="dir-member-rehearsal-music"') < hero.indexOf('className="dir-member-rehearsal-extra"'),

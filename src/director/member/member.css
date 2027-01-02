@@ -189,7 +189,7 @@
 }
 .dir-member-main section:last-child { margin-bottom: 0; }
 .dir-member-group { margin-top: 44px; }
-.dir-member-group > section { margin-bottom: 12px; }
+.dir-member-group > :is(section, .dir-member-more) { margin-bottom: 12px; }
 .dir-member-main :is(h2, h3)[id^="m-"] {
   display: flex;
   flex-wrap: wrap; /* a phone's own very large text: a long name goes under its picture, never off the card */
