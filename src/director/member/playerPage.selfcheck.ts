@@ -2884,6 +2884,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(lib.includes("OfficeRehearsal && owner.startsWith('staff:') ? { rehearsal:") && shared.includes('__ORG_PERSONNEL__ && OfficeRehearsal ? { rehearsal:') && lib.includes('const OfficeRehearsal = __ORG_STANDALONE__ ? null : lazy('),
     'the office has it at every door to the reader; the school and the standalone reader never load it');
   check(/<PanelGuard>\{rehearsal\(p => \{/.test(reader) && /if \(!__ORG_STANDALONE__ && rehearses\) void import\('\.\.\/personnel\/RehearsalPanel'\)/.test(reader), 'the panel\'s file is fetched as the music opens, and if it does not load the score stays up');
+  check(reader.includes("const r = same.find(x => by(x) === who) ?? same.find(x => by(x).includes(who) || who.includes(by(x)));") && panel.includes('{at.repertoire && <p'), 'a piece opens by its title and composer, and an order the office typed in words is shown');
   check(panel.includes("const concerts = useMemo(() => events.filter(e => e.type === 'Concert'), [events]);"), 'the office\'s panel asks who is called with every concert, a cancelled one too, as Take Roll does');
   check(/if \(e instanceof LibraryRefused\) kept\.delete\(key\);/.test(ask), 'once the Hub refuses, the names it gave before are not shown');
   check(!/localStorage|indexedDB|sessionStorage|putPart/.test(ask + panel), 'other people\'s names are kept in memory only, never on the device');

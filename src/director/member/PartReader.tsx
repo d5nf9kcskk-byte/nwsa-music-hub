@@ -5211,7 +5211,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <div ref={shrinkBack} className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-rehearsal" role="group" aria-label="Rehearsal order and personnel">
             <PanelGuard>{rehearsal(p => {
-              const same = setRows.filter(r => r.title === p.title), r = same.length > 1 ? same.find(x => x.composer === p.composer) : same[0];
+              // Two of one title are told apart by composer (a part opened from Repertoire has it in `by`); one typed shorter still counts.
+              const by = (x: (typeof setRows)[number]) => x.composer ?? x.by ?? '', who = p.composer ?? '', same = setRows.filter(x => x.title === p.title);
+              const r = same.find(x => by(x) === who) ?? same.find(x => by(x).includes(who) || who.includes(by(x)));
               return r && { here: r.here, go: r.go && (() => go(r)) };
             })}</PanelGuard>
           </div>

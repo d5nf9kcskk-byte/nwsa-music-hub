@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import './rehearsal.css';
 import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
-import { displayName, firstName } from '../../shared/personName';
+import { displayName } from '../../shared/personName';
 import { plainError } from '../../shared/plainError';
 import { Pick } from '../../shared/Pick';
 import { NotesText } from '../../public/components/NotesText';
@@ -81,7 +81,8 @@ export function RehearsalPanel({ services, concerts, pieces, rowOf, people, fetc
       <div className="dir-rehearsal-lists">
         <section aria-labelledby="rehearsal-order">
           <h3 id="rehearsal-order">Rehearsal order</h3>
-          {order?.from && <p className="dir-rehearsal-note">No order is set for this rehearsal. This is the {order.from.title || 'concert'} program.</p>}
+          {at.repertoire && <p className="dir-rehearsal-words">{at.repertoire}</p>}
+          {order?.from && <p className="dir-rehearsal-note">{at.repertoire ? '' : 'No order is set for this rehearsal. '}This is the {order.from.title || 'concert'} program.</p>}
           {order ? (
             <ol className="dir-part-reader-list dir-part-reader-setlist">
               {order.list.map((p, i) => {
@@ -98,7 +99,6 @@ export function RehearsalPanel({ services, concerts, pieces, rowOf, people, fetc
               })}
             </ol>
           ) : !at.repertoire && <p className="dir-rehearsal-note">No pieces are listed for this rehearsal.</p>}
-          {!order && at.repertoire && <p className="dir-rehearsal-words">{at.repertoire}</p>}
           {at.notes && <><h3>Notes</h3><div className="dir-rehearsal-words"><NotesText text={at.notes} /></div></>}
         </section>
         <section aria-labelledby="rehearsal-people">
@@ -114,7 +114,7 @@ export function RehearsalPanel({ services, concerts, pieces, rowOf, people, fetc
                 <ul>
                   {s.list.map(p => (
                     <li key={p.id}>
-                      <span>{displayName(p.name)}{p.preferredName && p.preferredName !== firstName(p.name) && ` (${p.preferredName})`}</span>
+                      <span>{displayName(p.name)}{p.preferredName && !`${displayName(p.name)} `.startsWith(`${p.preferredName} `) && ` (${p.preferredName})`}</span>
                       <span><small>{seatLabel(p)}</small>{isRollMark(p.mark) && <b>{p.mark}</b>}</span>
                     </li>
                   ))}

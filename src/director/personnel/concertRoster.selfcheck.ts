@@ -421,6 +421,16 @@ assert(nextConcert(nextCal, '2027-01-05')?.id === 'early' && nextConcert(nextCal
   assert(on('12:10', '2027-01-09', [day('a', '2027-01-09', '10:00', '12:00'), day('b', '2027-01-09', '12:10', '14:00')]) === 'b', 'one that has started takes over from one running over');
   const both = [day('full', '2027-01-09', '10:00', '13:00'), day('sec', '2027-01-09', '11:00', '11:30'), day('tom', '2027-01-10', '10:00', '13:00')];
   assert(['10:30', '12:30', '12:59', '13:30'].every(t => on(t, '2027-01-09', both) === 'full') && on('14:00', '2027-01-09', both) === 'tom', 'a shorter one inside a longer one does not end the longer');
+  const lap = [day('sec', '2027-01-09', '18:00', '20:00'), day('full', '2027-01-09', '19:45', '22:00')];
+  assert(on('19:50', '2027-01-09', lap) === 'sec' && on('20:00', '2027-01-09', lap) === 'full' && on('22:30', '2027-01-09', lap) === 'full', 'one that began before another ended takes over when that one ends');
+  // Any day of up to four calls, at any time: while one is going on, the answer is one that is going on.
+  const hm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  for (let seed = 1, n = 0; n < 4000; n++) {
+    const r = (k: number) => (seed = (seed * 48271) % 2147483647) % k;
+    const calls = Array.from({ length: 1 + r(4) }, (_, i) => { const s = 480 + 15 * r(40); return day(`c${i}`, '2027-01-09', hm(s), hm(s + 15 * (1 + r(16)))); });
+    const t = hm(480 + 5 * r(190)), live = calls.filter(c => c.startTime! <= t && t < c.endTime!).map(c => c.id);
+    assert(!live.length || live.includes(on(t, '2027-01-09', calls) ?? ''), `at ${t} the answer is going on: ${JSON.stringify(calls)}`);
+  }
   const photo = [day('photo', '2027-01-09'), day('dress', '2027-01-09', '19:00', '22:00')];
   assert(on('09:00', '2027-01-09', photo) === 'dress' && on('18:45', '2027-01-09', photo) === 'dress' && on('09:00', '2027-01-08', photo) === 'dress', 'one with no time gives way to the one that has a time, that day and the day before');
   assert(on('23:30', '2027-01-09', [day('late', '2027-01-09', '21:00', '00:30')]) === 'late', 'one that ends past midnight is still on');
