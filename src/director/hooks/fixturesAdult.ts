@@ -49,7 +49,9 @@ export const ADULT_ENSEMBLES: Ensemble[] = __ORG_PERSONNEL__ && import.meta.env.
 ] : [];
 
 /** The concert's program, in order. */
-const PROGRAM = ['fx-fledermaus', 'fx-blue-danube', 'fx-thunder-lightning', 'fx-voices-of-spring', 'fx-feuerfest', 'fx-radetzky'];
+// `hub.fixture.apart` (reader-turns-reader.browser-check.mjs): the book it turns ends with a page of music, not with a TACET page.
+const APART = !!globalThis.localStorage?.getItem('hub.fixture.apart');
+const PROGRAM = ['fx-fledermaus', 'fx-blue-danube', 'fx-thunder-lightning', 'fx-voices-of-spring', 'fx-feuerfest', ...(APART ? [] : ['fx-radetzky'])];
 
 // Public-domain New Year's staples. Instrumentation is as IMSLP and Wikipedia
 // list it for each work; editions differ.
@@ -104,7 +106,7 @@ export const ADULT_PIECES: RepertoirePiece[] = __ORG_PERSONNEL__ && import.meta.
     fullTitle: 'Radetzky March, Op. 228', composer: 'Johann Strauss I',
     composerDates: '1804–1849', catalogNumber: 'Op. 228', year: '1848', duration: 3,
     instrumentation: '3 2 2 2 — 4 2 3 0 — perc — str',
-    eventIds: ['fx-new-years-concert'],
+    eventIds: APART ? [] : ['fx-new-years-concert'],
     // Strings only so far: the second flute's page says there is no part for that chair yet.
     memberParts: ['Score', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses']
       .map(label => ({ label, role: label === 'Score' ? 'score' as const : 'part' as const, path: `members/parts/fx-radetzky/${label}.pdf`, sha256: '' })),

@@ -32,7 +32,8 @@
       }
       const doc = await pdfjs.getDocument({ data: await pdf.save() }).promise;
       const EVERY = { x: 0.05, y: 0.05, w: 0.9, h: 0.9 };
-      const of = n => (n === 7 && q.has('one') ? { path: 'B', p: 1, count: 1, crop: EVERY, trim: false } : n === 1 ? null : n <= 6 ? { path: 'A', p: n - 1, count: 5, crop: null, trim: true } : { path: 'B', p: n - 6, count: 6, crop: EVERY, trim: false });
+      const of = n => { const at = cropped(n); return at && { ...at, no: said(n).n }; };
+      const cropped = n => (n === 7 && q.has('one') ? { path: 'B', p: 1, count: 1, crop: EVERY, trim: false } : n === 1 ? null : n <= 6 ? { path: 'A', p: n - 1, count: 5, crop: null, trim: true } : { path: 'B', p: n - 6, count: 6, crop: EVERY, trim: false });
       const said = n => (n === 1 ? { n: 1, of: 1 } : { n: n - 1, of: 11 });
       const ink = (ctx, n, wo) => { if (!wo && n === 3) { ctx.fillStyle = 'rgba(255, 220, 0, 0.6)'; ctx.fillRect(100, 85, 200, 40); } };
       window.t = { saved: null, page: null, closed: 0, lost: 0 };
