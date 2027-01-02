@@ -272,8 +272,8 @@ const passages = async () => {
   check(await g.ev(`!document.body.innerText.includes('Transposition')`), 'a video has the passage and no pitch');
   await g.ev('t.tellVideo({ at: 50 })'); await here(0); await g.ev('t.tellVideo({ at: 60 })'); await here(1); await sleep(800); await g.ev('t.tellVideo({ at: 60.2 })');
   check(await g.until(`${SECONDS} === 50`, 1000), `and goes round (${await g.ev(`${OUT} + ' ' + ${SECONDS}`)})`);
-  await g.ev('t.tellVideo({ closed: true })'); await sleep(600);
-  check(await g.ev(`!document.querySelector('.dir-reader-passage') && !document.body.innerText.includes('Transposition')`), 'the video closed by its own X: its card goes with it, and leaves no controls that do nothing');
+  await g.ev('t.tellVideo({ closed: true })');
+  check(await g.until(`!document.querySelector('.dir-reader-passage') && !document.body.innerText.includes('Transposition')`), 'the video closed by its own X: its card goes with it, and leaves no controls that do nothing');
   await g.ev(`t.setShow('list')`); await g.until(HAS('Play Largo')); await g.tap('Play Largo'); await g.until(HAS('Pause Largo'));
   check(await g.ev(`!${HAS('Repeat the')}`), 'another recording starts with none');
   check(!g.errors.length, `no errors ${g.errors}`);
@@ -483,7 +483,7 @@ const took = async () => {
     await g.tap('Music Library'); await g.until(`document.querySelector('.dir-library-shelf')`);
     await g.ev(`document.querySelectorAll('.dir-library-shelf').forEach(d => { d.open = true; })`); await g.tap('Open The Blue Danube: Flute 1');
     await g.until(HAS('Recordings of this piece'), 30_000); await g.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(600); while (await g.ev(HAS('Got it'))) await g.tap('Got it');
-    await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube');
+    await g.tap('Recordings of this piece'); await g.until(HAS('Find on YouTube')); await g.tap('Find on YouTube'); await g.until(`document.querySelector('.dir-reader-tube-sheet input')`);
     await g.ev(`document.querySelector('.dir-reader-tube-sheet input').focus()`); await g.key('Enter'); await g.until(HAS('Play A sample video')); await g.tap('Play A sample video');
     const SEEN = `(() => { const b = document.querySelector('.dir-reader-tube-box'); return !!b && !b.hasAttribute('data-out') && b.getBoundingClientRect().height > 0; })()`;
     check(await g.until(SEEN), `${w} by ${h}: a video is on the screen`);
