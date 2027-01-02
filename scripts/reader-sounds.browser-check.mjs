@@ -701,6 +701,10 @@ const sizeOf = async (w, h) => {
     check(await g.ev(`(() => { const s = [...document.querySelectorAll('.dir-part-reader-sheet')].find(e => e.offsetHeight).getBoundingClientRect(), b = document.querySelector('.dir-reader-tube-box'), r = b.getBoundingClientRect(); return b.hasAttribute('data-out') || r.right <= s.left || r.left >= s.right || r.bottom <= s.top || r.top >= s.bottom; })()`), `${name}: a menu that opened while it was held is clear of it once it is let go`);
     await g.key('Escape'); await sleep(700);
   }
+  // It goes with a finger that stops on the way, also where less motion is asked for.
+  const f0 = mid(first.grip), fx = first.at[1] === 'r' ? -1 : 1, went = [];
+  await touch('touchStart', [f0]); for (let n = 1; n < 4; n++) { await touch('touchMove', [[f0[0] + fx * n * 9, f0[1]]]); await sleep(80); went.push(Math.round(((await box()).x - first.x) * fx)); } await touch('touchMove', [f0]); await sleep(150); await touch('touchEnd', []); await sleep(500);
+  check(near(went[1], 18) && near(went[2], 27), `${name}: it goes with the finger that moves it (${went})`);
   // Closer together: one finger on the strip, the other on the video.
   const a = mid(first.grip), v = [first.v.x + first.v.w * 0.6, first.v.y + first.v.h * 0.8], m = [(a[0] + v[0]) / 2, (a[1] + v[1]) / 2], to = (p, k) => p.map((c, i) => m[i] + (c - m[i]) * k);
   const seen = await two([a, v], [to(a, 0.3), to(v, 0.3)]), small = await box();
@@ -816,6 +820,12 @@ const sizeOf = async (w, h) => {
     check((await box()).w === r.w, `${name}: a palm that slides on its edge while the Pencil writes changes nothing (${(await box()).w})`);
     // The other way round: the hand has hold of the edge first, and then the Pencil comes down.
     await touch('touchStart', [slid]); await touch('touchMove', [[slid[0] + inward * 20, slid[1]]]); await pen('mousePressed', 0, 1); for (let n = 1; n < 6; n++) { await touch('touchMove', [[slid[0] + inward * (20 + n * 14), slid[1]]]); await pen('mouseMoved', n, 1); await sleep(16); } await pen('mouseReleased', 6, 0); await touch('touchEnd', []); await sleep(300);
+    const still = async () => { const b = await box(); return b.at === r.at && b.w === r.w && b.big === r.big; };
+    for (const on of ['grip', 'size']) {
+      const t = await g.ev(`(() => { const q = document.querySelector('.dir-reader-tube-${on}').getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; })()`);
+      await pen('mousePressed', 0, 1); await touch('touchStart', [t]); await sleep(60); await touch('touchEnd', []); await pen('mouseMoved', 3, 1); await sleep(100); await pen('mouseReleased', 4, 0); await sleep(700);
+      check(await still(), `${name}: a palm that taps its ${on} while the Pencil writes presses nothing`);
+    }
     check((await box()).w === r.w, `${name}: and a hand that had hold of it lets go as the Pencil comes down (${(await box()).w})`);
     check(await g.ev(`[...document.querySelectorAll('button')].some(b => b.getAttribute('aria-label')?.startsWith('Undo') && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`) && (await box()).w === r.w, `${name}: a hand rests on it and the Pencil writes: the line is kept, and the window is as it was`);
   }

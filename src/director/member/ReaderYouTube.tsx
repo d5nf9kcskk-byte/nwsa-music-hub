@@ -574,10 +574,13 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     el.style.transform = '';
     unhand(el);
     flushSync(() => { setCorner(c); setAway(to); setSize(wide); });
+    flushSync(() => layNow.current()); // what opened meanwhile is made room for first: one slide, to where it stays
     const is = el.getBoundingClientRect();
     glide(el, was.x - is.x, was.y - is.y);
   };
-  /** A hand that writes rests on the page, and on the window: none of it moves or sizes anything. */
+  /** What last touched the window: a click does not say, in every browser. */
+  const tapped = useRef('');
+  /** A hand that writes rests on the page, and on the window: none of it moves, sizes or presses anything. */
   const writes = (e: { pointerType: string; timeStamp: number }) => e.pointerType === 'touch' && e.timeStamp - pen.current < PALM_MS;
   const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
     dragged.current = false;
@@ -615,7 +618,6 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     const l = landing({ x: d.from.x - d.page.x + d.x, y: d.from.y - d.page.y + d.y, w: d.from.width, h: d.from.height }, e.type === 'pointerup' ? d.trail.speed(e.timeStamp) : { x: 0, y: 0 }, { w: d.page.width, h: d.page.height });
     if (l.away) putAway();
     rest(l.corner, l.away);
-    layNow.current(); // what opened meanwhile
   };
   const nextCorner = (e: MouseEvent) => { if (dragged.current && e.detail) { dragged.current = false; return; } if (!large) rest(CORNERS[(CORNERS.indexOf(at) + 1) % CORNERS.length], ''); };
 
@@ -716,7 +718,6 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
         const r = el.getBoundingClientRect();
         if (d.sized) flushSync(() => setBig(false));
         rest(landing({ x: r.x - page.x, y: r.y - page.y, w: r.width, h: r.height }, { x: 0, y: 0 }, { w: page.width, h: page.height }).corner, '', d.sized ? asks(d.wide * d.by) : size);
-        layNow.current();
       }
     }
     fingers.current.delete(e.pointerId);
@@ -730,6 +731,7 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
     wrote.current = () => {
       const el = box.current;
       if (!el || !(held.current || edge.current || pinch.current || pull.current)) return;
+      if (pull.current) setAsked(pull.current.kept);
       held.current = pull.current = null; el.style.transform = '';
       unhand(el);
       layNow.current();
@@ -810,15 +812,15 @@ export default function ReaderYouTube({ ref, owner, piece, aside = false, onRoom
   const wrong = view.trouble && WRONG[view.trouble];
   const Side = away === 'left' ? ChevronRight : ChevronLeft;
   return (
-    <div className="dir-reader-tube" ref={layer} data-sheet={sheet || undefined} onPointerDownCapture={fingerDown} onPointerMove={fingerMove} onPointerUp={fingerUp} onPointerCancel={fingerUp}
-      // A finger of a pinch that was on a button does not press it.
-      onClickCapture={e => { if (e.detail && e.timeStamp - pinched.current < 400) e.stopPropagation(); }}
+    <div className="dir-reader-tube" ref={layer} data-sheet={sheet || undefined} onPointerDownCapture={e => { tapped.current = e.pointerType; fingerDown(e); }} onPointerMove={fingerMove} onPointerUp={fingerUp} onPointerCancel={fingerUp}
+      // A finger of a pinch that was on a button does not press it, nor does a hand that writes.
+      onClickCapture={e => { if (e.detail && (e.timeStamp - pinched.current < 400 || writes({ pointerType: tapped.current, timeStamp: e.timeStamp }))) e.stopPropagation(); }}
       onClick={e => { if (sheet && e.target === e.currentTarget) shutSheet(); }}
       // Keys pressed in a sheet are the sheet's: the reader under it turns pages on arrows, and shuts its own cards on Escape.
       onKeyDown={e => { if (!sheet || e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') shutSheet(); }} style={{ '--tube-top': `${top}px`, '--tube-bottom': `${bottom}px`, '--tube-tall': `${Math.max(SHORTEST, began + tall - top)}px`, '--tube-wide': `${room.wide}px`, '--tube-high': `${highOf(room.wide)}px` } as React.CSSProperties}>
       {framed && (
         <div className="dir-reader-tube-box" ref={box} role="group" aria-label="YouTube video" data-at={at} data-away={away || undefined} data-big={large || undefined} data-out={out || undefined}
-          inert={out || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget) stopGlide(e.currentTarget); }}>
+          inert={out || !!away} onTransitionEnd={e => { if (e.target === e.currentTarget && !held.current) stopGlide(e.currentTarget); }}>
           {/* The buttons take no focus from a finger, or a pedal would press them. */}
           <div className="dir-reader-tube-strip" onMouseDown={e => e.preventDefault()}>
             <button type="button" className="dir-reader-tube-grip" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={nextCorner}
