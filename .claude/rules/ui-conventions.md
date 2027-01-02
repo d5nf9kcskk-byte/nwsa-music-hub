@@ -4,6 +4,7 @@ paths:
   - "src/shared/backdropClose.ts"
   - "src/shared/overlayBack.ts"
   - "src/shared/autoGrow.ts"
+  - "src/shared/emailWrap.ts"
   - "src/shared/keyboardViewport.ts"
   - "src/shared/whenPick.ts"
   - "src/shared/useModalA11y.ts"
@@ -574,7 +575,8 @@ everything needs to be fixed... this should never be a problem."
 - **Wrap with `overflow-wrap: break-word`**, and `min-width: min-content` where a
   row could squeeze a name. `anywhere` splits names: it is for links.
 - **An email on screen goes in `EmailText`** (`src/shared/`): it turns after
-  the `@` or a dot, and copies plain.
+  the `@` or a dot, and copies plain. A box for one is `LineBox` with
+  `inputMode="email"` (`emailWrap.ts`), except a sign-in box (autofill).
 - **The save tray sits over the update toast** (`writeTray.css`): never both.
 - **Measure with `node scripts/button-fit.mjs`**, by hand, not in CI (`--org
   nwsa`, `--names`, `--text 130`, `--dark`; `--notes` draws every error,

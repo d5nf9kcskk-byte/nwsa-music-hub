@@ -676,7 +676,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         {!director && (
           <div className="dir-field">
             <label className="dir-label">{PASSWORD_SIGN_IN ? 'Sign-in email' : 'Google sign-in email'}</label>
-            <input className="dir-input" type="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
+            <LineBox className="dir-input" inputMode="email" value={email} placeholder="person@gmail.com" onChange={e => setEmail(e.target.value)} />
           </div>
         )}
         <div className="dir-field">
@@ -685,7 +685,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         </div>
         <div className="dir-field">
           <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
-          <input className="dir-input" type="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
+          <LineBox className="dir-input" inputMode="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
           <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'For the office. It is not the email used to sign in.' : 'Shown on ensemble and class pages — not the Gmail used to sign in.'}</div>
         </div>
         <div className="dir-field">

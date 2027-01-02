@@ -57,7 +57,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: 'Long email addresses are easier to read',
     audience: 'staff' as const,
     expires: '2027-01-15',
-    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address.'],
+    bullets: ['A long email address in a list, a card or a message now turns to the next line after the @ or a dot. Copying it still gives the plain address. A box you type one in does the same, where it fits.'],
   }] : []),
   // The piano's two cards (#reader-piano-cards). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{

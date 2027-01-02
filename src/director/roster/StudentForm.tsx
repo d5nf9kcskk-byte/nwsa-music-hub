@@ -269,7 +269,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
 
           <div className="dir-field">
             <label className="dir-label">Student Email</label>
-            <input className="dir-input" type="email" inputMode="email" autoComplete="email" value={contactForm.email} onChange={e => setContactForm(f => ({ ...f, email: e.target.value }))} placeholder="optional" />
+            <LineBox className="dir-input" inputMode="email" autoComplete="email" value={contactForm.email} onChange={e => setContactForm(f => ({ ...f, email: e.target.value }))} placeholder="optional" />
           </div>
 
           <div className="dir-field">
@@ -319,7 +319,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
                 <div className="dir-field-row">
                   <div className="dir-field">
                     <label className="dir-label">Email</label>
-                    <input className="dir-input" type="email" inputMode="email" value={g.email ?? ''} onChange={e => setGuardian(i, 'email', e.target.value)} placeholder="optional" />
+                    <LineBox className="dir-input" inputMode="email" value={g.email ?? ''} onChange={e => setGuardian(i, 'email', e.target.value)} placeholder="optional" />
                   </div>
                   <div className="dir-field">
                     <label className="dir-label">Phone</label>

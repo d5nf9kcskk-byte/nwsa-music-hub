@@ -22,6 +22,7 @@
  * the part a person can see. A pinch zoom shrinks it too, and the box then
  * fits what is seen.
  */
+import { emailWrap } from './emailWrap.ts';
 import { coversPage } from './keyboardViewport.ts';
 
 /** The share of the visible screen a box may grow to before it scrolls. */
@@ -97,6 +98,7 @@ export function fit(t: HTMLTextAreaElement): boolean {
   if (!t.isConnected || !t.offsetWidth) return false;
   let b = boxes.get(t);
   if (!b) boxes.set(t, (b = { base: t.offsetHeight, set: t.style.height, hand: null }));
+  if (t.inputMode === 'email') emailWrap(t);
   const cs = getComputedStyle(t);
   // An empty box is as tall as its hint (#no-cut-words).
   const text = measure(t, cs, t.value || t.placeholder);
