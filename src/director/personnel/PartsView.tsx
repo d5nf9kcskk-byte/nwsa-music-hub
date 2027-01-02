@@ -90,13 +90,13 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
         return (
           <details key={piece.id} className="pm-sec pm-parts" open={piece.id === openId || undefined}>
             <summary className="pm-sec-head pm-parts-sum">
-              <h3>{piece.title}{piece.composer ? <small className="pm-parts-composer"> · {piece.composer}</small> : null}</h3>
+              <h3>{piece.title}{piece.composer ? <small className="pm-parts-composer">&nbsp;· {piece.composer}</small> : null}</h3>
               <small className="pm-parts-hint">
                 {v.rows.length} {v.rows.length === 1 ? 'part' : 'parts'}
-                {fetches && holding > 0 && <> · {have} of {holding} have it</>}
-                {changed > 0 && <> · {changed} changed</>}
-                {empty > 0 && <> · <span className="pm-parts-hint-warn">{empty} with nobody</span></>}
-                {look && <> · <span className="pm-parts-hint-warn">needs a look</span></>}
+                {fetches && holding > 0 && <>&nbsp;· {have} of {holding} have it</>}
+                {changed > 0 && <>&nbsp;· {changed} changed</>}
+                {empty > 0 && <>&nbsp;· <span className="pm-parts-hint-warn">{empty} with nobody</span></>}
+                {look && <>&nbsp;· <span className="pm-parts-hint-warn">needs a look</span></>}
               </small>
             </summary>
             {v.vanished.map(h => (
@@ -124,9 +124,9 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
                       return <span key={h.id}>{i > 0 && ', '}{who(h)}{f && <span className={f === 'old' ? 'pm-parts-hint-warn' : undefined}> ({FETCH_WORDS[f]})</span>}</span>;
                     }) : <span className="pm-parts-hint-warn">Nobody</span>}
                     more={<>
-                      {missed.length > 0 && ` · not: ${missed.map(u => displayName(u.name)).join(', ')}`}
+                      {missed.length > 0 && `\u00a0· not: ${missed.map(u => displayName(u.name)).join(', ')}`}
                       {row.holders.length > 1 && oneChair(row.chair) && <span className="pm-parts-hint-warn"> {row.holders.length} on one chair</span>}
-                      {also.length > 0 && ` · ${also.join('; ')}`}
+                      {also.length > 0 && `\u00a0· ${also.join('; ')}`}
                       {row.offConcert.length > 0 && <span className="pm-parts-hint-warn"> {row.offConcert.map(id => displayName(nameOf(id))).join(', ')}: not on this concert</span>}
                     </>}
                     people={() => [

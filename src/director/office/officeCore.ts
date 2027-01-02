@@ -15,6 +15,9 @@ export interface ThreadSummary {
    *  holds nothing else: then `lastAt` equals it. */
   broadcastAt?: number;
 }
+/** A conversation's newest line. The server keeps its first 140 letters (`preview` in functions/src/memberMail.ts), so a line
+ *  that long was cut, most often inside a word. */
+export const newestLine = (t: string) => (t.length < 140 ? t : `${t.replace(/\s+\S*$/, '')}…`);
 /** `pending`: written on this device and not yet in the Hub (offline). */
 export interface ThreadMessage { id: string; from: 'member' | 'staff'; text: string; at: number; byName?: string; pending?: boolean }
 /** What a send button hears back: in the Hub, waiting on this device, refused by the rules, or failed. */

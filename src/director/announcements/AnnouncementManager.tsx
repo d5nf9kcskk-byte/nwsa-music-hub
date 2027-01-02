@@ -328,16 +328,16 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                     {a.publishAt && a.publishAt > now && (
                       <span className="dir-ann-scheduled">
                         <Clock size={11} style={{ verticalAlign: '-1.5px' }} /> Scheduled · posts {fmtWhen(a.publishAt, TZ)}
-                        {' · '}
+                        {__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}
                       </span>
                     )}
                     {isOwner && a.createdBy && (
-                      <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{' · '}</span>
+                      <span>{a.createdBy}{a.createdByEmail === me?.email ? ' (you)' : ''}{__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}</span>
                     )}
-                    {__ORG_PERSONNEL__ ? [forSections(a), (a.ensembleId || !forSections(a)) && ensembleName(a.ensembleId)].filter(Boolean).join(' · ') : ensembleName(a.ensembleId)}
-                    {a.expiresAt ? ` · ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
-                      : a.expiresOn ? ` · through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
-                    {isArchived(a) && a.archivedAt ? ` · archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
+                    {__ORG_PERSONNEL__ ? [forSections(a), (a.ensembleId || !forSections(a)) && ensembleName(a.ensembleId)].filter(Boolean).join('\u00a0· ') : ensembleName(a.ensembleId)}
+                    {a.expiresAt ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· ${a.expiresAt > now ? 'expires' : 'expired'} ${fmtWhen(a.expiresAt, TZ)}`
+                      : a.expiresOn ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· through ${parseDate(a.expiresOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
+                    {isArchived(a) && a.archivedAt ? `${__ORG_PERSONNEL__ ? '\u00a0' : ' '}· archived ${new Date(a.archivedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}
                   </div>
                   <PostText text={a.body} className="dir-announce-body" />
                   {/* The list is where a director checks their own post. A
@@ -352,7 +352,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
                   )}
                   {announcementDownloads(a).length > 0 && (
                     <div className="dir-ens-sub">
-                      {announcementDownloads(a).map(f => f.name).join(' · ')}
+                      {announcementDownloads(a).map(f => f.name).join(__ORG_PERSONNEL__ ? '\u00a0· ' : ' · ')}
                     </div>
                   )}
                 </div>

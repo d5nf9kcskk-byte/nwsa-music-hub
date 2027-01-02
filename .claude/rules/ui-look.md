@@ -403,6 +403,16 @@ sitting. Each was wrong in several places at once, so it is a rule here:
   `#place`. The player page has its own (`noteLeftAt` in `MemberApp.tsx`).
 - **A rehearsal or concert with no time set says "Time TBA"**, on every card,
   and "Next" is never a call that is off or over.
+- **A shortened post ends on a whole line.** `ClampedText` measures the text as
+  it looks when cut and sets `.clamped`, which gives every line one height and
+  drops a typed blank line (`personnelLook.css`). A new place that cuts text
+  uses it.
+- **A dot ends a line, never starts one.** Between two facts write
+  `&nbsp;· ` (`\u00a0· ` in a string), or pass the whole line through
+  `keepTimes()`. `button-fit.mjs` reports a line that starts with the dot, and
+  a shortened post cut through a line.
+- **A question beside a row takes a line of its own on a phone** (Remove an
+  admin, Delete a person): `flexWrap: 'wrap'` on what holds it.
 - **"Cancelled" is said once.** Beside the word itself a change note goes through
   `noteAlone()` or `noteAfterWord()` on a personnel build, not the bare
   `changeNoteFor()`.

@@ -14,6 +14,7 @@ import { orgClock } from '../../shared/memberView';
 import { ORG } from '../../org';
 import type { DirNavigate } from '../types-nav';
 import { lastFirst } from '../../shared/personName';
+import { formatDate, formatTime, keepTimes } from '../utils';
 import { partRequestConcert } from '../personnel/concertRoster';
 import '../messages/messages.css';
 import { GrowTextarea } from '../../shared/GrowTextarea';
@@ -97,7 +98,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
         <button className="dir-msg-head" onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open}>
           {r.kind === 'timeOff' || r.kind === 'sick' ? <CalendarX size={17} /> : r.kind === 'appIssue' ? <Bug size={17} /> : r.kind === 'other' ? <MessageSquare size={17} /> : <FileMusic size={17} />}
           <span className="dir-msg-from">{lastFirst(who(r))}</span>
-          <span className="dir-msg-topic">{isBlocking(r) ? 'Stopping them · ' : ''}{r.status === 'pending' && isToday(r) ? 'Today · ' : ''}{KIND_WORD[r.kind] ?? 'Request'}{r.kind === 'other' ? '' : ` · ${about(r)}`}</span>
+          <span className="dir-msg-topic">{isBlocking(r) ? 'Stopping them\u00a0· ' : ''}{r.status === 'pending' && isToday(r) ? 'Today\u00a0· ' : ''}{KIND_WORD[r.kind] ?? 'Request'}{r.kind === 'other' ? '' : `\u00a0· ${about(r)}`}</span>
           {r.status !== 'pending' && (
             <span className="dir-msg-replied" style={r.status === 'approved' ? undefined : { background: '#fee2e2', color: '#991b1b' }}>
               {isAnswered(r) ? 'Answered' : r.status === 'approved' ? 'Approved' : 'Declined'}
@@ -113,14 +114,14 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
             {r.more && <p className="dir-msg-text" style={{ flexBasis: '100%' }}>Anything else: {r.more}</p>}
             {r.kind === 'appIssue' && (r.blocking || r.happenedAt || r.often) && (
               <p className="dir-msg-meta" style={{ flexBasis: '100%' }}>
-                {[r.blocking === 'yes' ? 'It is stopping them from doing something' : r.blocking === 'no' ? 'It is not stopping them' : '',
-                  r.happenedAt ? `Happened ${r.happenedAt.replace('T', ' at ')}` : '',
-                  r.often === 'once' ? 'Happened once' : r.often === 'always' ? 'Happens every time' : ''].filter(Boolean).join(' · ')}
+                {keepTimes([r.blocking === 'yes' ? 'It is stopping them from doing something' : r.blocking === 'no' ? 'It is not stopping them' : '',
+                  r.happenedAt ? `Happened ${formatDate(r.happenedAt.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })} at ${formatTime(r.happenedAt.slice(11, 16))}` : '',
+                  r.often === 'once' ? 'Happened once' : r.often === 'always' ? 'Happens every time' : ''].filter(Boolean).join(' · '))}
               </p>
             )}
             {r.kind === 'appIssue' && (
               <p className="dir-msg-meta" style={{ flexBasis: '100%' }}>
-                App version {r.appVersion || 'unknown'} · {r.homeScreen ? 'Home Screen app' : 'In the browser'} · Screen {r.screen || 'unknown'}
+                App version {r.appVersion || 'unknown'}&nbsp;· {r.homeScreen ? 'Home Screen app' : 'In the browser'}&nbsp;· Screen {r.screen || 'unknown'}
                 <br />{r.agent || 'Browser unknown'}
               </p>
             )}

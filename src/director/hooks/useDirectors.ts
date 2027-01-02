@@ -6,6 +6,7 @@ import {
 import { db } from '../firebase';
 import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
 import { trackWrite } from '../writeStatus';
+import { FIXTURE_ADMINS } from './fixturesAdult';
 // Safe direction: currentDirector.ts imports only TYPES back from this file,
 // so the edge is erased at build time and there is no runtime cycle.
 import { useCurrentDirector } from '../currentDirector';
@@ -180,7 +181,7 @@ export function directorEmailId(email: string): string {
 declare const __ORG_PERSONNEL__: boolean;
 
 export function useDirectors() {
-  const [directors, setDirectors] = useState<Director[]>([]);
+  const [directors, setDirectors] = useState<Director[]>(__ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? FIXTURE_ADMINS : []);
   const [loading, setLoading] = useState(true);
   // `directors` is `allow list: if isOwner()` — LISTING the staff roster is
   // the Owner's alone (#roles). Three screens call this hook and two of them

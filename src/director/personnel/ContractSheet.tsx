@@ -432,7 +432,7 @@ export function ContractSheet({
             {c.signature ? (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig dir-contract-sig">{c.signature}</div>
-                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : c.recordedBy ? `Signature recorded by ${c.recordedBy}` : RECORDED_BY_OFFICE} · {signedTime(c.signedAt)}</div>
+                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : c.recordedBy ? `Signature recorded by ${c.recordedBy}` : RECORDED_BY_OFFICE}&nbsp;· {signedTime(c.signedAt)}</div>
               </div>
             ) : edits && c.status === 'Sent' ? (
               <>
@@ -466,7 +466,7 @@ export function ContractSheet({
             {c.countersignedBy && (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig dir-contract-sig">{c.countersignedBy}</div>
-                <div className="dir-field-hint">Countersigned for {ORG.orgFullName} · {signedTime(c.countersignedAt)}</div>
+                <div className="dir-field-hint">Countersigned for {ORG.orgFullName}&nbsp;· {signedTime(c.countersignedAt)}</div>
               </div>
             )}
           </div>

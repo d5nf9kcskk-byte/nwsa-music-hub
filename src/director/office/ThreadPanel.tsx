@@ -85,8 +85,8 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
             {m.from === 'member' && mine === 'member' && <span className="off-sr">You: </span>}
             {linkify(m.text)}
             <small>
-              {m.from === 'staff' && m.byName ? `${m.byName} · ` : ''}{fmtAt(m.at)}
-              {m.pending ? ' · Not sent yet' : m.id === newestMine ? ' · Sent' : ''}
+              {m.from === 'staff' && m.byName ? `${m.byName}\u00a0· ` : ''}{fmtAt(m.at)}
+              {m.pending ? '\u00a0· Not sent yet' : m.id === newestMine ? '\u00a0· Sent' : ''}
             </small>
           </div>
         ))}

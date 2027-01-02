@@ -103,7 +103,7 @@ export const RECORDED: Record<string, Col> = {
   'threads/messages': { kind: 'messages', noun: 'message', player: '^', only: [] },
   memberMailQueue: {
     kind: 'messages', noun: 'message', player: 'personnelId', only: ['audience', 'section', 'personnelId', 'eventId', 'sendAt', 'email'],
-    quiet: ['status', 'counts', 'reason', 'claimedAt', 'doneAt'],
+    quiet: ['status', 'counts', 'reason', 'claimedAt', 'doneAt', 'processedAt', 'expireAt'],
     label: (d, n) => d.audience === 'section' ? `the ${s(d.section) ?? ''} section` : d.audience === 'person' ? ref('personnel', d.personnelId, n)
       : d.audience === 'call' ? `everyone called to ${ref('events', d.eventId, n) ?? 'an event'}` : 'every player',
   },
@@ -120,7 +120,7 @@ export const RECORDED: Record<string, Col> = {
   directors: { kind: 'access', noun: 'sign-in entry', player: 'personnelId', label: d => s(d.name), only: ['name', 'role', 'roles', 'personnelId', 'addedBy', 'passwordSet', 'extraEventIds', 'assignedEnsembleIds'] },
   // A link to choose a password was made. Its doc id is the link's own hash.
   passwordSetup: { kind: 'access', noun: 'password link', only: ['email', 'invite'], label: d => s(d.email), quiet: ['usedAt', 'retiredAt', 'sentAt', 'attempts'] },
-  pushSubscriptions: { kind: 'access', noun: 'phone alerts on a device', player: 'personnelId', only: ['personnelId', 'staffEmail'], quiet: ['updatedAt', 'lastSeenAt', 'token', 'agent'] },
+  pushSubscriptions: { kind: 'access', noun: 'phone alerts on a device', player: 'personnelId', only: ['personnelId', 'staffEmail'], quiet: ['updatedAt', 'lastSeenAt', 'token', 'agent', 'lang', 'scope'] },
   settings: { kind: 'other', noun: 'setting' },
   pushSettings: { kind: 'other', noun: 'setting' },
   pendingActions: { kind: 'other', noun: 'change waiting for an OK', only: ['type', 'status', 'decidedBy'] },
@@ -204,6 +204,8 @@ function words(f: string, v: unknown, n: NameOf, zone: string): string {
   }
   if (Array.isArray(v)) return v.map(x => words(f, x, n, zone)).filter(Boolean).join(', ');
   if (plain(v)) {
+    // A posted part is its name and when it was posted: its rights and its file are the Hub's own.
+    if (f === 'memberParts') return `${s(v.label) ?? 'a part'}${empty(v.changedAt) ? '' : ` (${words('changedAt', v.changedAt, n, zone)})`}`;
     const parts = Object.entries(v).filter(([k, x]) => !empty(x) && !STAMPS.has(k) && !SECRET.test(k) && !/^(path|sha256)$/.test(k));
     return parts.map(([k, x]) => `${fieldWord(k).toLowerCase()} ${words(k, x, n, zone)}`).join('; ');
   }
@@ -329,6 +331,16 @@ export function fieldWord(f: string): string {
   // A map's own keys (an ensemble's id) say nothing to a reader.
   return last && !/^[A-Za-z0-9]{20}$/.test(last) && last !== top ? `${word(top)}: ${word(last).toLowerCase()}` : word(top);
 }
+
+/**
+ * The changes worth a line under a row's sentence. A field whose words are never kept is named where it CHANGED: on a record
+ * that was added or deleted, and where the Hub only moved its own stamp, the name alone ("Lang changed") says nothing.
+ */
+export const worthALine = (r: Pick<HistoryRow, 'col' | 'act' | 'changes'>): HistoryChange[] => (r.changes ?? []).filter(c => r.col === 'serviceAttendance'
+  ? !/^(status|personnelId|eventId)$/.test(c.f) // the sentence says them
+  : !c.hushed || (r.act === 'update' && !/^(processedAt|expireAt)$/.test(c.f)));
+/** Posted parts on a row from before Jan 2, 2027, when each was kept with its rights and its role ("label Flute 1; rights c owned; …"). */
+export const partsSaid = (v: string) => v.replace(/(?:changed at ([^;]+); )?label ([^;]+?)(?:; rights .*?)?(?:; role \w+|(?= \(and \d))/g, (_, at?: string, label?: string) => `${label}${at ? ` (${at})` : ''}`);
 
 /** What changed no record: the slug the app sends, in words. */
 const DID: Record<string, string> = {

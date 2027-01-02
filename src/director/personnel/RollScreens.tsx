@@ -9,7 +9,7 @@ import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { useCurrentDirector } from '../currentDirector';
 import { scopedTab } from '../scopedRoles';
-import { todayStr, addDays, toDateStr, parseDate, formatTimeRange } from '../utils';
+import { todayStr, addDays, toDateStr, parseDate, formatTimeRange, keepTimes } from '../utils';
 import { lastFirst } from '../../shared/personName';
 import { byScoreSectionSeat, byWhen, isRollMark, seatedAt } from './personnelOrder';
 import { ServiceRoll } from './ServiceAttendanceSheet';
@@ -125,7 +125,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
             {!loading && services.map(({ e, out }) => (
               <div key={e.id}>
                 <div className="dir-section-head">
-                  <span>{[e.title || e.type, formatTimeRange(e.startTime, e.endTime)].filter(Boolean).join(' · ')}</span>
+                  <span>{keepTimes([e.title || e.type, formatTimeRange(e.startTime, e.endTime)].filter(Boolean).join(' · '))}</span>
                   {takesRoll && <button className="dir-link-btn" onClick={() => onNavigate('roll', { eventId: e.id, date: e.date })}>
                     <ClipboardList size={13} /> Take Roll
                   </button>}

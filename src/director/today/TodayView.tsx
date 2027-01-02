@@ -498,7 +498,7 @@ function TodayCard({
         <div className="dir-today-rep">
           <Music size={13} />
           {linkedPieces.length > 0
-            ? linkedPieces.join(' · ')
+            ? linkedPieces.join(__ORG_PERSONNEL__ ? '\u00a0· ' : ' · ')
             : event.repertoire
               ? <Linkify text={event.repertoire} />
               : <em>No repertoire chosen yet</em>}

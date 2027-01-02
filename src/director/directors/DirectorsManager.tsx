@@ -309,19 +309,19 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
           const isSelf = d.email === meId;
           const Icon = ROLE_ICON[primaryDirectorRole(d)];
           return (
-            <div key={d.email} className="dir-loc-row" style={{ cursor: 'default' }}>
+            <div key={d.email} className="dir-loc-row" style={__ORG_PERSONNEL__ && confirmRemove === d.email ? { cursor: 'default', flexWrap: 'wrap' } : { cursor: 'default' }}>
               <Icon size={16} className="dir-loc-pin" />
               <div className="dir-loc-info">
                 <div className="dir-loc-name">
                   <EmailText>{d.name || d.email}</EmailText>
-                  {isSelf && <span className="dir-loc-label"> — you</span>}
+                  {isSelf && <span className="dir-loc-label">{__ORG_PERSONNEL__ ? ' (you)' : ' — you'}</span>}
                 </div>
                 <div className="dir-ens-sub">
-                  <EmailText>{d.name ? `${d.email} · ` : ''}</EmailText>{roleLabel}
+                  <EmailText>{d.name ? (__ORG_PERSONNEL__ ? `${d.email}\u00a0· ` : `${d.email} · `) : ''}</EmailText>{roleLabel}
                   {hasDirectorRole(d, 'teacher') && d.instruments?.length ? ` · ${d.instruments.join(', ')}` : ''}
                   {(hasDirectorRole(d, 'director') || hasDirectorRole(d, 'classroom') || hasDirectorRole(d, 'assistant'))
                     && (d.assignedEnsembleIds?.length || d.assignedEnsemblePatterns?.length)
-                    ? ` · ${assignmentSummary(d, ensembles)}`
+                    ? (__ORG_PERSONNEL__ ? `\u00a0· ${assignmentSummary(d, ensembles)}` : ` · ${assignmentSummary(d, ensembles)}`)
                     : ''}
                   {hasDirectorRole(d, 'assistant') && assistantCapabilities(d).length
                     ? ` · +${assistantCapabilities(d).map(c => ASSISTANT_CAPABILITY_LABEL[c]).join(', ')}`
@@ -331,7 +331,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                   {isConfirmed(d) ? (d.googleSub ? 'Google account confirmed' : 'Sign-in confirmed') : 'Google account not confirmed yet'}
                   {isConfirmed(d) && !isSelf && (
                     <>
-                      {' · '}
+                      {__ORG_PERSONNEL__ ? '\u00a0· ' : ' · '}
                       <button
                         type="button"
                         className="dir-tie-reset"
@@ -375,8 +375,8 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                 )}
               </div>
               {confirmRemove === d.email ? (__ORG_PERSONNEL__ ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexShrink: 1, maxWidth: 260 }}>
-                  <span className="dir-ens-sub" style={{ flexBasis: '100%', textAlign: 'right' }}>Remove <EmailText>{d.name || d.email}</EmailText>? They lose access right away.</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexBasis: '100%' }}>
+                  <span className="dir-ens-sub" style={{ flex: '1 1 300px', textAlign: 'right' }}>Remove <EmailText>{d.name || d.email}</EmailText>? They lose access right away.</span>
                   <button className="dir-btn dir-btn-danger" onClick={() => handleRemove(d.email)} disabled={busy}>Remove</button>
                   <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmRemove(null)} disabled={busy}>Cancel</button>
                 </div>
@@ -693,7 +693,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         </div>
         {isOwnerRow && (__ORG_PERSONNEL__ ? (
           <div className="dir-field-hint" style={{ marginBottom: 8 }}>
-            <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> You are the Owner — that never changes.
+            <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> You are the Owner. That never changes.
           </div>
         ) : (
           <div className="dir-field-hint" style={{ marginBottom: 8 }}>
