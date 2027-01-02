@@ -90,6 +90,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The name decides who gets the part: "Trumpet 2 & 3" goes to both chairs. The music and everyone\'s marks stay as they are.',
     ],
   }] : []),
+  // Select takes a whole mark by any part of it (#reader-select-part). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2027-01-02-reader-select-part',
+    personnel: true,
+    date: '2027-01-02',
+    title: 'Select: touch any part of a mark',
+    audience: 'both' as const,
+    expires: '2027-01-31',
+    bullets: ['In the reader, a loop that catches any part of a line, shape, stamp, words or picture now takes the whole thing.'],
+  }] : []),
   // Messages sent for the office show as sent (#sent-shows). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2027-01-01-sent-shows',
