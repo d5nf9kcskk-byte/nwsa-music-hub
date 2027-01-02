@@ -113,6 +113,8 @@ async function waits() {
   await g.ev(`window.t.posted('A')`); await sleep(60); check(await lines(g) === had, 'the first copy still has them');
   // Remembered again on the new copy, the old one loses nothing.
   await g.ev(`window.t.posted('B')`); await sleep(60); await press(g, 'Remember'); await say(g, 64); await press(g, 'Stop'); check(await lines(g) !== '' && await lines(g) !== had, 'the new copy has turns of its own'); await g.ev(`window.t.posted('A')`); await sleep(60); check(await lines(g) === had, 'and the old one all it had');
+  // Deleted on the new one, nothing is offered again; Undo has both.
+  await g.ev(`window.t.posted('B')`); await sleep(60); await press(g, 'Delete all turns'); check(await g.ev('window.t.lists.a.length') === 0 && !await g.ev('window.t.other_'), 'deleted, they are gone with every copy'); await press(g, 'Undo'); check(await g.ev('window.t.lists.a.length') === 2, 'and Undo brings all of them back'); await g.ev(`window.t.posted('A')`); await sleep(60);
   // Begun in the middle, then moved back before the first line: that line's page is the one there, not the one on screen.
   await g.ev(`window.t.turn(1); window.t.key('r:early')`); await sleep(60); await say(g, 15); await press(g, 'Remember'); await turn(g, 30, 2); await turn(g, 60, 3); await g.ev('window.t.follow.seek(3)'); await sleep(750); await say(g, 4); await press(g, 'Stop');
   check(like(await lines(g), '0:1 30:2 60:3') && await page(g) === 1, `moved back before the first line, the first page is there (${await lines(g)})`); await g.ev(`window.t.key('r:one'); window.t.turn(1)`); await sleep(60);

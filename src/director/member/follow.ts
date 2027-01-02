@@ -32,6 +32,11 @@ const tidy = (lines: readonly Line[]): Line[] =>
   [...new Map(lines.map(l => [Math.round(l.s * 100), lineOf(Math.round(l.s * 100) / 100, l)])).values()]
     .sort((a, b) => a.s - b.s).filter((l, i, all) => !same(l, all[i - 1])).slice(0, MAX_LINES);
 
+/** Not past its measure: one that a newer copy of the part has taken the place of goes first, then the one saved longest ago. */
+function capped(list: Followed[]): Followed[] {
+  while (list.length > MAX_FOLLOWED) list.splice(Math.max(0, list.findIndex((f, i) => list.some((x, k) => k > i && x.r === f.r))), 1);
+  return list;
+}
 /** Read through this, always: what it does not know is left out. */
 export function readFollowed(v: unknown): Followed[] {
   const out = new Map<string, Followed>();
@@ -41,7 +46,7 @@ export function readFollowed(v: unknown): Followed[] {
       .map(x => lineOf(x.s, { p: x.p, c: Number.isInteger(x.c) && num(x.c, 2, 999) ? x.c : 1 })));
     if (l.length) out.set(`${f.of} ${f.r}`, { r: f.r, of: f.of, l });
   }
-  return [...out.values()].slice(-MAX_FOLLOWED);
+  return capped([...out.values()]);
 }
 const NONE: readonly Line[] = [];
 /** What is kept of a recording on the copy `of`. Each copy has its own: a stretch remembered on a new one puts out nothing of the old. */
@@ -50,12 +55,11 @@ export const entryOf = (list: readonly Followed[], r: string, of: string): Follo
 export const otherOf = (list: readonly Followed[], r: string, of: string): Followed | undefined => (entryOf(list, r, of) ? undefined : list.findLast(f => f.r === r));
 /** The lines to turn by on the copy `of`: none where they were made on another. */
 export const linesOf = (list: readonly Followed[], r: string, of: string): readonly Line[] => entryOf(list, r, of)?.l ?? NONE;
-/** The list with what it holds of one recording on one copy replaced, or taken off. */
-export const withEntry = (list: readonly Followed[], r: string, of: string, f: Followed | undefined): Followed[] => [...list.filter(x => x.r !== r || x.of !== of), ...(f ? [f] : [])].slice(-MAX_FOLLOWED);
-/** The list with the lines of one recording replaced; none of them, and it is off the list. */
+/** The list with the lines of one recording on one copy replaced. None left, and it is off the list with every copy: they were
+ *  deleted, and those of an old copy would be offered again for ever. */
 export const withLines = (list: readonly Followed[], r: string, of: string, lines: readonly Line[]): Followed[] => {
   const l = tidy(lines);
-  return withEntry(list, r, of, l.length ? { r, of, l } : undefined);
+  return l.length ? capped([...list.filter(f => f.r !== r || f.of !== of), { r, of, l }]) : list.filter(f => f.r !== r);
 };
 
 /** The line in force at `s`, by its place in the list; -1 before the first. */
@@ -82,7 +86,8 @@ export function startRun(base: readonly Line[], s: number, at: At, top = 0): Run
 }
 /** They turned to that page at `s`. */
 export function turned(run: Run, s: number, at: At): Run {
-  const last = run.made.at(-1), again = !!last && s - (last.s === run.from ? run.press : last.s) < NEAR;
+  // The page they began on is only put right by a turn BACK: a turn on, a moment after Remember, is a turn.
+  const last = run.made.at(-1), again = !!last && (last.s === run.from ? s - run.press < NEAR && at.p < last.p : s - last.s < NEAR);
   const left: Run = { ...run, to: Math.max(run.to, s), made: again ? run.made.slice(0, -1) : run.made };
   return same(before(left), at) ? left : { ...left, made: [...left.made, lineOf(again ? last.s : s, at)] };
 }

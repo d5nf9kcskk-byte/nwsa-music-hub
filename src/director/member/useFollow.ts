@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { entryOf, linesOf, otherOf, pageFor, runLines, startRun, turned, withEntry, withLines, type At, type Followed, type Line, type Run } from './follow';
+import { linesOf, otherOf, pageFor, runLines, startRun, turned, withLines, type At, type Followed, type Line, type Run } from './follow';
 import type { PlayerView } from './takePlayer';
 
 /**
@@ -50,8 +50,8 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   const late = useRef(false);
   const run = useRef<{ run: Run; path: string; key: string; of: string } | null>(null);
   const [on, setOn] = useState(false);
-  /** What was kept on this copy before the last change, for Undo. */
-  const [old, setOld] = useState<{ path: string; key: string; of: string; was: Followed | undefined } | null>(null);
+  /** The part's whole list before the last change, for Undo: also what had to make room. Another recording's change is never undone with it (`fresh`). */
+  const [old, setOld] = useState<{ path: string; key: string; of: string; was: readonly Followed[] } | null>(null);
 
   const has = (path: string, k: string, of: string) => linesOf(now.current.w?.of(path) ?? [], k, of);
   const save = (path: string, change: (list: readonly Followed[]) => Followed[]) => {
@@ -79,7 +79,7 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   };
   const start = () => {
     if (!w?.known || !w.path || !w.page || !w.sha256 || !key) return;
-    setOld({ path: w.path, key, of: w.sha256, was: entryOf(w.of(w.path), key, w.sha256) });
+    setOld({ path: w.path, key, of: w.sha256, was: w.of(w.path) });
     begin(w.path, w.sha256, place(), { p: w.page, c: w.copy });
     setOn(true);
   };
@@ -112,7 +112,7 @@ export function useFollow(w: FollowWith | undefined, key: string) {
   const tells = useEffectEvent(() => w?.onOther?.(other));
   useEffect(() => { tells(); }, [other, key, w?.path]);
   /** Changed by hand. */
-  const set = (next: readonly Line[]) => { if (!w?.path || !w.known || !w.sha256) return; setOld({ path: w.path, key, of: w.sha256, was: entryOf(list, key, w.sha256) }); put(w.path, key, w.sha256, next); };
+  const set = (next: readonly Line[]) => { if (!w?.path || !w.known || !w.sha256) return; setOld({ path: w.path, key, of: w.sha256, was: list }); put(w.path, key, w.sha256, next); };
   /** Let go at `s`. While remembering: what was done is kept, and it goes on from there, on that place's own page.
    *  `again` false: a passage begins again, and the remembering is over, or a second time through would put out the first.
    *  Called BEFORE the player is moved: it says its new place at once, and the stretch in between was not played. */
@@ -152,8 +152,8 @@ export function useFollow(w: FollowWith | undefined, key: string) {
     /** The timeline went away under the finger (they began to write): the recording is heard again. */
     letGo() { held.current = false; },
     /** Another recording, or none. */
-    fresh() { finish(); told.current = NOWHERE; was.current = -Infinity; held.current = late.current = false; },
-    undo: old && !on && old.path === w?.path && old.key === key && old.of === w.sha256 ? () => { save(old.path, list => withEntry(list, old.key, old.of, old.was)); setOld(null); } : undefined,
+    fresh() { finish(); setOld(null); told.current = NOWHERE; was.current = -Infinity; held.current = late.current = false; },
+    undo: old && !on && old.path === w?.path && old.key === key && old.of === w.sha256 ? () => { save(old.path, () => [...old.was]); setOld(null); } : undefined,
   };
 }
 export type Follow = ReturnType<typeof useFollow>;

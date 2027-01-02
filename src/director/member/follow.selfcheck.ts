@@ -2,7 +2,7 @@
  * Page turns that follow a recording (#reader-follow): what is kept, when a page turns, and what remembering changes. Run:
  *   node --experimental-strip-types src/director/member/follow.selfcheck.ts
  */
-import { MAX_FOLLOWED, MAX_LINES, dropLine, lineAt, linesOf, moveLine, otherOf, pageFor, readFollowed, runLines, startRun, turned, withEntry, withLines, type Line, type Run } from './follow.ts';
+import { MAX_FOLLOWED, MAX_LINES, dropLine, lineAt, linesOf, moveLine, otherOf, pageFor, readFollowed, runLines, startRun, turned, withLines, type Line, type Run } from './follow.ts';
 import { copyAt, layOrder, nthCopy, readOrder } from './pageOrder.ts';
 import { NO_PREFS, readPrefs } from './layers.ts';
 
@@ -27,7 +27,10 @@ const page = (...a: Parameters<typeof pageFor>) => pageFor(...a)?.p ?? null;
 const fixed = [{ r: 'r:a', of: 'A', l: song }];
 same([linesOf(fixed, 'r:a', 'B'), linesOf(fixed, 'r:a', ''), otherOf(fixed, 'r:a', 'B'), otherOf(fixed, 'r:a', 'A')], [[], [], fixed[0], undefined], 'turns made on another copy turn nothing, and are kept');
 const both = withLines(fixed, 'r:a', 'B', L(0, 2));
-same([both, readFollowed(both), linesOf(both, 'r:a', 'A'), linesOf(both, 'r:a', 'B'), withEntry(both, 'r:a', 'B', undefined)], [[fixed[0], { r: 'r:a', of: 'B', l: L(0, 2) }], both, song, L(0, 2), fixed], 'remembered on the new copy, the old one keeps all it had');
+same([both, readFollowed(both), linesOf(both, 'r:a', 'A'), linesOf(both, 'r:a', 'B')], [[fixed[0], { r: 'r:a', of: 'B', l: L(0, 2) }], both, song, L(0, 2)], 'remembered on the new copy, the old one keeps all it had');
+same(withLines([...both, { r: 'b', of: 'A', l: song }], 'r:a', 'B', []), [{ r: 'b', of: 'A', l: song }], 'deleted, they are gone with every copy, or the old ones would be offered for ever');
+const full = withLines(many, 'r:39', 'B', song);
+same([full.length, full[0].r, full.filter(f => f.r === 'r:39').map(f => f.of)], [MAX_FOLLOWED, 'r:10', ['B']], 'a full list lets the old copy of a recording go before the only turns of another');
 const copies = Array.from({ length: 80 }, (_, i) => `${i}`).reduce((l, of) => withLines(l, 'r:a', of, song), readFollowed([]));
 same([copies.length, copies[0].of, readFollowed([...copies, ...many]).length], [MAX_FOLLOWED, '50', MAX_FOLLOWED], 'however many copies come, the list does not grow past its measure');
 same(readFollowed([{ r: 'x', l: song }, { r: 'y', of: '', l: song }, { r: 'z', of: 'q'.repeat(65), l: song }]), [], 'turns that do not say their copy are none');
@@ -61,6 +64,7 @@ same(runLines(turn(begin([], 4, 1), 30, 2)), L(0, 1, 30, 2), 'Remember pressed a
 same(runLines(begin(L(2, 1, 30, 2), 4, 3)), L(2, 1, 4, 3, 30, 2), 'but not where a line before it says another');
 same([runLines(startRun([], 10, { p: 1 }, 2.9)), runLines(startRun([], 13, { p: 1 }, 2.9))], [L(2.9, 1), L(13, 1)], 'the top is where the music begins, after a count');
 same([runLines(turn(begin([], 4, 2), 4.5, 1)), runLines(turn(begin([], 4, 2), 5.5, 1))], [L(0, 1), L(0, 2, 5.5, 1)], 'a wrong page put right at once is no turn, counted from the press');
+same(runLines(turn(turn(begin([], 9, 1), 9.5, 2), 30, 3)), L(0, 1, 9.5, 2, 30, 3), 'but a turn on a moment after Remember is a turn, and the first page stays');
 const late = turn(begin(L(0, 1, 32, 5, 60, 3), 25, 1), 33, 2);
 same([runLines(late, 30), runLines(turn(late, 30, 4))], [L(0, 1, 33, 2, 60, 3), L(0, 1, 33, 4, 60, 3)], 'a place told a little late brings back no line that was passed');
 same(readFollowed([{ r: 'x'.repeat(301), of: 'A', l: song }, { r: 'x', of: 'A', l: L(1e9, 1) }]), [], 'nor is a key or a second out of all measure read');

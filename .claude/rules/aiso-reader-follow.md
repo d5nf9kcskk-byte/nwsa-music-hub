@@ -19,14 +19,15 @@ remembers. Next time the pages turn by themselves.
   merge). `r` is the recording's key in the reader's list (`soundRows.ts`), `s` the recording's own seconds, so it is right at
   every speed, `p` the page of the posted file, as marks are, and `c` which copy of it (below). Nobody else sees it: no new rule and no new privacy words.
   (`prefs` may hold 20 settings by the rules, and has 18.) Read it through `readFollowed` always. 300 lines an entry, 30 entries a part (each
-  recording on each copy is one), the one saved longest ago going first, so the stored list has an end (under 300 KB, and a document may hold 1 MiB).
+  recording on each copy is one), an old copy's going first and then the one saved longest ago, so the stored list has an end (under 300 KB, and a document may hold 1 MiB).
 - **The player's own order of the pages (#reader-rearrange)**: a line names the posted page, so a page that is moved needs
   nothing. A page shown twice has its copies counted (`c`, none for the first: `nthCopy`, `copyAt`); with fewer copies now, the
   last one. A page taken out turns NOTHING, never the page next to it. A blank page makes no line and ends nothing.
 - **Turns hold only on the copy of the part they were made on** (`of`, its sha256), as the order of the pages does. On a copy
   the office posts later they turn nothing, a note says so as the recording is loaded, and the card offers them (`useOther`)
   or to remember them again. They are never dropped, nor used unasked: page 5 may be other music there. Each copy has an entry of
-  its own (`entryOf`), so remembering on the new one puts out nothing of the old. The note gives way to any other.
+  its own (`entryOf`), so remembering on the new one puts out nothing of the old; deleting all
+  of a recording's turns deletes every copy's, or the old ones would be offered for ever. Undo brings back the whole list. The note gives way to any other.
 - **A take's turns are kept with the take, on this device** (`turns` on its row, `takeStore.ts`), never in `prefs`: a take's key
   holds the moment it was made, and the privacy page says a take stays on the device.
 - **A video's turns are switched off** (`VIDEO_TURNS` in `ReaderSounds.tsx`), and work: the privacy page says the Hub keeps
